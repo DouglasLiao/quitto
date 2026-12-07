@@ -220,12 +220,12 @@ SPECTACULAR_SETTINGS = {
 Este sistema gerencia o cálculo de pagamentos para prestadores **Pessoa Jurídica (PJ)** 
 com regras contratuais customizadas que incluem:
 
--  Horas extras (50% adicional)
--  Horas em feriados (100% adicional)  
--  Adicional noturno (20%)
--  DSR (Descanso Semanal Remunerado)
--  Descontos (atrasos, faltas, vale transporte)
--  Adiantamento quinzenal
+- ✅ Horas extras (50% adicional)
+- ✅ Horas em feriados (100% adicional)  
+- ✅ Adicional noturno (20%)
+- ✅ DSR (Descanso Semanal Remunerado)
+- ✅ Descontos (atrasos, faltas, vale transporte)
+- ✅ Adiantamento quinzenal
 
 ## Fórmulas de Cálculo
 
