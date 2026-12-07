@@ -1,6 +1,0 @@
-export { DashboardMetricsGrid } from 'src/components/dashboard/DashboardMetricsGrid'
-export { FinancialChart } from 'src/components/dashboard/FinancialChart'
-export { FinancialSummaryCard } from 'src/components/dashboard/FinancialSummaryCard'
-export { CashFlowChart } from 'src/components/dashboard/CashFlowChart'
-export { RecentActivityCard } from 'src/components/dashboard/RecentActivityCard'
-export { RecentPayrollsCard } from 'src/components/dashboard/RecentPayrollsCard'
