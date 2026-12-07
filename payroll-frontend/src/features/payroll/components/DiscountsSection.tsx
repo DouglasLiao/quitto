@@ -5,7 +5,7 @@ import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs'
 import { TimeField } from '@mui/x-date-pickers/TimeField'
 import dayjs, { type Dayjs } from 'dayjs'
 import type { Control } from 'react-hook-form'
-import { Controller } from 'react-hook-form'
+import { Controller, useWatch } from 'react-hook-form'
 import type { Provider } from 'src/shared/types'
 import { formatCurrency } from 'src/shared/utils/formatters'
 import { NumericField } from 'src/features/payroll/components/NumericField'
@@ -42,6 +42,9 @@ export const DiscountsSection: React.FC<DiscountsSectionProps> = ({
   selectedProvider,
   calculations,
 }) => {
+  // Read-only mirror of the real absence_days input (display only, no second Controller)
+  const absenceDays = useWatch({ control, name: 'absence_days' })
+
   if (!selectedProvider) {
     return (
       <Typography color="text.secondary" sx={{ p: 2 }}>
@@ -147,10 +150,11 @@ export const DiscountsSection: React.FC<DiscountsSectionProps> = ({
             </Typography>
           </Grid>
           <Grid size={{ xs: 4 }}>
-            <NumericField
-              name="absence_days"
+            <TextField
               label="Dias de Falta"
-              control={control}
+              value={absenceDays ?? 0}
+              fullWidth
+              disabled
               helperText="Descontado automaticamente do VT"
             />
           </Grid>
