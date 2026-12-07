@@ -1,16 +1,12 @@
-import axios, { AxiosError } from 'axios'
+import api from 'src/shared/api/client'
 
 /**
  * authApi.ts — Authentication & Registration API
  *
  * All routes are under /users/auth/ (moved from /auth/ in the users/ app refactor).
+ * Uses the single shared axios instance (src/shared/api/client) so the 401
+ * interceptor and cookie/base-URL config apply uniformly to every call.
  */
-
-const authAxios = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || 'http://localhost:8000/',
-  withCredentials: true,
-  headers: { 'Content-Type': 'application/json' },
-})
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -39,26 +35,28 @@ export interface LoginResponse {
 
 export const authApi = {
   login: async (username: string, password: string): Promise<LoginResponse> => {
-    const { data } = await authAxios.post<LoginResponse>('/users/auth/token/', {
+    const { data } = await api.post<LoginResponse>('/users/auth/token/', {
       username,
       password,
     })
+    // Clear the one-shot 401-redirect guard on a successful login.
+    sessionStorage.removeItem('auth_redirect')
     return data
   },
 
   getCurrentUser: async (): Promise<User> => {
-    const { data } = await authAxios.get<User>('/users/auth/me/')
+    const { data } = await api.get<User>('/users/auth/me/')
     return data
   },
 
   logout: async (): Promise<void> => {
-    await authAxios.post('/users/auth/logout/')
+    await api.post('/users/auth/logout/')
   },
 
   updateTimeout: async (
     timeout: number
   ): Promise<{ message: string; timeout: number }> => {
-    const { data } = await authAxios.post('/users/auth/update-timeout/', {
+    const { data } = await api.post('/users/auth/update-timeout/', {
       timeout,
     })
     return data
@@ -68,7 +66,7 @@ export const authApi = {
     oldPassword: string,
     newPassword: string
   ): Promise<{ message: string }> => {
-    const { data } = await authAxios.post('/users/auth/change-password/', {
+    const { data } = await api.post('/users/auth/change-password/', {
       old_password: oldPassword,
       new_password: newPassword,
     })
@@ -76,7 +74,7 @@ export const authApi = {
   },
 
   requestPasswordReset: async (email: string): Promise<{ message: string }> => {
-    const { data } = await authAxios.post(
+    const { data } = await api.post(
       '/users/auth/password-reset/request/',
       { email }
     )
@@ -88,7 +86,7 @@ export const authApi = {
     newPassword: string,
     confirmPassword: string
   ): Promise<{ message: string }> => {
-    const { data } = await authAxios.post(
+    const { data } = await api.post(
       '/users/auth/password-reset/confirm/',
       {
         token,
@@ -110,7 +108,7 @@ export const authApi = {
     company_cnpj: string
     company_phone?: string
   }): Promise<{ message: string; user: User }> => {
-    const { data: response } = await authAxios.post(
+    const { data: response } = await api.post(
       '/users/auth/register/',
       data
     )
@@ -118,23 +116,4 @@ export const authApi = {
   },
 }
 
-// ── Interceptor ───────────────────────────────────────────────────────────────
-
-authAxios.interceptors.response.use(
-  (response) => response,
-  async (error: AxiosError) => {
-    if (
-      error.response?.status === 401 &&
-      !window.location.pathname.includes('/login')
-    ) {
-      const alreadyRedirected = sessionStorage.getItem('auth_redirect')
-      if (!alreadyRedirected) {
-        sessionStorage.setItem('auth_redirect', 'true')
-        window.location.href = '/login'
-      }
-    }
-    return Promise.reject(error)
-  }
-)
-
-export default authAxios
+export default api
