@@ -161,6 +161,10 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/6.0/howto/static-files/
 
 STATIC_URL = "static/"
+STATIC_ROOT = os.getenv("STATIC_ROOT", str(BASE_DIR / "staticfiles"))
+
+# Redis (used by utils.redis_publisher for async email events)
+REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
 
 # CORS Configuration
 CORS_ALLOWED_ORIGINS = os.getenv(
@@ -347,3 +351,55 @@ if not DEBUG:
     CSRF_COOKIE_SECURE = True
     SECURE_BROWSER_XSS_FILTER = True
     SECURE_CONTENT_TYPE_NOSNIFF = True
+
+    # Trust X-Forwarded-Proto from the TLS-terminating proxy (nginx / load balancer)
+    # so Django recognises HTTPS requests behind it.
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
+    # HSTS — opt-in via env so staging without a cert isn't locked out.
+    SECURE_HSTS_SECONDS = int(os.getenv("SECURE_HSTS_SECONDS", "0"))
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = env_bool("SECURE_HSTS_INCLUDE_SUBDOMAINS", True)
+    SECURE_HSTS_PRELOAD = env_bool("SECURE_HSTS_PRELOAD", False)
+
+    # Origins trusted for unsafe (POST/PUT/...) cross-origin requests.
+    _csrf_origins = os.getenv("CSRF_TRUSTED_ORIGINS", "").strip()
+    if _csrf_origins:
+        CSRF_TRUSTED_ORIGINS = [
+            o.strip() for o in _csrf_origins.split(",") if o.strip()
+        ]
+
+# ==============================================================================
+# LOGGING
+# ==============================================================================
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "verbose": {
+            "format": "{asctime} [{levelname}] {name}: {message}",
+            "style": "{",
+        },
+    },
+    "handlers": {
+        "console": {
+            "class": "logging.StreamHandler",
+            "formatter": "verbose",
+        },
+    },
+    "root": {
+        "handlers": ["console"],
+        "level": os.getenv("LOG_LEVEL", "INFO"),
+    },
+    "loggers": {
+        "django": {
+            "handlers": ["console"],
+            "level": os.getenv("DJANGO_LOG_LEVEL", "INFO"),
+            "propagate": False,
+        },
+        "django.request": {
+            "handlers": ["console"],
+            "level": "ERROR",
+            "propagate": False,
+        },
+    },
+}
