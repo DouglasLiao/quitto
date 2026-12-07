@@ -46,7 +46,7 @@ As rotas do sistema (`App.tsx`) delegam claramente o componente `ProtectedRoute`
 
 ### 3.4 Padrão de Integração Analítica e Tipada (Services / Axios)
 
-Os serviços em `src/services/` usam instâncias separadas por entidades (`dashboardApi.ts`, `superAdminApi.ts`). Isso modulariza totalmente as conexões de API com a base e garante que os contratos do TypeScript atuem diretamente nesse ponto.
+Com a organização **feature-first**, os clients de API ficam co-localizados em cada feature (`src/features/*/api`, ex.: `features/dashboard/api/dashboardApi.ts`, `features/admin/api/superAdminApi.ts`), sobre a instância base compartilhada em `src/shared/api/client.ts`. Isso modulariza totalmente as conexões de API com a base e garante que os contratos do TypeScript atuem diretamente nesse ponto.
 
 ---
 
