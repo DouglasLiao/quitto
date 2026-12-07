@@ -1,14 +1,10 @@
 import { useState } from 'react'
 import {
   Box,
-  Button,
-  Card,
-  Container,
   TextField,
   Typography,
   Alert,
   Link as MuiLink,
-  Fade,
   useTheme,
   alpha,
 } from '@mui/material'
@@ -16,6 +12,8 @@ import { Link } from 'react-router-dom'
 import { authApi } from 'src/features/auth/api/authApi'
 import { useMutation } from '@tanstack/react-query'
 import { extractApiError } from 'src/shared/api/apiError'
+import AuthCard from 'src/shared/components/auth/AuthCard'
+import GradientButton from 'src/shared/components/auth/GradientButton'
 
 const ForgotPasswordPage = () => {
   const theme = useTheme()
@@ -35,44 +33,14 @@ const ForgotPasswordPage = () => {
   }
 
   return (
-    <Box
-      sx={{
-        width: '100%',
-        minHeight: '100vh',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        background: `linear-gradient(135deg, ${theme.palette.primary.main} 0%, ${theme.palette.primary.dark} 100%)`,
-        position: 'relative',
-        '&::before': {
-          content: '""',
-          position: 'absolute',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          background: `radial-gradient(circle at 20% 50%, ${alpha(theme.palette.common.white, 0.1)} 0%, transparent 50%)`,
-        },
-      }}
-    >
-      <Container maxWidth="sm" sx={{ position: 'relative', zIndex: 1 }}>
-        <Fade in timeout={800}>
-          <Card
-            sx={{
-              p: 4,
-              backdropFilter: 'blur(10px)',
-              backgroundColor: alpha(theme.palette.background.paper, 0.95),
-              boxShadow: `0 8px 32px ${alpha(theme.palette.common.black, 0.1)}`,
-              borderRadius: 3,
-            }}
-          >
-            <Typography
-              component="h1"
-              variant="h4"
-              sx={{ mb: 1, fontWeight: 700, textAlign: 'center' }}
-            >
-              Recuperar Senha
-            </Typography>
+    <AuthCard>
+      <Typography
+        component="h1"
+        variant="h4"
+        sx={{ mb: 1, fontWeight: 700, textAlign: 'center' }}
+      >
+        Recuperar Senha
+      </Typography>
 
             {success ? (
               <Box sx={{ width: '100%', textAlign: 'center' }}>
@@ -87,25 +55,16 @@ const ForgotPasswordPage = () => {
                 >
                   Verifique sua caixa de entrada (e spam).
                 </Typography>
-                <Button
+                <GradientButton
                   component={Link}
                   to="/login"
                   variant="contained"
                   fullWidth
                   size="large"
-                  sx={{
-                    py: 1.5,
-                    textTransform: 'none',
-                    fontSize: '1rem',
-                    fontWeight: 600,
-                    background: `linear-gradient(135deg, ${theme.palette.primary.main} 0%, ${theme.palette.primary.dark} 100%)`,
-                    '&:hover': {
-                      background: `linear-gradient(135deg, ${theme.palette.primary.dark} 0%, ${theme.palette.primary.main} 100%)`,
-                    },
-                  }}
+                  sx={{ py: 1.5, fontSize: '1rem', fontWeight: 600 }}
                 >
                   Voltar para Login
-                </Button>
+                </GradientButton>
               </Box>
             ) : (
               <Box
@@ -160,27 +119,18 @@ const ForgotPasswordPage = () => {
                   }}
                 />
 
-                <Button
+                <GradientButton
                   type="submit"
                   fullWidth
                   variant="contained"
                   size="large"
                   disabled={resetMutation.isPending}
-                  sx={{
-                    py: 1.5,
-                    textTransform: 'none',
-                    fontSize: '1rem',
-                    fontWeight: 600,
-                    background: `linear-gradient(135deg, ${theme.palette.primary.main} 0%, ${theme.palette.primary.dark} 100%)`,
-                    '&:hover': {
-                      background: `linear-gradient(135deg, ${theme.palette.primary.dark} 0%, ${theme.palette.primary.main} 100%)`,
-                    },
-                  }}
+                  sx={{ py: 1.5, fontSize: '1rem', fontWeight: 600 }}
                 >
                   {resetMutation.isPending
                     ? 'Enviando...'
                     : 'Enviar Link de Recuperação'}
-                </Button>
+                </GradientButton>
 
                 <Box sx={{ textAlign: 'center', mt: 3 }}>
                   <MuiLink
@@ -201,10 +151,7 @@ const ForgotPasswordPage = () => {
                 </Box>
               </Box>
             )}
-          </Card>
-        </Fade>
-      </Container>
-    </Box>
+    </AuthCard>
   )
 }
 

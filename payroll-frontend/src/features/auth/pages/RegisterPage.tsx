@@ -1,26 +1,21 @@
 import { useState } from 'react'
 import {
   Box,
-  Button,
-  Card,
-  Container,
   TextField,
   Typography,
   Alert,
   Link as MuiLink,
   CircularProgress,
-  Fade,
-  useTheme,
-  alpha,
 } from '@mui/material'
 import { Link } from 'react-router-dom'
 import { authApi } from 'src/features/auth/api/authApi'
 import { useMutation } from '@tanstack/react-query'
 import { useAuth } from 'src/features/auth/context/AuthContext'
 import { extractApiError, getFieldErrors } from 'src/shared/api/apiError'
+import AuthCard from 'src/shared/components/auth/AuthCard'
+import GradientButton from 'src/shared/components/auth/GradientButton'
 
 const RegisterPage = () => {
-  const theme = useTheme()
   const { logout } = useAuth()
   const [formData, setFormData] = useState({
     email: '',
@@ -70,36 +65,7 @@ const RegisterPage = () => {
     : undefined
 
   return (
-    <Box
-      sx={{
-        minHeight: '100vh',
-        background: `linear-gradient(135deg, ${theme.palette.primary.main} 0%, ${theme.palette.primary.dark} 100%)`,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        position: 'relative',
-        '&::before': {
-          content: '""',
-          position: 'absolute',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          background: `radial-gradient(circle at 20% 50%, ${alpha(theme.palette.common.white, 0.1)} 0%, transparent 50%)`,
-        },
-      }}
-    >
-      <Container maxWidth="sm" sx={{ position: 'relative', zIndex: 1 }}>
-        <Fade in timeout={800}>
-          <Card
-            sx={{
-              p: 4,
-              backdropFilter: 'blur(10px)',
-              backgroundColor: alpha(theme.palette.background.paper, 0.95),
-              boxShadow: `0 8px 32px ${alpha(theme.palette.common.black, 0.1)}`,
-              borderRadius: 3,
-            }}
-          >
+    <AuthCard>
             {!registerMutation.isSuccess && (
               <>
                 <Typography
@@ -233,29 +199,20 @@ const RegisterPage = () => {
                     sx={{ mb: 3 }}
                   />
 
-                  <Button
+                  <GradientButton
                     fullWidth
                     type="submit"
                     variant="contained"
                     size="large"
                     disabled={registerMutation.isPending}
-                    sx={{
-                      py: 1.5,
-                      textTransform: 'none',
-                      fontSize: '1rem',
-                      fontWeight: 600,
-                      background: `linear-gradient(135deg, ${theme.palette.primary.main} 0%, ${theme.palette.primary.dark} 100%)`,
-                      '&:hover': {
-                        background: `linear-gradient(135deg, ${theme.palette.primary.dark} 0%, ${theme.palette.primary.main} 100%)`,
-                      },
-                    }}
+                    sx={{ py: 1.5, fontSize: '1rem', fontWeight: 600 }}
                   >
                     {registerMutation.isPending ? (
                       <CircularProgress size={24} color="inherit" />
                     ) : (
                       'Criar Conta'
                     )}
-                  </Button>
+                  </GradientButton>
 
                   <Box sx={{ textAlign: 'center', mt: 2 }}>
                     <Typography variant="body2" color="text.secondary">
@@ -294,26 +251,17 @@ const RegisterPage = () => {
                   <br />
                   Você receberá um email assim que seu acesso for liberado.
                 </Typography>
-                <Button
+                <GradientButton
                   variant="contained"
                   fullWidth
                   onClick={() => logout()}
-                  sx={{
-                    py: 1.5,
-                    textTransform: 'none',
-                    fontSize: '1rem',
-                    fontWeight: 600,
-                    background: `linear-gradient(135deg, ${theme.palette.primary.main} 0%, ${theme.palette.primary.dark} 100%)`,
-                  }}
+                  sx={{ py: 1.5, fontSize: '1rem', fontWeight: 600 }}
                 >
                   Voltar para o início
-                </Button>
+                </GradientButton>
               </Box>
             )}
-          </Card>
-        </Fade>
-      </Container>
-    </Box>
+    </AuthCard>
   )
 }
 

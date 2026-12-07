@@ -1,13 +1,9 @@
 import { useState } from 'react'
 import {
   Box,
-  Button,
-  Card,
-  Container,
   TextField,
   Typography,
   Alert,
-  Fade,
   useTheme,
   alpha,
 } from '@mui/material'
@@ -16,6 +12,8 @@ import { authApi } from 'src/features/auth/api/authApi'
 import { useMutation } from '@tanstack/react-query'
 import { AxiosError } from 'axios'
 import { extractApiError } from 'src/shared/api/apiError'
+import AuthCard from 'src/shared/components/auth/AuthCard'
+import GradientButton from 'src/shared/components/auth/GradientButton'
 
 const ResetPasswordPage = () => {
   const theme = useTheme()
@@ -45,89 +43,27 @@ const ResetPasswordPage = () => {
 
   if (!token) {
     return (
-      <Box
-        sx={{
-          width: '100%',
-          minHeight: '100vh',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          background: `linear-gradient(135deg, ${theme.palette.primary.main} 0%, ${theme.palette.primary.dark} 100%)`,
-        }}
-      >
-        <Container maxWidth="sm">
-          <Fade in timeout={800}>
-            <Card
-              sx={{
-                p: 4,
-                backdropFilter: 'blur(10px)',
-                backgroundColor: alpha(theme.palette.background.paper, 0.95), // Fundo translúcido
-                boxShadow: `0 8px 32px ${alpha(theme.palette.common.black, 0.1)}`,
-                borderRadius: 3,
-              }}
-            >
-              <Alert severity="error" sx={{ mb: 3 }}>
-                Link inválido ou expirado. Verifique o email recebido ou
-                solicite um novo link.
-              </Alert>
-              <Button
-                component={Link}
-                to="/login"
-                fullWidth
-                variant="contained"
-                size="large"
-                sx={{
-                  py: 1.5,
-                  textTransform: 'none',
-                  fontSize: '1rem',
-                  fontWeight: 600,
-                  background: `linear-gradient(135deg, ${theme.palette.primary.main} 0%, ${theme.palette.primary.dark} 100%)`,
-                  '&:hover': {
-                    background: `linear-gradient(135deg, ${theme.palette.primary.dark} 0%, ${theme.palette.primary.main} 100%)`,
-                  },
-                }}
-              >
-                Voltar para Login
-              </Button>
-            </Card>
-          </Fade>
-        </Container>
-      </Box>
+      <AuthCard>
+        <Alert severity="error" sx={{ mb: 3 }}>
+          Link inválido ou expirado. Verifique o email recebido ou solicite um
+          novo link.
+        </Alert>
+        <GradientButton
+          component={Link}
+          to="/login"
+          fullWidth
+          variant="contained"
+          size="large"
+          sx={{ py: 1.5, fontSize: '1rem', fontWeight: 600 }}
+        >
+          Voltar para Login
+        </GradientButton>
+      </AuthCard>
     )
   }
 
   return (
-    <Box
-      sx={{
-        width: '100%',
-        minHeight: '100vh',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        background: `linear-gradient(135deg, ${theme.palette.primary.main} 0%, ${theme.palette.primary.dark} 100%)`,
-        position: 'relative',
-        '&::before': {
-          content: '""',
-          position: 'absolute',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          background: `radial-gradient(circle at 20% 50%, ${alpha(theme.palette.common.white, 0.1)} 0%, transparent 50%)`,
-        },
-      }}
-    >
-      <Container maxWidth="sm" sx={{ position: 'relative', zIndex: 1 }}>
-        <Fade in timeout={800}>
-          <Card
-            sx={{
-              p: 4,
-              backdropFilter: 'blur(10px)',
-              backgroundColor: alpha(theme.palette.background.paper, 0.95),
-              boxShadow: `0 8px 32px ${alpha(theme.palette.common.black, 0.1)}`,
-              borderRadius: 3,
-            }}
-          >
+    <AuthCard>
             <Typography
               component="h1"
               variant="h4"
@@ -141,25 +77,16 @@ const ResetPasswordPage = () => {
                 <Alert severity="success" sx={{ mb: 3, mt: 2 }}>
                   Sua senha foi redefinida com sucesso!
                 </Alert>
-                <Button
+                <GradientButton
                   component={Link}
                   to="/login"
                   variant="contained"
                   fullWidth
                   size="large"
-                  sx={{
-                    py: 1.5,
-                    textTransform: 'none',
-                    fontSize: '1rem',
-                    fontWeight: 600,
-                    background: `linear-gradient(135deg, ${theme.palette.primary.main} 0%, ${theme.palette.primary.dark} 100%)`,
-                    '&:hover': {
-                      background: `linear-gradient(135deg, ${theme.palette.primary.dark} 0%, ${theme.palette.primary.main} 100%)`,
-                    },
-                  }}
+                  sx={{ py: 1.5, fontSize: '1rem', fontWeight: 600 }}
                 >
                   Acessar minha conta
-                </Button>
+                </GradientButton>
               </Box>
             ) : (
               <Box
@@ -247,33 +174,21 @@ const ResetPasswordPage = () => {
                   }}
                 />
 
-                <Button
+                <GradientButton
                   type="submit"
                   fullWidth
                   variant="contained"
                   size="large"
                   disabled={resetMutation.isPending}
-                  sx={{
-                    py: 1.5,
-                    textTransform: 'none',
-                    fontSize: '1rem',
-                    fontWeight: 600,
-                    background: `linear-gradient(135deg, ${theme.palette.primary.main} 0%, ${theme.palette.primary.dark} 100%)`,
-                    '&:hover': {
-                      background: `linear-gradient(135deg, ${theme.palette.primary.dark} 0%, ${theme.palette.primary.main} 100%)`,
-                    },
-                  }}
+                  sx={{ py: 1.5, fontSize: '1rem', fontWeight: 600 }}
                 >
                   {resetMutation.isPending
                     ? 'Salvando...'
                     : 'Definir Nova Senha'}
-                </Button>
+                </GradientButton>
               </Box>
             )}
-          </Card>
-        </Fade>
-      </Container>
-    </Box>
+    </AuthCard>
   )
 }
 
