@@ -1,0 +1,45 @@
+# Test pipeline — build + run the suites in containers.
+#
+#   docker compose -f docker-compose.test.yml run --rm backend-test
+#   docker compose -f docker-compose.test.yml run --rm frontend-unit
+#   docker compose -f docker-compose.test.yml run --rm frontend-component
+#   docker compose -f docker-compose.test.yml up --abort-on-container-exit frontend-e2e
+#   docker compose -f docker-compose.test.yml run --rm landing-build
+#
+# The test database (db-test) is a dedicated, ephemeral Postgres (tmpfs — no
+# volume), separate from the dev `db`. pytest-django creates the test DB at the
+# start of the run and drops it at the end, so each run starts clean.
+
+services:
+  db-test:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: payroll_test
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    # Ephemeral storage: data lives in RAM and is discarded with the container.
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  backend-test:
+    build:
+      context: ./payroll-backend
+      target: test
+    environment:
+      SECRET_KEY: test-secret-key-not-for-production-only-ci
+      DEBUG: "True"
+      DB_ENGINE: django.db.backends.postgresql
+      DB_NAME: payroll_test
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      DB_HOST: db-test
+      DB_PORT: "5432"
+    depends_on:
+      db-test:
+        condition: service_healthy
+    command: pytest

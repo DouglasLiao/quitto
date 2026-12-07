@@ -13,7 +13,9 @@ services:
       - landing-page
 
   backend:
-    build: ./payroll-backend
+    build:
+      context: ./payroll-backend
+      target: dev
     container_name: payroll_backend
     ports:
       - "8000:8000"

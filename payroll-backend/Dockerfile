@@ -1,6 +1,9 @@
-FROM python:3.11-slim
+# syntax=docker/dockerfile:1
 
-# Install system dependencies for WeasyPrint/ReportLab
+# ── Base: system deps + Python requirements ──────────────────────────────────
+FROM python:3.11-slim AS base
+
+# System dependencies for WeasyPrint/ReportLab (PDF/receipt rendering).
 RUN apt-get update && apt-get install -y \
   build-essential \
   python3-dev \
@@ -21,15 +24,19 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Copy project (optional for dev if mounting volume, but good practice)
 COPY . .
 
-# Create a non-root user and change ownership
 RUN useradd -m appuser && chown -R appuser:appuser /app
-
-# Switch to non-root user
 USER appuser
 
-EXPOSE 8000
+# ── Dev/prod runtime (default target) ────────────────────────────────────────
+FROM base AS dev
 
+EXPOSE 8000
 CMD ["python", "manage.py", "runserver", "0.0.0.0:8000"]
+
+# ── Test: runs the pytest suite against the test database ────────────────────
+FROM base AS test
+
+# pytest / pytest-django / pytest-cov / factory-boy / Faker come from requirements.txt.
+CMD ["pytest"]
