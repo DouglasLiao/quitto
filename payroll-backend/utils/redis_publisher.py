@@ -31,14 +31,23 @@ class RedisEventPublisher:
             return False
 
     def publish_password_reset_requested(
-        self, user_email: str, token: str, user_name: str = None, tenant_id: str = None
+        self,
+        user_email: str,
+        token_id,
+        user_name: str = None,
+        tenant_id: str = None,
     ):
-        """Publish password reset requested event"""
+        """Publish password reset requested event.
+
+        Carries only an OPAQUE identifier (the PasswordResetToken row id) — never
+        the raw reset token nor its hash. The email worker resolves ``token_id``
+        and delivers the raw token (handed to it out-of-band) to the user.
+        """
         return self.publish(
             "user.password_reset_requested",
             {
                 "email": user_email,
-                "token": token,
+                "token_id": token_id,
                 "user_name": user_name or user_email,
                 "tenant_id": tenant_id,
             },

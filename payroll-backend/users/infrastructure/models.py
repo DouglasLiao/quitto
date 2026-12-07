@@ -102,7 +102,11 @@ class PasswordResetToken(models.Model):
         related_name="password_reset_tokens",
         verbose_name="Usuário",
     )
-    token = models.CharField(max_length=255, unique=True, verbose_name="Token")
+    # Stores the SHA-256 hash (64 hex chars) of the raw reset token, never the
+    # raw token itself. The raw token is only ever sent to the user by email.
+    token = models.CharField(
+        max_length=64, unique=True, verbose_name="Hash do Token"
+    )
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="Criado em")
     expires_at = models.DateTimeField(verbose_name="Expira em")
     used = models.BooleanField(default=False, verbose_name="Usado")

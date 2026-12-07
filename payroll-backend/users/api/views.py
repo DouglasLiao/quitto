@@ -18,9 +18,15 @@ import logging
 
 from django.conf import settings
 from rest_framework import serializers, status, viewsets
-from rest_framework.decorators import action, api_view, permission_classes
+from rest_framework.decorators import (
+    action,
+    api_view,
+    permission_classes,
+    throttle_classes,
+)
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle, SimpleRateThrottle
 from rest_framework.views import APIView
 from rest_framework_simplejwt.views import TokenObtainPairView
 
@@ -54,7 +60,7 @@ from users.application.queries.selectors import (
     super_admin_stats,
     user_list_for_company,
 )
-from users.models import UserRole
+from users.models import User, UserRole
 from site_manage.infrastructure.pagination import CustomPageNumberPagination
 
 # ── Utilities ─────────────────────────────────────────────────────────────────
@@ -71,6 +77,45 @@ logger = logging.getLogger(__name__)
 
 
 # ==============================================================================
+# THROTTLING
+# ==============================================================================
+# ScopedRateThrottle reads `throttle_scope` from the view instance. That works
+# for class-based views (CustomTokenObtainPairView), but @api_view function
+# views can't carry a `throttle_scope` attribute onto the generated view class.
+# For those we attach small fixed-scope throttle classes via @throttle_classes.
+
+
+class FunctionScopedRateThrottle(ScopedRateThrottle):
+    """ScopedRateThrottle variant for function-based views.
+
+    Uses a hardcoded `scope_name` (resolved against DEFAULT_THROTTLE_RATES)
+    instead of reading `throttle_scope` from the view.
+    """
+
+    scope_name = None
+
+    def allow_request(self, request, view):
+        self.scope = self.scope_name
+        self.rate = self.get_rate()
+        self.num_requests, self.duration = self.parse_rate(self.rate)
+        # Skip ScopedRateThrottle's view-attribute lookup; go straight to the
+        # SimpleRateThrottle bucketing logic.
+        return SimpleRateThrottle.allow_request(self, request, view)
+
+
+class RegisterRateThrottle(FunctionScopedRateThrottle):
+    scope_name = "auth_register"
+
+
+class PasswordResetRateThrottle(FunctionScopedRateThrottle):
+    scope_name = "auth_password_reset"
+
+
+class ChangePasswordRateThrottle(FunctionScopedRateThrottle):
+    scope_name = "auth_change_password"
+
+
+# ==============================================================================
 # 1. AUTH
 # ==============================================================================
 
@@ -79,6 +124,7 @@ class CustomTokenObtainPairView(TokenObtainPairView):
     """Login endpoint — aceita email ou username, armazena tokens em cookies httpOnly."""
 
     permission_classes = [AllowAny]
+    throttle_scope = "auth_login"
 
     def post(self, request, *args, **kwargs):
         data = request.data
@@ -118,6 +164,12 @@ class CustomTokenObtainPairView(TokenObtainPairView):
             if user:
                 response.data["user"] = UserSerializer(user).data
 
+            # The SPA authenticates via the httpOnly cookies set above. Echoing
+            # the tokens in the body would make them readable from JS (XSS), so
+            # strip them — keep only the user profile the frontend reads.
+            response.data.pop("access", None)
+            response.data.pop("refresh", None)
+
         return response
 
 
@@ -134,6 +186,7 @@ def current_user(request):
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
+@throttle_classes([ChangePasswordRateThrottle])
 def change_password(request):
     """Altera senha do usuário via UserService."""
     old_password = request.data.get("old_password")
@@ -204,10 +257,6 @@ def logout(request):
 # ==============================================================================
 
 
-class CheckEmailSerializer(serializers.Serializer):
-    email = serializers.EmailField(required=True)
-
-
 class RegisterSerializer(serializers.Serializer):
     email = serializers.EmailField(required=True)
     username = serializers.CharField(required=True, min_length=3, max_length=150)
@@ -222,6 +271,12 @@ class RegisterSerializer(serializers.Serializer):
     company_phone = serializers.CharField(
         required=False, max_length=20, allow_blank=True
     )
+
+    def validate_email(self, value):
+        """Surface a clean field-level error on duplicate email (no 500)."""
+        if User.objects.filter(email=value).exists():
+            raise serializers.ValidationError("Este email já está cadastrado.")
+        return value
 
     def validate(self, data):
         if data["password"] != data["password_confirm"]:
@@ -254,17 +309,7 @@ class PasswordResetConfirmSerializer(serializers.Serializer):
 
 @api_view(["POST"])
 @permission_classes([AllowAny])
-def check_email(request):
-    """POST /users/auth/check-email/"""
-    serializer = CheckEmailSerializer(data=request.data)
-    serializer.is_valid(raise_exception=True)
-    email = serializer.validated_data["email"]
-    available = UserService.email_is_available(email=email)
-    return Response({"email": email, "exists": not available, "available": available})
-
-
-@api_view(["POST"])
-@permission_classes([AllowAny])
+@throttle_classes([RegisterRateThrottle])
 def register(request):
     """POST /users/auth/register/ — delegates to CompanyService.register_company()"""
     serializer = RegisterSerializer(data=request.data)
@@ -315,20 +360,25 @@ def register(request):
 
 @api_view(["POST"])
 @permission_classes([AllowAny])
+@throttle_classes([PasswordResetRateThrottle])
 def password_reset_request(request):
     """POST /users/auth/password-reset/request/ — delegates to UserService"""
     serializer = PasswordResetRequestSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
 
-    token_obj = UserService.request_password_reset(
+    # `raw_token` is the plaintext token destined only for the email path; it is
+    # never persisted (only its hash is) nor broadcast over Redis.
+    token_obj, raw_token = UserService.request_password_reset(
         email=serializer.validated_data["email"]
     )
 
     if token_obj:
         try:
+            # Publish only the opaque row id — the email worker resolves it and
+            # delivers the raw token (handed to it out-of-band) to the user.
             event_publisher.publish_password_reset_requested(
                 user_email=token_obj.user.email,
-                token=token_obj.token,
+                token_id=token_obj.pk,
                 user_name=token_obj.user.get_full_name() or token_obj.user.username,
                 tenant_id=(
                     str(token_obj.user.company_id)
@@ -350,6 +400,7 @@ def password_reset_request(request):
 
 @api_view(["POST"])
 @permission_classes([AllowAny])
+@throttle_classes([PasswordResetRateThrottle])
 def password_reset_confirm(request):
     """POST /users/auth/password-reset/confirm/ — delegates to UserService"""
     serializer = PasswordResetConfirmSerializer(data=request.data)

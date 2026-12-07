@@ -14,10 +14,11 @@ Seguindo o Django-Styleguide:
 - Selectors centralizam as queries de leitura (SELECT)
 """
 
+import hashlib
 import logging
 import secrets
 from datetime import timedelta
-from typing import Optional
+from typing import Optional, Tuple
 
 from django.contrib.auth.hashers import make_password
 from django.contrib.auth.password_validation import validate_password
@@ -244,17 +245,28 @@ class UserService:
         return user
 
     @staticmethod
-    def request_password_reset(*, email: str) -> Optional[PasswordResetToken]:
+    def _hash_token(raw_token: str) -> str:
+        """Compute the SHA-256 hex digest used for storing/looking up reset tokens."""
+        return hashlib.sha256(raw_token.encode()).hexdigest()
+
+    @staticmethod
+    def request_password_reset(
+        *, email: str
+    ) -> Tuple[Optional[PasswordResetToken], Optional[str]]:
         """
         Gera um token de reset de senha para o email informado.
 
         Segue o padrão de não revelar se o email existe (segurança).
 
+        Apenas o HASH (SHA-256) do token é persistido. O token em texto plano
+        (`raw`) é retornado para ser entregue EXCLUSIVAMENTE pelo caminho de
+        email — ele nunca é armazenado nem transmitido pelo canal de eventos.
+
         Args:
             email: Email do usuário
 
         Returns:
-            Instância de PasswordResetToken se o usuário existir, None caso contrário
+            Tupla (token_obj, raw_token) se o usuário existir; (None, None) caso contrário.
         """
         try:
             user = User.objects.get(email=email)
@@ -262,17 +274,18 @@ class UserService:
             logger.warning(
                 f"[UserService] Reset solicitado para email inexistente: {email}"
             )
-            return None
+            return None, None
 
-        token = secrets.token_urlsafe(32)
+        raw = secrets.token_urlsafe(32)
+        token_hash = UserService._hash_token(raw)
         expires_at = timezone.now() + timedelta(hours=1)
         token_obj = PasswordResetToken.objects.create(
             user=user,
-            token=token,
+            token=token_hash,
             expires_at=expires_at,
         )
         logger.info(f"[UserService] Token de reset gerado para: {user.username}")
-        return token_obj
+        return token_obj, raw
 
     @staticmethod
     @transaction.atomic
@@ -291,9 +304,10 @@ class UserService:
             InvalidTokenError: Se o token for inválido ou expirado
             InvalidPasswordError: Se a nova senha não atender requisitos
         """
+        token_hash = UserService._hash_token(token)
         try:
             token_obj = PasswordResetToken.objects.select_related("user").get(
-                token=token
+                token=token_hash
             )
         except PasswordResetToken.DoesNotExist:
             raise InvalidTokenError("Token inválido.")
@@ -310,9 +324,11 @@ class UserService:
         user.set_password(new_password)
         user.save(update_fields=["password", "updated_at"])
 
-        token_obj.used = True
-        token_obj.used_at = timezone.now()
-        token_obj.save(update_fields=["used", "used_at"])
+        # Invalidate this token AND any other still-unused tokens for the user,
+        # so a reset can only ever be consumed once (same transaction).
+        PasswordResetToken.objects.filter(user=user, used=False).update(
+            used=True, used_at=timezone.now()
+        )
 
         logger.info(f"[UserService] Senha redefinida via token para: {user.username}")
         return user

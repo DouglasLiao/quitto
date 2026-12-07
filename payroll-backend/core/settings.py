@@ -198,6 +198,17 @@ REST_FRAMEWORK = {
         "django_filters.rest_framework.DjangoFilterBackend",
         "rest_framework.filters.OrderingFilter",
     ],
+    # Throttling — ScopedRateThrottle only applies to views that declare a
+    # throttle_scope, so unscoped endpoints are unaffected.
+    "DEFAULT_THROTTLE_CLASSES": [
+        "rest_framework.throttling.ScopedRateThrottle",
+    ],
+    "DEFAULT_THROTTLE_RATES": {
+        "auth_login": "10/min",
+        "auth_register": "3/hour",
+        "auth_password_reset": "5/hour",
+        "auth_change_password": "10/hour",
+    },
 }
 
 # drf-spectacular Configuration
@@ -209,12 +220,12 @@ SPECTACULAR_SETTINGS = {
 Este sistema gerencia o cálculo de pagamentos para prestadores **Pessoa Jurídica (PJ)** 
 com regras contratuais customizadas que incluem:
 
-- ✅ Horas extras (50% adicional)
-- ✅ Horas em feriados (100% adicional)  
-- ✅ Adicional noturno (20%)
-- ✅ DSR (Descanso Semanal Remunerado)
-- ✅ Descontos (atrasos, faltas, vale transporte)
-- ✅ Adiantamento quinzenal
+-  Horas extras (50% adicional)
+-  Horas em feriados (100% adicional)  
+-  Adicional noturno (20%)
+-  DSR (Descanso Semanal Remunerado)
+-  Descontos (atrasos, faltas, vale transporte)
+-  Adiantamento quinzenal
 
 ## Fórmulas de Cálculo
 
@@ -308,7 +319,7 @@ SIMPLE_JWT = {
     # Cookie-based authentication para persistência de sessão
     "AUTH_COOKIE": "access_token",
     "AUTH_COOKIE_REFRESH": "refresh_token",
-    "AUTH_COOKIE_SECURE": env_bool("JWT_COOKIE_SECURE", False),
+    "AUTH_COOKIE_SECURE": env_bool("JWT_COOKIE_SECURE", True),
     "AUTH_COOKIE_HTTP_ONLY": True,  # Protege contra XSS
     "AUTH_COOKIE_SAMESITE": os.getenv("JWT_COOKIE_SAMESITE", "Lax"),
     "AUTH_COOKIE_PATH": "/",
