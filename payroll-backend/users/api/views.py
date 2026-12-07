@@ -327,7 +327,11 @@ def register(request):
             admin_first_name=d.get("first_name", ""),
             admin_last_name=d.get("last_name", ""),
         )
-    except (EmailAlreadyExistsError, UsernameAlreadyExistsError) as e:
+    except (
+        EmailAlreadyExistsError,
+        UsernameAlreadyExistsError,
+        InvalidPasswordError,
+    ) as e:
         return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
     except Exception as e:
         logger.error(f"Error during registration: {e}", exc_info=True)
@@ -593,7 +597,11 @@ class CompanyCreateAdminAPIView(APIView):
                 first_name=request.data.get("first_name", ""),
                 last_name=request.data.get("last_name", ""),
             )
-        except (EmailAlreadyExistsError, UsernameAlreadyExistsError) as e:
+        except (
+            EmailAlreadyExistsError,
+            UsernameAlreadyExistsError,
+            InvalidPasswordError,
+        ) as e:
             return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
         return Response(UserSerializer(user).data, status=status.HTTP_201_CREATED)

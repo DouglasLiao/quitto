@@ -1,10 +1,16 @@
 from django.core.cache import cache
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import NoReverseMatch, reverse
 from rest_framework import status
 from rest_framework.test import APIClient
 
 from users.models import User
+
+PROD_PASSWORD_VALIDATORS = [
+    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
+    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+]
 
 
 class CheckEmailEndpointRemovedTests(TestCase):
@@ -54,3 +60,27 @@ class RegisterDuplicateEmailTests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         # Field-level error keyed on `email`
         self.assertIn("email", response.data)
+
+
+@override_settings(AUTH_PASSWORD_VALIDATORS=PROD_PASSWORD_VALIDATORS)
+class RegisterPasswordStrengthTests(TestCase):
+    """FIX-16: registration enforces AUTH_PASSWORD_VALIDATORS (prod-only in dev)."""
+
+    def setUp(self):
+        cache.clear()
+        self.client = APIClient()
+        self.register_url = reverse("users_register")
+
+    def test_register_with_weak_password_is_rejected(self):
+        payload = {
+            "email": "newco@example.com",
+            "username": "newcoadmin",
+            "password": "12345678",  # numeric + too common → fails validators
+            "password_confirm": "12345678",
+            "company_name": "Nova Empresa",
+            "company_cnpj": "12.345.678/0001-90",
+        }
+        response = self.client.post(self.register_url, payload, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(User.objects.filter(email="newco@example.com").exists())

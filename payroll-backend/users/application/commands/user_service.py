@@ -178,6 +178,14 @@ class UserService:
         if User.objects.filter(username=username).exists():
             raise UsernameAlreadyExistsError(f"Username '{username}' já existe.")
 
+        # Enforce the configured password-strength validators (AUTH_PASSWORD_VALIDATORS).
+        try:
+            validate_password(password)
+        except DjangoValidationError as e:
+            raise InvalidPasswordError(
+                e.messages[0] if e.messages else "Senha inválida."
+            )
+
         user = User.objects.create(
             username=username,
             email=email,

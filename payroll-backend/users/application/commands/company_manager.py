@@ -1,6 +1,8 @@
 import logging
 from datetime import timedelta
 
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.template.loader import render_to_string
 from django.utils import timezone
@@ -9,6 +11,7 @@ from site_manage.integration import create_default_payroll_config
 from users.application.commands.user_service import (
     CompanyAlreadyActiveError,
     EmailAlreadyExistsError,
+    InvalidPasswordError,
     UsernameAlreadyExistsError,
 )
 from users.models import (
@@ -52,6 +55,14 @@ class CompanyManager:
 
         if User.objects.filter(username=admin_username).exists():
             raise UsernameAlreadyExistsError(f"Username '{admin_username}' já existe.")
+
+        # Enforce the configured password-strength validators (AUTH_PASSWORD_VALIDATORS).
+        try:
+            validate_password(admin_password)
+        except DjangoValidationError as e:
+            raise InvalidPasswordError(
+                e.messages[0] if e.messages else "Senha inválida."
+            )
 
         # 1. Empresa (inativa até aprovação)
         company = Company.objects.create(
