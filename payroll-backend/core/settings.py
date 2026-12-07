@@ -192,6 +192,7 @@ CORS_EXPOSE_HEADERS = [
 # Django REST Framework Configuration
 REST_FRAMEWORK = {
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "EXCEPTION_HANDLER": "core.exceptions.custom_exception_handler",
     "DEFAULT_PAGINATION_CLASS": "site_manage.infrastructure.pagination.CustomPageNumberPagination",
     "PAGE_SIZE": 10,  # Default page size
     "DEFAULT_FILTER_BACKENDS": [

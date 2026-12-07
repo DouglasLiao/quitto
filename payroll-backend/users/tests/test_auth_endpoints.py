@@ -2,9 +2,27 @@ from django.core.cache import cache
 from django.test import TestCase, override_settings
 from django.urls import NoReverseMatch, reverse
 from rest_framework import status
+from rest_framework.exceptions import NotFound
 from rest_framework.test import APIClient
 
+from core.exceptions import custom_exception_handler
 from users.models import User
+
+
+class ErrorEnvelopeTests(TestCase):
+    """FIX-14: every API error normalizes to {"error": {code, message, field_errors}}."""
+
+    def test_unhandled_exception_returns_500_without_leaking(self):
+        response = custom_exception_handler(Exception("boom secret trace"), {})
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(response.data["error"]["code"], "server_error")
+        self.assertEqual(response.data["error"]["field_errors"], {})
+        self.assertNotIn("boom", str(response.data))
+
+    def test_not_found_is_wrapped(self):
+        response = custom_exception_handler(NotFound(), {})
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.data["error"]["code"], "not_found")
 
 PROD_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
@@ -58,8 +76,9 @@ class RegisterDuplicateEmailTests(TestCase):
         response = self.client.post(self.register_url, payload, format="json")
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        # Field-level error keyed on `email`
-        self.assertIn("email", response.data)
+        # Unified error envelope (fix-14): field-level error keyed on `email`
+        self.assertEqual(response.data["error"]["code"], "validation_error")
+        self.assertIn("email", response.data["error"]["field_errors"])
 
 
 @override_settings(AUTH_PASSWORD_VALIDATORS=PROD_PASSWORD_VALIDATORS)
