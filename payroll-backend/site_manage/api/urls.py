@@ -36,7 +36,7 @@ from .views import (
     PayrollStatsAPIView,
     ProviderDetailAPIView,
     ProviderListCreateAPIView,
-    generate_receipt,
+    ReceiptDownloadAPIView,
 )
 
 urlpatterns = [
@@ -87,5 +87,9 @@ urlpatterns = [
     path("payrolls/", PayrollListAPIView.as_view(), name="payroll-list"),
     path("payrolls/<int:pk>/", PayrollDetailAPIView.as_view(), name="payroll-detail"),
     path("dashboard/", DashboardView.as_view(), name="dashboard"),
-    path("receipt/<int:pk>/", generate_receipt, name="download-receipt"),
+    path(
+        "receipt/<int:pk>/",
+        ReceiptDownloadAPIView.as_view(),
+        name="download-receipt",
+    ),
 ]

@@ -728,15 +728,28 @@ class DashboardView(APIView):
 # ==============================================================================
 
 
-def generate_receipt(request, pk):
+class ReceiptDownloadAPIView(APIView):
     """
     Simple Text Receipt for MVP.
-    Kept for legacy compatibility — generates a plain-text receipt for payments.
+
+    Requires authentication and is scoped to the caller's tenant: a payment
+    that does not belong to the user's company returns 404 (not 403) to avoid
+    confirming the existence of other tenants' payments.
 
     GET /receipt/<pk>/
     """
-    try:
-        payment = Payment.objects.get(pk=pk)
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk, *args, **kwargs):
+        try:
+            # Scope to the caller's company via the provider->company chain.
+            payment = Payment.objects.select_related("provider").get(
+                pk=pk, provider__company=request.user.company
+            )
+        except Payment.DoesNotExist:
+            return HttpResponse("Payment not found", status=404)
+
         content = f"""
         RECIBO DE PAGAMENTO
         -------------------
@@ -751,5 +764,3 @@ def generate_receipt(request, pk):
         response = HttpResponse(content, content_type="text/plain")
         response["Content-Disposition"] = f'attachment; filename="recibo_{pk}.txt"'
         return response
-    except Payment.DoesNotExist:
-        return HttpResponse("Payment not found", status=404)
