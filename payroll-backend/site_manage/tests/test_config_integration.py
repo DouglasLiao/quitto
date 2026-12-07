@@ -40,8 +40,12 @@ class TestPayrollConfigurationIntegration(APITestCase):
         )
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        # Handle simple list response
-        results = response.data
+        # The endpoint paginates: response.data is {count, next, previous, results}.
+        results = (
+            response.data["results"]
+            if isinstance(response.data, dict) and "results" in response.data
+            else response.data
+        )
         self.assertEqual(len(results), 1)
         self.assertEqual(results[0]["overtime_percentage"], "50.00")  # Default
 
