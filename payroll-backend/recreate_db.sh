@@ -18,6 +18,6 @@ echo "🚀 Aplicando migrations..."
 
 
 echo "📊 Populando banco de dados com dados de teste..."
-echo "yes" | ./venv/bin/python seed_db_script.py
+echo "yes" | ./venv/bin/python manage.py populate_db
 
 echo "✅ Banco de dados recriado com sucesso!"
