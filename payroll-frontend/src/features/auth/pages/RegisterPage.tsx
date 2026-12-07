@@ -43,15 +43,6 @@ const RegisterPage = () => {
     company_cnpj: '',
     company_phone: '',
   })
-  const [emailAvailable, setEmailAvailable] = useState<boolean | null>(null)
-
-  const checkEmailMutation = useMutation({
-    mutationFn: (email: string) => authApi.checkEmail(email),
-    onSuccess: (data) => {
-      setEmailAvailable(data.available)
-    },
-  })
-
   const registerMutation = useMutation({
     mutationFn: (data: typeof formData) => authApi.register(data),
     onSuccess: () => {
@@ -73,11 +64,6 @@ const RegisterPage = () => {
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target
     setFormData((prev) => ({ ...prev, [name]: value }))
-
-    // Check email availability on blur
-    if (name === 'email' && value.includes('@')) {
-      checkEmailMutation.mutate(value)
-    }
   }
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -90,6 +76,9 @@ const RegisterPage = () => {
   }
 
   const error = registerMutation.error as ApiError
+  const emailError = registerMutation.isError
+    ? error?.response?.data?.email?.[0]
+    : undefined
 
   return (
     <Box
@@ -167,14 +156,8 @@ const RegisterPage = () => {
                     onChange={handleChange}
                     required
                     sx={{ mb: 2 }}
-                    error={emailAvailable === false}
-                    helperText={
-                      emailAvailable === false
-                        ? 'Este email já está cadastrado'
-                        : emailAvailable === true
-                          ? '✓ Email disponível'
-                          : ''
-                    }
+                    error={!!emailError}
+                    helperText={emailError ?? ''}
                   />
 
                   <Typography
@@ -274,9 +257,7 @@ const RegisterPage = () => {
                     type="submit"
                     variant="contained"
                     size="large"
-                    disabled={
-                      registerMutation.isPending || emailAvailable === false
-                    }
+                    disabled={registerMutation.isPending}
                     sx={{
                       py: 1.5,
                       textTransform: 'none',

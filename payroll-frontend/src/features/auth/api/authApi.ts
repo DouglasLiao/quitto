@@ -99,13 +99,6 @@ export const authApi = {
     return data
   },
 
-  checkEmail: async (
-    email: string
-  ): Promise<{ email: string; exists: boolean; available: boolean }> => {
-    const { data } = await authAxios.post('/users/auth/check-email/', { email })
-    return data
-  },
-
   register: async (data: {
     email: string
     username: string
