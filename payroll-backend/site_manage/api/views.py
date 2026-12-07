@@ -260,6 +260,14 @@ class PayrollDetailAPIView(APIView):
 
     def delete(self, request, pk, *args, **kwargs):
         instance = self.get_object(request, pk)
+        if str(instance.status) != "DRAFT":
+            return Response(
+                {
+                    "error": "Apenas folhas em rascunho (DRAFT) podem ser excluídas. "
+                    "Folhas fechadas ou pagas preservam o histórico."
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
         instance.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
