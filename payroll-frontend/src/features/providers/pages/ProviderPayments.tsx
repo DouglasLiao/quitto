@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useState, useMemo } from 'react'
+import dayjs from 'dayjs'
 import {
   Box,
   Card,
@@ -41,6 +42,20 @@ export default function ProviderPayments() {
   const [filterStatus, setFilterStatus] = useState('')
   const [page, setPage] = useState(0)
   const [rowsPerPage, setRowsPerPage] = useState(10)
+
+  // Last 12 months (newest first). value is the MM/YYYY the filter expects;
+  // label is the localized month name (dayjs pt-br locale is set globally).
+  const monthOptions = useMemo(() => {
+    const now = dayjs()
+    return Array.from({ length: 12 }, (_, i) => {
+      const m = now.subtract(i, 'month')
+      const name = m.format('MMMM/YYYY')
+      return {
+        value: m.format('MM/YYYY'),
+        label: name.charAt(0).toUpperCase() + name.slice(1),
+      }
+    })
+  }, [])
 
   // Fetch payrolls
   const { data: payrolls, isLoading } = useQuery({
@@ -136,9 +151,11 @@ export default function ProviderPayments() {
                 label="Mês de Referência"
               >
                 <CustomMenuItem value="">Todos</CustomMenuItem>
-                <CustomMenuItem value="01/2026">Janeiro/2026</CustomMenuItem>
-                <CustomMenuItem value="02/2026">Fevereiro/2026</CustomMenuItem>
-                <CustomMenuItem value="03/2026">Março/2026</CustomMenuItem>
+                {monthOptions.map((month) => (
+                  <CustomMenuItem key={month.value} value={month.value}>
+                    {month.label}
+                  </CustomMenuItem>
+                ))}
               </Select>
             </FormControl>
             <FormControl sx={{ minWidth: 200 }}>
