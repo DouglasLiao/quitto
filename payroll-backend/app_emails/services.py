@@ -1,13 +1,39 @@
 import logging
+import re
 
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
-from django.template import Context, Template
 from django.utils import timezone
 
 from .models import EmailLog, EmailTemplate
 
 logger = logging.getLogger(__name__)
+
+# Matches Django-style {{ var }} placeholders with simple identifier names only.
+# Django tags such as {% ... %} contain characters outside \w and are therefore
+# never matched, so they are preserved literally (no template engine, no RCE).
+_PLACEHOLDER_RE = re.compile(r"{{\s*(\w+)\s*}}")
+
+
+class SafeDict(dict):
+    """dict that leaves unknown placeholders literal instead of raising."""
+
+    def __missing__(self, key):
+        return "{{ %s }}" % key
+
+
+def render_safe(template_string, context):
+    """
+    Safe placeholder substitution for DB-stored templates.
+
+    Replaces {{ var }} with the matching context value. Unknown keys are left
+    literal and Django template tags ({% ... %}) are never evaluated — the full
+    template engine is NOT used, eliminating RCE via stored email templates.
+    """
+    if not template_string:
+        return template_string
+    safe = SafeDict(context or {})
+    return _PLACEHOLDER_RE.sub(lambda m: str(safe[m.group(1)]), template_string)
 
 
 class EmailSender:
@@ -92,18 +118,13 @@ class EmailSender:
         try:
             template = EmailTemplate.objects.get(name=template_name)
 
-            # Render fields
-            subject_tmpl = Template(template.subject)
-            html_tmpl = Template(template.html_content)
-
-            ctx = Context(context)
-            subject = subject_tmpl.render(ctx)
-            html_content = html_tmpl.render(ctx)
+            # Render fields via safe placeholder substitution (no template engine).
+            subject = render_safe(template.subject, context)
+            html_content = render_safe(template.html_content, context)
 
             text_content = None
             if template.text_content:
-                text_tmpl = Template(template.text_content)
-                text_content = text_tmpl.render(ctx)
+                text_content = render_safe(template.text_content, context)
 
             return self.send_email(
                 to_email=to_email,
