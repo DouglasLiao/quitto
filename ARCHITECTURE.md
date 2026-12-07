@@ -50,8 +50,7 @@ site_manage/                     # app em camadas (exemplo completo)
 │   ├── models.py                # modelos ORM reais
 │   ├── authentication.py        # JWTCookieAuthentication
 │   ├── pagination.py
-│   ├── permissions.py
-│   └── signals.py               # (órfão — ver Known issues)
+│   └── permissions.py
 ├── management/commands/
 │   └── populate_db.py           # seeder único (ADR 0004)
 ├── migrations/
@@ -86,7 +85,7 @@ core/                            # configuração do projeto Django
 - **Apps triviais permanecem flat** por decisão explícita (`app_emails`) —
   layering um app quase vazio seria over-engineering (ADR 0001).
 - **`utils/`** é pacote de helpers compartilhados, não um app em camadas.
-- **Concerns transversais** (auth, paginação, permissões, signals) vivem em
+- **Concerns transversais** (auth, paginação, permissões) vivem em
   `infrastructure/`; caminhos pontilhados em `core/settings.py` apontam para lá
   (ADR 0005).
 - **Testes** vivem só no pacote `tests/` de cada app; sem `tests.py` sombreador
@@ -143,20 +142,24 @@ As decisões que moldaram esta estrutura estão em [`docs/adr/`](docs/adr/README
 - 0004 — Seeder único via management command
 - 0005 — Concerns transversais em `infrastructure/`
 - 0006 — Frontend feature-first
+- 0007 — Token de reset cifrado para o worker de e-mail
 
 ## Known issues / follow-ups
 
-Problemas conhecidos, aflorados durante o refactor estrutural. **Não foram
-corrigidos** (fora do escopo do refactor); registrados aqui para
-acompanhamento.
+Problemas conhecidos aflorados durante o refactor estrutural. Todos já
+**resolvidos** nos follow-ups de segurança; registro mantido para histórico.
 
-- **`site_manage/infrastructure/signals.py` órfão.** O receiver `post_save`
-  `update_draft_payrolls_on_provider_change` nunca é registrado: nada importa o
-  módulo em `AppConfig.ready()` (que só importa `infrastructure.models`). O
-  código já estava morto antes do refactor e assim permanece (comportamento
-  preservado). _Follow-up:_ decidir entre registrá-lo em `ready()` ou removê-lo.
-- **`tests/test_config_integration.py::test_get_configuration` falha pré-existente
-  (`4 != 1`).** A falha estava mascarada porque a colisão de nomes de testes
-  (ver ADR 0003) impedia qualquer teste do pacote de rodar. O selector
-  `payroll_config_list(company_id=...)` filtra corretamente; a causa raiz ainda
-  não foi identificada. _Follow-up:_ investigar.
+- **`site_manage/infrastructure/signals.py` órfão.** ✅ Resolvido: o receiver
+  `update_draft_payrolls_on_provider_change` nunca era registrado em
+  `AppConfig.ready()`. Optou-se por remover o código morto (ADR 0005, nota de
+  follow-up); o recálculo continua explícito via endpoint.
+- **`tests/test_config_integration.py::test_get_configuration` (`4 != 1`).**
+  ✅ Resolvido: a resposta do endpoint é **paginada** (`{count, next, previous,
+  results}` = 4 chaves), e o teste lia `len(response.data)` sobre o envelope em
+  vez de `results`. O selector `payroll_config_list(company_id=...)` sempre
+  filtrou corretamente; a correção foi no teste.
+- **Token de reset vs. worker de e-mail.** ✅ Resolvido: ver ADR 0007 — o token
+  bruto é cifrado (Fernet) e só o ciphertext trafega no evento Redis; o banco
+  continua guardando apenas o hash.
+- **Recibo para SUPER_ADMIN.** ✅ Decidido: deny-by-default (um SUPER_ADMIN sem
+  empresa recebe 404), travado por teste de regressão.
