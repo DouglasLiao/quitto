@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import {
   Box,
   Typography,
@@ -20,7 +20,7 @@ import {
 import type { Dayjs } from 'dayjs'
 import dayjs from 'dayjs'
 import customParseFormat from 'dayjs/plugin/customParseFormat'
-import { useForm, Controller } from 'react-hook-form'
+import { useForm, Controller, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import type { Provider, Payroll, PayrollDetail } from 'src/shared/types'
@@ -48,7 +48,7 @@ const payrollSchema = z.object({
   notes: z.string().optional(),
 })
 
-type PayrollFormInputs = z.infer<typeof payrollSchema>
+export type PayrollFormInputs = z.infer<typeof payrollSchema>
 
 interface PayrollFormDialogProps {
   open: boolean
@@ -87,7 +87,6 @@ export const PayrollFormDialog = ({
     control,
     handleSubmit,
     reset,
-    watch,
     formState: { errors },
   } = useForm<PayrollFormInputs>({
     resolver: zodResolver(payrollSchema),
@@ -105,8 +104,8 @@ export const PayrollFormDialog = ({
     },
   })
 
-  // eslint-disable-next-line react-hooks/incompatible-library
-  const watchedValues = watch()
+  // Subscribe to form values via useWatch (targeted, idiomatic) instead of watch()
+  const watchedValues = useWatch({ control }) as PayrollFormInputs
 
   // Reset form when editingPayroll changes
   useEffect(() => {
@@ -151,16 +150,31 @@ export const PayrollFormDialog = ({
     }
   }, [editingPayroll, reset])
 
-  // Calendar info for DSR calculations
-  const calendarInfo = watchedValues.reference_month
-    ? getMonthCalendarInfo(watchedValues.reference_month)
-    : { workDays: 25, restDays: 6 }
+  // Calendar info for DSR calculations (memoized on the reference month)
+  const calendarInfo = useMemo(
+    () =>
+      watchedValues.reference_month
+        ? getMonthCalendarInfo(watchedValues.reference_month)
+        : { workDays: 25, restDays: 6 },
+    [watchedValues.reference_month]
+  )
 
-  // Use the calculation helper
-  const calculations = calculatePayroll(
-    selectedProvider,
-    watchedValues,
-    calendarInfo
+  // Use the calculation helper, memoized on the primitives it consumes so it
+  // only recomputes when a relevant field (not e.g. notes) actually changes.
+  const calculations = useMemo(
+    () => calculatePayroll(selectedProvider, watchedValues, calendarInfo),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      selectedProvider,
+      calendarInfo,
+      watchedValues.provider_id,
+      watchedValues.overtime_hours_50,
+      watchedValues.holiday_hours,
+      watchedValues.night_hours,
+      watchedValues.late_minutes,
+      watchedValues.absence_days,
+      watchedValues.manual_discounts,
+    ]
   )
 
   // Update selected provider when provider_id changes

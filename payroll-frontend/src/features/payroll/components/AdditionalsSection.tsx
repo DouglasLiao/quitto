@@ -4,19 +4,7 @@ import type { Control } from 'react-hook-form'
 import type { Provider } from 'src/shared/types'
 import { formatCurrency } from 'src/shared/utils/formatters'
 import { NumericField } from 'src/features/payroll/components/NumericField'
-
-interface PayrollFormInputs {
-  provider_id: number
-  reference_month: string
-  hired_date?: string | null
-  overtime_hours_50?: number
-  holiday_hours?: number
-  night_hours?: number
-  late_minutes?: number
-  absence_days?: number
-  manual_discounts?: number
-  notes?: string
-}
+import type { PayrollFormInputs } from 'src/shared/components/dialogs/PayrollFormDialog'
 
 interface CalculationsResult {
   overtimeValue: number

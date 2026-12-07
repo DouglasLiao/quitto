@@ -1,17 +1,5 @@
 import type { Provider } from 'src/shared/types'
-
-interface PayrollFormInputs {
-  provider_id: number
-  reference_month: string
-  hired_date?: string | null
-  overtime_hours_50?: number
-  holiday_hours?: number
-  night_hours?: number
-  late_minutes?: number
-  absence_days?: number
-  manual_discounts?: number
-  notes?: string
-}
+import type { PayrollFormInputs } from 'src/shared/components/dialogs/PayrollFormDialog'
 
 interface CalendarInfo {
   workDays: number

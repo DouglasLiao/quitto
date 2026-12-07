@@ -1,7 +1,7 @@
 import React from 'react'
 import { Controller, type Control } from 'react-hook-form'
 import { TextField, type SxProps } from '@mui/material'
-import type { PayrollFormInputs } from 'src/features/payroll/components/ContractDataSection'
+import type { PayrollFormInputs } from 'src/shared/components/dialogs/PayrollFormDialog'
 
 interface NumericFieldProps {
   name: keyof PayrollFormInputs
