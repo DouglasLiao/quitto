@@ -3,9 +3,12 @@ import React, {
   useState,
   useEffect,
   useCallback,
+  useMemo,
   useRef,
   type ReactNode,
 } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import { authApi, type User } from 'src/features/auth/api/authApi'
 import { useToast } from 'src/shared/hooks/useToast'
 
@@ -30,8 +33,26 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const [isLoading, setIsLoading] = useState(true)
   const [inactivityTimeout, setInactivityTimeout] = useState(300)
   const toast = useToast()
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const inactivityTimerRef = useRef<number | null>(null)
   const lastActivityRef = useRef<number>(Date.now())
+
+  const logout = useCallback(async () => {
+    try {
+      await authApi.logout()
+    } catch {
+      // Ignore error
+    } finally {
+      setUser(null)
+      if (inactivityTimerRef.current) {
+        clearTimeout(inactivityTimerRef.current)
+      }
+      // Clear react-query cache so no stale data survives the session.
+      queryClient.clear()
+      navigate('/login', { replace: true })
+    }
+  }, [navigate, queryClient])
 
   // Resetar timer de inatividade
   const resetInactivityTimer = useCallback(() => {
@@ -46,7 +67,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       toast.warning('Sessão expirada por inatividade')
       logout()
     }, inactivityTimeout * 1000)
-  }, [inactivityTimeout])
+  }, [inactivityTimeout, logout, toast])
 
   // Monitorar atividade do usuário
   useEffect(() => {
@@ -92,46 +113,38 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     loadUser()
   }, [])
 
-  const login = async (username: string, password: string) => {
+  const login = useCallback(async (username: string, password: string) => {
     // Limpar flag de redirecionamento
     sessionStorage.removeItem('auth_redirect')
     const data = await authApi.login(username, password)
     setUser(data.user)
     setInactivityTimeout(data.user.inactivity_timeout || 300)
     return data.user
-  }
+  }, [])
 
-  const logout = async () => {
-    try {
-      await authApi.logout()
-    } catch {
-      // Ignore error
-    } finally {
-      setUser(null)
-      if (inactivityTimerRef.current) {
-        clearTimeout(inactivityTimerRef.current)
+  const updateTimeout = useCallback(
+    async (timeout: number) => {
+      await authApi.updateTimeout(timeout)
+      setInactivityTimeout(timeout)
+      if (user) {
+        setUser({ ...user, inactivity_timeout: timeout })
       }
-      window.location.href = '/login'
-    }
-  }
+    },
+    [user]
+  )
 
-  const updateTimeout = async (timeout: number) => {
-    await authApi.updateTimeout(timeout)
-    setInactivityTimeout(timeout)
-    if (user) {
-      setUser({ ...user, inactivity_timeout: timeout })
-    }
-  }
-
-  const value: AuthContextType = {
-    user,
-    login,
-    logout,
-    isAuthenticated: !!user,
-    isLoading,
-    inactivityTimeout,
-    updateTimeout,
-  }
+  const value = useMemo<AuthContextType>(
+    () => ({
+      user,
+      login,
+      logout,
+      isAuthenticated: !!user,
+      isLoading,
+      inactivityTimeout,
+      updateTimeout,
+    }),
+    [user, isLoading, inactivityTimeout, login, logout, updateTimeout]
+  )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

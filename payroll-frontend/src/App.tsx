@@ -44,13 +44,13 @@ const loginTheme = getTheme('light')
 
 function App() {
   return (
-    <QueryClientProvider client={queryClient}>
+    <BrowserRouter>
       <SnackbarProvider
         maxSnack={3}
         anchorOrigin={{ vertical: 'top', horizontal: 'right' }}
       >
-        <AuthProvider>
-          <BrowserRouter>
+        <QueryClientProvider client={queryClient}>
+          <AuthProvider>
             <Routes>
               {/* Landing page — public, uses dynamic theme */}
               <Route
@@ -201,10 +201,10 @@ function App() {
                 }
               />
             </Routes>
-          </BrowserRouter>
-        </AuthProvider>
+          </AuthProvider>
+        </QueryClientProvider>
       </SnackbarProvider>
-    </QueryClientProvider>
+    </BrowserRouter>
   )
 }
 
