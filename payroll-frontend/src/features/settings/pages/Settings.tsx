@@ -21,11 +21,12 @@ import {
 } from '@mui/icons-material'
 import Grid from '@mui/material/Grid'
 import { useToast } from 'src/shared/hooks/useToast'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   getProviders,
-  updateProvider,
+  bulkUpdateVTFare,
 } from 'src/features/providers/api/providerApi'
+import { extractApiError } from 'src/shared/api/apiError'
 import type { Provider } from 'src/shared/types'
 
 const Settings = () => {
@@ -65,26 +66,23 @@ const Settings = () => {
     setConfirmDialogOpen(true)
   }
 
-  const handleConfirmUpdate = async () => {
-    try {
-      // Update all providers with VT enabled
-      const updatePromises = affectedProviders.map((provider) =>
-        updateProvider(provider.id, { vt_fare: vtFare })
-      )
-
-      await Promise.all(updatePromises)
-
-      // Invalidate queries to refresh data
+  const bulkMutation = useMutation({
+    mutationFn: (fare: string) => bulkUpdateVTFare(fare),
+    onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: ['providers'] })
       queryClient.invalidateQueries({ queryKey: ['providers-all'] })
-
       toast.success(
-        `Tarifa atualizada para ${affectedProviders.length} colaborador(es)!`
+        `Tarifa atualizada para ${result.updated} colaborador(es)!`
       )
       setConfirmDialogOpen(false)
-    } catch (error) {
-      toast.error(`Erro ao atualizar tarifa ${String(error)}`)
-    }
+    },
+    onError: (error) => {
+      toast.error(`Erro ao atualizar tarifa: ${extractApiError(error)}`)
+    },
+  })
+
+  const handleConfirmUpdate = () => {
+    bulkMutation.mutate(vtFare)
   }
 
   if (isLoading) {
@@ -214,11 +212,22 @@ const Settings = () => {
           </Box>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setConfirmDialogOpen(false)}>Cancelar</Button>
+          <Button
+            onClick={() => setConfirmDialogOpen(false)}
+            disabled={bulkMutation.isPending}
+          >
+            Cancelar
+          </Button>
           <Button
             variant="contained"
             onClick={handleConfirmUpdate}
             color="primary"
+            disabled={bulkMutation.isPending}
+            startIcon={
+              bulkMutation.isPending ? (
+                <CircularProgress size={16} color="inherit" />
+              ) : undefined
+            }
           >
             Confirmar Atualização
           </Button>

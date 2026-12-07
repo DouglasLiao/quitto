@@ -11,7 +11,9 @@ ViewSets:
 """
 
 from datetime import datetime, timedelta
+from decimal import Decimal, InvalidOperation
 
+from django.db import transaction
 from django.http import HttpResponse
 from django.db.models import Q
 from rest_framework import status
@@ -168,6 +170,59 @@ class ProviderDetailAPIView(APIView):
 
         provider.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class ProviderBulkVTFareAPIView(APIView):
+    """
+    Atualiza a tarifa de Vale Transporte de todos os prestadores do tenant
+    que recebem VT (vt_enabled=True), em uma única transação.
+
+    POST /providers/bulk-vt-fare/
+    Body: {"vt_fare": "<decimal>"}
+    Resposta: {"updated": <int>, "vt_fare": "<decimal>"}
+    """
+
+    permission_classes = [IsAuthenticated, IsCustomerAdminOrReadOnly]
+
+    def post(self, request, *args, **kwargs):
+        raw = request.data.get("vt_fare")
+        if raw is None or str(raw).strip() == "":
+            return Response(
+                {"vt_fare": ["Este campo é obrigatório."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            fare = Decimal(str(raw))
+        except (InvalidOperation, TypeError):
+            return Response(
+                {"vt_fare": ["Valor inválido."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if fare < 0:
+            return Response(
+                {"vt_fare": ["O valor não pode ser negativo."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        # DecimalField(max_digits=5, decimal_places=2): máximo 999.99.
+        if fare >= Decimal("1000"):
+            return Response(
+                {"vt_fare": ["O valor excede o limite permitido (999.99)."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        with transaction.atomic():
+            updated = (
+                provider_list_for_user(user=request.user)
+                .filter(vt_enabled=True)
+                .update(vt_fare=fare)
+            )
+
+        return Response(
+            {"updated": updated, "vt_fare": str(fare)},
+            status=status.HTTP_200_OK,
+        )
 
 
 # ==============================================================================

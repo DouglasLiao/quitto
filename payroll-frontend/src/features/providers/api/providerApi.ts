@@ -51,3 +51,21 @@ export const updateProvider = async (
 export const deleteProvider = async (id: number): Promise<void> => {
   await api.delete(`/providers/${id}/`)
 }
+
+export interface BulkVTFareResult {
+  updated: number
+  vt_fare: string
+}
+
+/**
+ * Update the VT fare for every VT-enabled provider of the tenant in a single
+ * server-side transaction (replaces the old N-request Promise.all client loop).
+ */
+export const bulkUpdateVTFare = async (
+  vtFare: string
+): Promise<BulkVTFareResult> => {
+  const { data } = await api.post<BulkVTFareResult>('/providers/bulk-vt-fare/', {
+    vt_fare: vtFare,
+  })
+  return data
+}

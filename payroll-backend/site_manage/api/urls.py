@@ -35,6 +35,7 @@ from .views import (
     PayrollReopenAPIView,
     PayrollStatsAPIView,
     PayrollTransitionAPIView,
+    ProviderBulkVTFareAPIView,
     ProviderDetailAPIView,
     ProviderListCreateAPIView,
     ReceiptDownloadAPIView,
@@ -44,6 +45,11 @@ urlpatterns = [
     # Providers
     path(
         "providers/", ProviderListCreateAPIView.as_view(), name="provider-list-create"
+    ),
+    path(
+        "providers/bulk-vt-fare/",
+        ProviderBulkVTFareAPIView.as_view(),
+        name="provider-bulk-vt-fare",
     ),
     path(
         "providers/<int:pk>/", ProviderDetailAPIView.as_view(), name="provider-detail"
