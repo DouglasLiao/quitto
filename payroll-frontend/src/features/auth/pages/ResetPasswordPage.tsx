@@ -15,6 +15,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { authApi } from 'src/features/auth/api/authApi'
 import { useMutation } from '@tanstack/react-query'
 import { AxiosError } from 'axios'
+import { extractApiError } from 'src/shared/api/apiError'
 
 const ResetPasswordPage = () => {
   const theme = useTheme()
@@ -176,11 +177,7 @@ const ResetPasswordPage = () => {
 
                 {resetMutation.isError && (
                   <Alert severity="error" sx={{ mb: 2 }}>
-                    {(resetMutation.error?.response?.data as any)?.message ||
-                      Object.values(
-                        (resetMutation.error?.response?.data as any) || {}
-                      )[0] ||
-                      'Erro ao redefinir senha'}
+                    {extractApiError(resetMutation.error)}
                   </Alert>
                 )}
 

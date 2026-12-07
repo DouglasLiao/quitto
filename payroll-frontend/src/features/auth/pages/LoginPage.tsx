@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { isAxiosError } from 'axios'
+import { extractApiError } from 'src/shared/api/apiError'
 import {
   Box,
   Card,
@@ -49,11 +49,7 @@ export default function LoginPage() {
         navigate('/')
       }
     } catch (err: unknown) {
-      setError(
-        isAxiosError(err) && err.response?.data?.detail
-          ? err.response.data.detail
-          : 'Email ou senha inválidos'
-      )
+      setError(extractApiError(err))
     } finally {
       setLoading(false)
     }

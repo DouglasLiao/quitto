@@ -17,17 +17,7 @@ import { Link } from 'react-router-dom'
 import { authApi } from 'src/features/auth/api/authApi'
 import { useMutation } from '@tanstack/react-query'
 import { useAuth } from 'src/features/auth/context/AuthContext'
-
-interface ApiError {
-  response?: {
-    data?: {
-      username?: string[]
-      password?: string[]
-      email?: string[]
-      non_field_errors?: string[]
-    }
-  }
-}
+import { extractApiError, getFieldErrors } from 'src/shared/api/apiError'
 
 const RegisterPage = () => {
   const theme = useTheme()
@@ -75,9 +65,8 @@ const RegisterPage = () => {
     registerMutation.mutate(formData)
   }
 
-  const error = registerMutation.error as ApiError
   const emailError = registerMutation.isError
-    ? error?.response?.data?.email?.[0]
+    ? getFieldErrors(registerMutation.error).email?.[0]
     : undefined
 
   return (
@@ -130,15 +119,7 @@ const RegisterPage = () => {
 
                 {registerMutation.isError && (
                   <Alert severity="error" sx={{ mb: 2 }}>
-                    {error?.response?.data?.username
-                      ? error.response.data.username[0]
-                      : error?.response?.data?.password
-                        ? error.response.data.password[0]
-                        : error?.response?.data?.email
-                          ? error.response.data.email[0]
-                          : error?.response?.data?.non_field_errors
-                            ? error.response.data.non_field_errors[0]
-                            : 'Erro ao criar conta. Verifique os dados e tente novamente.'}
+                    {extractApiError(registerMutation.error)}
                   </Alert>
                 )}
 

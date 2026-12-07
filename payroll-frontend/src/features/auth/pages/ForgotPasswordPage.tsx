@@ -15,6 +15,7 @@ import {
 import { Link } from 'react-router-dom'
 import { authApi } from 'src/features/auth/api/authApi'
 import { useMutation } from '@tanstack/react-query'
+import { extractApiError } from 'src/shared/api/apiError'
 
 const ForgotPasswordPage = () => {
   const theme = useTheme()
@@ -123,8 +124,7 @@ const ForgotPasswordPage = () => {
 
                 {resetMutation.isError && (
                   <Alert severity="error" sx={{ mb: 2 }}>
-                    Ocorreu um erro ao processar sua solicitação. Tente
-                    novamente.
+                    {extractApiError(resetMutation.error)}
                   </Alert>
                 )}
 
