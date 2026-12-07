@@ -14,6 +14,7 @@ import os
 from datetime import timedelta
 from pathlib import Path
 
+from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
 # Load environment variables from .env file
@@ -21,6 +22,14 @@ load_dotenv()
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+
+def env_bool(name, default=False):
+    """Parse a boolean environment variable consistently (case-insensitive)."""
+    v = os.getenv(name)
+    if v is None:
+        return default
+    return v.strip().lower() in ("1", "true", "t", "yes", "on")
 
 
 # Quick-start development settings - unsuitable for production
@@ -32,9 +41,18 @@ if not SECRET_KEY:
     raise ValueError("SECRET_KEY environment variable is not set!")
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = os.getenv("DEBUG", "False").lower() in ("true", "1", "t")
+DEBUG = env_bool("DEBUG", False)
 
-ALLOWED_HOSTS = os.getenv("ALLOWED_HOSTS", "*").split(",")
+_allowed_hosts_env = os.getenv("ALLOWED_HOSTS", "").strip()
+if _allowed_hosts_env:
+    ALLOWED_HOSTS = [h.strip() for h in _allowed_hosts_env.split(",") if h.strip()]
+elif DEBUG:
+    # Sane development default — never "*".
+    ALLOWED_HOSTS = ["localhost", "127.0.0.1"]
+else:
+    raise ImproperlyConfigured(
+        "ALLOWED_HOSTS environment variable must be set when DEBUG is False."
+    )
 
 
 # Application definition
@@ -290,7 +308,7 @@ SIMPLE_JWT = {
     # Cookie-based authentication para persistência de sessão
     "AUTH_COOKIE": "access_token",
     "AUTH_COOKIE_REFRESH": "refresh_token",
-    "AUTH_COOKIE_SECURE": os.getenv("JWT_COOKIE_SECURE", "False") == "True",
+    "AUTH_COOKIE_SECURE": env_bool("JWT_COOKIE_SECURE", False),
     "AUTH_COOKIE_HTTP_ONLY": True,  # Protege contra XSS
     "AUTH_COOKIE_SAMESITE": os.getenv("JWT_COOKIE_SAMESITE", "Lax"),
     "AUTH_COOKIE_PATH": "/",
@@ -312,7 +330,7 @@ DEFAULT_FROM_EMAIL = "noreply@payroll-system.com"
 # PRODUCTION SECURITY SETTINGS
 # ==============================================================================
 if not DEBUG:
-    SECURE_SSL_REDIRECT = os.getenv("SECURE_SSL_REDIRECT", "True") == "True"
+    SECURE_SSL_REDIRECT = env_bool("SECURE_SSL_REDIRECT", True)
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
     SECURE_BROWSER_XSS_FILTER = True
