@@ -65,6 +65,7 @@ from site_manage.infrastructure.pagination import CustomPageNumberPagination
 
 # ── Utilities ─────────────────────────────────────────────────────────────────
 from utils.redis_publisher import event_publisher
+from utils.token_crypto import encrypt_reset_token
 
 from .permissions import IsSuperAdmin
 from .serializers import (
@@ -370,19 +371,20 @@ def password_reset_request(request):
     serializer = PasswordResetRequestSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
 
-    # `raw_token` is the plaintext token destined only for the email path; it is
-    # never persisted (only its hash is) nor broadcast over Redis.
+    # `raw_token` is the plaintext token; only its hash is persisted. It is
+    # encrypted (never stored/broadcast in clear text) for the email worker.
     token_obj, raw_token = UserService.request_password_reset(
         email=serializer.validated_data["email"]
     )
 
     if token_obj:
         try:
-            # Publish only the opaque row id — the email worker resolves it and
-            # delivers the raw token (handed to it out-of-band) to the user.
+            # The email worker receives the token ENCRYPTED with the shared key
+            # (utils.token_crypto) and decrypts it to build the reset link.
             event_publisher.publish_password_reset_requested(
                 user_email=token_obj.user.email,
                 token_id=token_obj.pk,
+                token_ciphertext=encrypt_reset_token(raw_token),
                 user_name=token_obj.user.get_full_name() or token_obj.user.username,
                 tenant_id=(
                     str(token_obj.user.company_id)
