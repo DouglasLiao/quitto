@@ -34,6 +34,7 @@ from .views import (
     PayrollMonthlyReportAPIView,
     PayrollReopenAPIView,
     PayrollStatsAPIView,
+    PayrollTransitionAPIView,
     ProviderDetailAPIView,
     ProviderListCreateAPIView,
     ReceiptDownloadAPIView,
@@ -77,6 +78,11 @@ urlpatterns = [
         "payrolls/<int:pk>/reopen/",
         PayrollReopenAPIView.as_view(),
         name="payroll-reopen",
+    ),
+    path(
+        "payrolls/<int:pk>/transition/",
+        PayrollTransitionAPIView.as_view(),
+        name="payroll-transition",
     ),
     path(
         "payrolls/<int:pk>/export-file/",

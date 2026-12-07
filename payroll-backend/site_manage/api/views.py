@@ -428,6 +428,59 @@ class PayrollReopenAPIView(APIView):
         )
 
 
+class PayrollTransitionAPIView(APIView):
+    """
+    Endpoint unificado de transição de estado da folha.
+    POST /payrolls/{id}/transition/  body: {"action": "close" | "mark-paid" | "reopen"}
+
+    Substitui (de forma aditiva) PayrollClose/MarkPaid/Reopen; as URLs antigas
+    seguem funcionando durante a janela de depreciação.
+    """
+
+    permission_classes = [IsAuthenticated, IsCustomerAdminOrReadOnly]
+
+    _ACTIONS = {
+        "close": "close_payroll",
+        "mark-paid": "mark_as_paid",
+        "reopen": "reopen_payroll",
+    }
+
+    def post(self, request, pk, *args, **kwargs):
+        if request.user.role != "CUSTOMER_ADMIN":
+            return Response(
+                {"error": "Apenas Customer Admin pode alterar o estado de folhas."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        method_name = self._ACTIONS.get(request.data.get("action"))
+        if method_name is None:
+            return Response(
+                {"error": "Ação inválida. Use: close, mark-paid ou reopen."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            payroll = payroll_list_for_user(user=request.user).get(pk=pk)
+        except Payroll.DoesNotExist:
+            return Response(
+                {"error": "Folha não encontrada."}, status=status.HTTP_404_NOT_FOUND
+            )
+
+        if payroll.provider.company != request.user.company:
+            return Response(
+                {"error": "Sem permissão."}, status=status.HTTP_403_FORBIDDEN
+            )
+
+        try:
+            payroll = getattr(PayrollService(), method_name)(payroll_id=payroll.id)
+        except ValueError as e:
+            return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+
+        return Response(
+            PayrollDetailSerializer(payroll).data, status=status.HTTP_200_OK
+        )
+
+
 class PayrollExportFileAPIView(APIView):
     """
     Exporta ficheiro Excel.
