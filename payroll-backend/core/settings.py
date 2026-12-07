@@ -166,6 +166,12 @@ STATIC_ROOT = os.getenv("STATIC_ROOT", str(BASE_DIR / "staticfiles"))
 # Redis (used by utils.redis_publisher for async email events)
 REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
 
+# Symmetric key (Fernet, url-safe base64 of 32 bytes) shared with the email
+# worker to encrypt the password-reset token carried in the Redis event. When
+# unset, utils.token_crypto derives a stable key from SECRET_KEY, which the
+# worker can reproduce from the same shared secret.
+EMAIL_TOKEN_ENCRYPTION_KEY = os.getenv("EMAIL_TOKEN_ENCRYPTION_KEY")
+
 # CORS Configuration
 CORS_ALLOWED_ORIGINS = os.getenv(
     "CORS_ALLOWED_ORIGINS", "http://localhost:3000,http://localhost:5173"

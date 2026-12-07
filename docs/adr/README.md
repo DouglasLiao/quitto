@@ -15,6 +15,7 @@ as alternativas descartadas. Visão geral da arquitetura: ver
 | [0004](0004-seeder-unico-via-management-command.md) | Seeder único | Semeadura só via `manage.py populate_db`; script standalone duplicado removido. |
 | [0005](0005-concerns-transversais-em-infrastructure.md) | Concerns transversais em `infrastructure/` | Auth, paginação, permissões e signals movidos para `site_manage/infrastructure/`. |
 | [0006](0006-frontend-feature-first.md) | Frontend feature-first | `src/features/` + `src/shared/`; `use*` reservado a hooks reais. |
+| [0007](0007-token-reset-cifrado-para-worker-email.md) | Token de reset cifrado para o worker | Token de reset cifrado (Fernet) no evento Redis; banco guarda só o hash. |
 
 ## Como adicionar um novo ADR
 

@@ -17,7 +17,11 @@ Concerns transversais passam a residir em `site_manage/infrastructure/`:
 - `authentication.py` — `JWTCookieAuthentication` (lê o JWT de cookie e header).
 - `pagination.py` — `CustomPageNumberPagination`.
 - `permissions.py` — classes de permissão do DRF.
-- `signals.py` — receivers de signals do Django.
+
+> **Atualização (follow-up):** `signals.py` foi **removido**. Era um receiver
+> órfão (recalculava folhas DRAFT ao salvar um Provider) nunca registrado em
+> `AppConfig.ready()`. Optou-se por apagar o código morto em vez de registrá-lo;
+> o recálculo continua explícito via endpoint.
 
 As strings de caminho pontilhado em `core/settings.py` foram atualizadas (ex.:
 `DEFAULT_PAGINATION_CLASS` e a classe de autenticação apontam para
@@ -30,9 +34,8 @@ As strings de caminho pontilhado em `core/settings.py` foram atualizadas (ex.:
 - Mover esses arquivos exige atualizar settings e importadores em conjunto —
   caminhos pontilhados em settings são acoplamento por string e não são
   verificados pelo type checker.
-- Observação: `infrastructure/signals.py` está órfão (seu receiver não é
-  registrado em `AppConfig.ready()`). A mudança preservou esse comportamento
-  pré-existente; ver "Known issues" em `ARCHITECTURE.md`.
+- O `signals.py` órfão (receiver não registrado em `AppConfig.ready()`) foi
+  removido num follow-up posterior; ver nota acima.
 
 ## Alternativas consideradas
 

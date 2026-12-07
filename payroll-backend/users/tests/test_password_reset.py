@@ -11,6 +11,7 @@ from rest_framework.test import APIClient
 
 from users.application.commands.user_service import UserService
 from users.models import PasswordResetToken, User
+from utils.token_crypto import decrypt_reset_token, encrypt_reset_token
 
 
 def _hash(raw: str) -> str:
@@ -46,12 +47,28 @@ class PasswordResetTests(TestCase):
         self.assertEqual(len(token.token), 64)
         int(token.token, 16)  # raises if not valid hex
 
-        # Redis event carries the opaque row id and no raw token / hash
+        # Redis event carries the opaque row id plus the ENCRYPTED token —
+        # never the raw token nor its hash in clear text.
         mock_publish.assert_called_once()
         call_kwargs = mock_publish.call_args[1]
         self.assertEqual(call_kwargs["user_email"], "test@example.com")
         self.assertEqual(call_kwargs["token_id"], token.pk)
         self.assertNotIn("token", call_kwargs)
+
+        ciphertext = call_kwargs["token_ciphertext"]
+        # The ciphertext is neither the stored hash nor an obvious plaintext.
+        self.assertNotEqual(ciphertext, token.token)
+        # Decrypting yields the raw token whose hash is exactly what is stored.
+        recovered_raw = decrypt_reset_token(ciphertext)
+        self.assertEqual(_hash(recovered_raw), token.token)
+
+    def test_token_crypto_round_trip(self):
+        """encrypt_reset_token/decrypt_reset_token round-trips and hides the token."""
+        raw = "a-secret-reset-token"
+        ciphertext = encrypt_reset_token(raw)
+        self.assertNotEqual(ciphertext, raw)
+        self.assertNotIn(raw, ciphertext)
+        self.assertEqual(decrypt_reset_token(ciphertext), raw)
 
     @patch("users.api.views.event_publisher.publish_password_reset_requested")
     def test_request_reset_invalid_email(self, mock_publish):

@@ -34,20 +34,23 @@ class RedisEventPublisher:
         self,
         user_email: str,
         token_id,
+        token_ciphertext: str,
         user_name: str = None,
         tenant_id: str = None,
     ):
         """Publish password reset requested event.
 
-        Carries only an OPAQUE identifier (the PasswordResetToken row id) — never
-        the raw reset token nor its hash. The email worker resolves ``token_id``
-        and delivers the raw token (handed to it out-of-band) to the user.
+        Carries the opaque row id plus the reset token ENCRYPTED with the key
+        shared with the email worker (utils.token_crypto). The raw token and its
+        hash never travel in clear text; only ciphertext does. The worker
+        decrypts ``token_ciphertext`` to build the reset link.
         """
         return self.publish(
             "user.password_reset_requested",
             {
                 "email": user_email,
                 "token_id": token_id,
+                "token_ciphertext": token_ciphertext,
                 "user_name": user_name or user_email,
                 "tenant_id": tenant_id,
             },
