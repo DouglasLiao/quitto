@@ -14,6 +14,7 @@ import os
 from datetime import timedelta
 from pathlib import Path
 
+from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
 # Load environment variables from .env file
@@ -21,6 +22,14 @@ load_dotenv()
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+
+def env_bool(name, default=False):
+    """Parse a boolean environment variable consistently (case-insensitive)."""
+    v = os.getenv(name)
+    if v is None:
+        return default
+    return v.strip().lower() in ("1", "true", "t", "yes", "on")
 
 
 # Quick-start development settings - unsuitable for production
@@ -32,9 +41,18 @@ if not SECRET_KEY:
     raise ValueError("SECRET_KEY environment variable is not set!")
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = os.getenv("DEBUG", "False").lower() in ("true", "1", "t")
+DEBUG = env_bool("DEBUG", False)
 
-ALLOWED_HOSTS = os.getenv("ALLOWED_HOSTS", "*").split(",")
+_allowed_hosts_env = os.getenv("ALLOWED_HOSTS", "").strip()
+if _allowed_hosts_env:
+    ALLOWED_HOSTS = [h.strip() for h in _allowed_hosts_env.split(",") if h.strip()]
+elif DEBUG:
+    # Sane development default — never "*".
+    ALLOWED_HOSTS = ["localhost", "127.0.0.1"]
+else:
+    raise ImproperlyConfigured(
+        "ALLOWED_HOSTS environment variable must be set when DEBUG is False."
+    )
 
 
 # Application definition
@@ -143,6 +161,10 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/6.0/howto/static-files/
 
 STATIC_URL = "static/"
+STATIC_ROOT = os.getenv("STATIC_ROOT", str(BASE_DIR / "staticfiles"))
+
+# Redis (used by utils.redis_publisher for async email events)
+REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
 
 # CORS Configuration
 CORS_ALLOWED_ORIGINS = os.getenv(
@@ -174,12 +196,24 @@ CORS_EXPOSE_HEADERS = [
 # Django REST Framework Configuration
 REST_FRAMEWORK = {
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
-    "DEFAULT_PAGINATION_CLASS": "site_manage.pagination.CustomPageNumberPagination",
+    "EXCEPTION_HANDLER": "core.exceptions.custom_exception_handler",
+    "DEFAULT_PAGINATION_CLASS": "site_manage.infrastructure.pagination.CustomPageNumberPagination",
     "PAGE_SIZE": 10,  # Default page size
     "DEFAULT_FILTER_BACKENDS": [
         "django_filters.rest_framework.DjangoFilterBackend",
         "rest_framework.filters.OrderingFilter",
     ],
+    # Throttling — ScopedRateThrottle only applies to views that declare a
+    # throttle_scope, so unscoped endpoints are unaffected.
+    "DEFAULT_THROTTLE_CLASSES": [
+        "rest_framework.throttling.ScopedRateThrottle",
+    ],
+    "DEFAULT_THROTTLE_RATES": {
+        "auth_login": "10/min",
+        "auth_register": "3/hour",
+        "auth_password_reset": "5/hour",
+        "auth_change_password": "10/hour",
+    },
 }
 
 # drf-spectacular Configuration
@@ -271,7 +305,7 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # Update REST_FRAMEWORK to include custom JWT authentication from cookies
 REST_FRAMEWORK["DEFAULT_AUTHENTICATION_CLASSES"] = [
-    "site_manage.authentication.JWTCookieAuthentication",  # Custom class that reads from cookies AND header
+    "site_manage.infrastructure.authentication.JWTCookieAuthentication",  # Custom class that reads from cookies AND header
 ]
 REST_FRAMEWORK["DEFAULT_PERMISSION_CLASSES"] = [
     "rest_framework.permissions.IsAuthenticated",
@@ -290,7 +324,7 @@ SIMPLE_JWT = {
     # Cookie-based authentication para persistência de sessão
     "AUTH_COOKIE": "access_token",
     "AUTH_COOKIE_REFRESH": "refresh_token",
-    "AUTH_COOKIE_SECURE": os.getenv("JWT_COOKIE_SECURE", "False") == "True",
+    "AUTH_COOKIE_SECURE": env_bool("JWT_COOKIE_SECURE", True),
     "AUTH_COOKIE_HTTP_ONLY": True,  # Protege contra XSS
     "AUTH_COOKIE_SAMESITE": os.getenv("JWT_COOKIE_SAMESITE", "Lax"),
     "AUTH_COOKIE_PATH": "/",
@@ -312,8 +346,60 @@ DEFAULT_FROM_EMAIL = "noreply@payroll-system.com"
 # PRODUCTION SECURITY SETTINGS
 # ==============================================================================
 if not DEBUG:
-    SECURE_SSL_REDIRECT = os.getenv("SECURE_SSL_REDIRECT", "True") == "True"
+    SECURE_SSL_REDIRECT = env_bool("SECURE_SSL_REDIRECT", True)
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
     SECURE_BROWSER_XSS_FILTER = True
     SECURE_CONTENT_TYPE_NOSNIFF = True
+
+    # Trust X-Forwarded-Proto from the TLS-terminating proxy (nginx / load balancer)
+    # so Django recognises HTTPS requests behind it.
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
+    # HSTS — opt-in via env so staging without a cert isn't locked out.
+    SECURE_HSTS_SECONDS = int(os.getenv("SECURE_HSTS_SECONDS", "0"))
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = env_bool("SECURE_HSTS_INCLUDE_SUBDOMAINS", True)
+    SECURE_HSTS_PRELOAD = env_bool("SECURE_HSTS_PRELOAD", False)
+
+    # Origins trusted for unsafe (POST/PUT/...) cross-origin requests.
+    _csrf_origins = os.getenv("CSRF_TRUSTED_ORIGINS", "").strip()
+    if _csrf_origins:
+        CSRF_TRUSTED_ORIGINS = [
+            o.strip() for o in _csrf_origins.split(",") if o.strip()
+        ]
+
+# ==============================================================================
+# LOGGING
+# ==============================================================================
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "verbose": {
+            "format": "{asctime} [{levelname}] {name}: {message}",
+            "style": "{",
+        },
+    },
+    "handlers": {
+        "console": {
+            "class": "logging.StreamHandler",
+            "formatter": "verbose",
+        },
+    },
+    "root": {
+        "handlers": ["console"],
+        "level": os.getenv("LOG_LEVEL", "INFO"),
+    },
+    "loggers": {
+        "django": {
+            "handlers": ["console"],
+            "level": os.getenv("DJANGO_LOG_LEVEL", "INFO"),
+            "propagate": False,
+        },
+        "django.request": {
+            "handlers": ["console"],
+            "level": "ERROR",
+            "propagate": False,
+        },
+    },
+}

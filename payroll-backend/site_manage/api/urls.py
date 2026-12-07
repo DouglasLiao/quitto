@@ -34,15 +34,22 @@ from .views import (
     PayrollMonthlyReportAPIView,
     PayrollReopenAPIView,
     PayrollStatsAPIView,
+    PayrollTransitionAPIView,
+    ProviderBulkVTFareAPIView,
     ProviderDetailAPIView,
     ProviderListCreateAPIView,
-    generate_receipt,
+    ReceiptDownloadAPIView,
 )
 
 urlpatterns = [
     # Providers
     path(
         "providers/", ProviderListCreateAPIView.as_view(), name="provider-list-create"
+    ),
+    path(
+        "providers/bulk-vt-fare/",
+        ProviderBulkVTFareAPIView.as_view(),
+        name="provider-bulk-vt-fare",
     ),
     path(
         "providers/<int:pk>/", ProviderDetailAPIView.as_view(), name="provider-detail"
@@ -79,6 +86,11 @@ urlpatterns = [
         name="payroll-reopen",
     ),
     path(
+        "payrolls/<int:pk>/transition/",
+        PayrollTransitionAPIView.as_view(),
+        name="payroll-transition",
+    ),
+    path(
         "payrolls/<int:pk>/export-file/",
         PayrollExportFileAPIView.as_view(),
         name="payroll-export-file",
@@ -87,5 +99,9 @@ urlpatterns = [
     path("payrolls/", PayrollListAPIView.as_view(), name="payroll-list"),
     path("payrolls/<int:pk>/", PayrollDetailAPIView.as_view(), name="payroll-detail"),
     path("dashboard/", DashboardView.as_view(), name="dashboard"),
-    path("receipt/<int:pk>/", generate_receipt, name="download-receipt"),
+    path(
+        "receipt/<int:pk>/",
+        ReceiptDownloadAPIView.as_view(),
+        name="download-receipt",
+    ),
 ]

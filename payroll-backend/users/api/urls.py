@@ -40,7 +40,6 @@ from .views import (
     SuperAdminStatsAPIView,
     change_password,
     # Registration & Password Reset
-    check_email,
     current_user,
     logout,
     password_reset_confirm,
@@ -64,7 +63,6 @@ urlpatterns = [
         "auth/update-timeout/", update_timeout_preference, name="users_update_timeout"
     ),
     # ── Registration ──────────────────────────────────────────────────────────
-    path("auth/check-email/", check_email, name="users_check_email"),
     path("auth/register/", register, name="users_register"),
     path(
         "auth/password-reset/request/",

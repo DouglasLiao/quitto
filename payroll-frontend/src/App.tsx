@@ -2,35 +2,35 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { CssBaseline, ThemeProvider } from '@mui/material'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { SnackbarProvider } from 'notistack'
-import { ThemeContextProvider } from 'src/contexts/ThemeContext'
-import { AuthProvider } from 'src/contexts/AuthContext'
+import { ThemeContextProvider } from 'src/shared/contexts/ThemeContext'
+import { AuthProvider } from 'src/features/auth/context/AuthContext'
 import { getTheme } from '@payroll/design-system'
 import dayjs from 'dayjs'
 import 'dayjs/locale/pt-br'
 
 // Layouts & Pages
 // Layouts & Pages
-import MainLayout from 'src/layouts/MainLayout'
-import Dashboard from 'src/pages/customer-admin/Dashboard'
-import Providers from 'src/pages/customer-admin/Providers'
-import Payrolls from 'src/pages/customer-admin/Payrolls'
-import Reports from 'src/pages/customer-admin/Reports'
-import Settings from 'src/pages/customer-admin/Settings'
-import LoginPage from 'src/pages/LoginPage'
-import RegisterPage from 'src/pages/RegisterPage'
-import ForgotPasswordPage from 'src/pages/ForgotPasswordPage'
-import ResetPasswordPage from 'src/pages/ResetPasswordPage'
-import UnauthorizedPage from 'src/pages/UnauthorizedPage'
-import SuperAdminOverview from 'src/pages/super-admin/Overview'
-import SuperAdminCompanies from 'src/pages/super-admin/Companies'
-import CompanyConfig from 'src/pages/super-admin/CompanyConfig'
-import CompanySubscription from 'src/pages/super-admin/CompanySubscription'
-import SuperAdminApprovals from 'src/pages/super-admin/Approvals'
-import SuperAdminSubscriptions from 'src/pages/super-admin/Subscriptions'
-import MathTemplateManager from 'src/pages/super-admin/MathTemplateManager'
-import ProviderPayments from 'src/pages/provider/ProviderPayments'
-import LandingPage from 'src/pages/LandingPage'
-import { ProtectedRoute } from 'src/components/routing'
+import MainLayout from 'src/shared/layouts/MainLayout'
+import Dashboard from 'src/features/dashboard/pages/Dashboard'
+import Providers from 'src/features/providers/pages/Providers'
+import Payrolls from 'src/features/payroll/pages/Payrolls'
+import Reports from 'src/features/reports/pages/Reports'
+import Settings from 'src/features/settings/pages/Settings'
+import LoginPage from 'src/features/auth/pages/LoginPage'
+import RegisterPage from 'src/features/auth/pages/RegisterPage'
+import ForgotPasswordPage from 'src/features/auth/pages/ForgotPasswordPage'
+import ResetPasswordPage from 'src/features/auth/pages/ResetPasswordPage'
+import UnauthorizedPage from 'src/shared/pages/UnauthorizedPage'
+import SuperAdminOverview from 'src/features/admin/pages/Overview'
+import SuperAdminCompanies from 'src/features/admin/pages/Companies'
+import CompanyConfig from 'src/features/admin/pages/CompanyConfig'
+import CompanySubscription from 'src/features/admin/pages/CompanySubscription'
+import SuperAdminApprovals from 'src/features/admin/pages/Approvals'
+import SuperAdminSubscriptions from 'src/features/admin/pages/Subscriptions'
+import MathTemplateManager from 'src/features/admin/pages/MathTemplateManager'
+import ProviderPayments from 'src/features/providers/pages/ProviderPayments'
+import LandingPage from 'src/shared/pages/LandingPage'
+import { ProtectedRoute } from 'src/shared/components/routing'
 
 const EmployeeView = () => <div>Employee View (Coming Soon)</div>
 
@@ -44,13 +44,13 @@ const loginTheme = getTheme('light')
 
 function App() {
   return (
-    <QueryClientProvider client={queryClient}>
+    <BrowserRouter>
       <SnackbarProvider
         maxSnack={3}
         anchorOrigin={{ vertical: 'top', horizontal: 'right' }}
       >
-        <AuthProvider>
-          <BrowserRouter>
+        <QueryClientProvider client={queryClient}>
+          <AuthProvider>
             <Routes>
               {/* Landing page — public, uses dynamic theme */}
               <Route
@@ -201,10 +201,10 @@ function App() {
                 }
               />
             </Routes>
-          </BrowserRouter>
-        </AuthProvider>
+          </AuthProvider>
+        </QueryClientProvider>
       </SnackbarProvider>
-    </QueryClientProvider>
+    </BrowserRouter>
   )
 }
 

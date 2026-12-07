@@ -11,7 +11,9 @@ ViewSets:
 """
 
 from datetime import datetime, timedelta
+from decimal import Decimal, InvalidOperation
 
+from django.db import transaction
 from django.http import HttpResponse
 from django.db.models import Q
 from rest_framework import status
@@ -26,7 +28,7 @@ from site_manage.api.serializers import (
     PayrollUpdateSerializer,
     ProviderSerializer,
 )
-from site_manage.pagination import CustomPageNumberPagination
+from site_manage.infrastructure.pagination import CustomPageNumberPagination
 from site_manage.application.commands.email_service import EmailService
 from site_manage.application.commands.payroll_service import PayrollService
 from site_manage.application.queries.selectors import (
@@ -35,7 +37,7 @@ from site_manage.application.queries.selectors import (
     provider_list_for_user,
 )
 from site_manage.infrastructure.models import Payment, Payroll, Provider
-from site_manage.permissions import IsCustomerAdminOrReadOnly
+from site_manage.infrastructure.permissions import IsCustomerAdminOrReadOnly
 from users.application.queries.selectors import subscription_can_add_provider
 
 # ==============================================================================
@@ -170,6 +172,59 @@ class ProviderDetailAPIView(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+class ProviderBulkVTFareAPIView(APIView):
+    """
+    Atualiza a tarifa de Vale Transporte de todos os prestadores do tenant
+    que recebem VT (vt_enabled=True), em uma única transação.
+
+    POST /providers/bulk-vt-fare/
+    Body: {"vt_fare": "<decimal>"}
+    Resposta: {"updated": <int>, "vt_fare": "<decimal>"}
+    """
+
+    permission_classes = [IsAuthenticated, IsCustomerAdminOrReadOnly]
+
+    def post(self, request, *args, **kwargs):
+        raw = request.data.get("vt_fare")
+        if raw is None or str(raw).strip() == "":
+            return Response(
+                {"vt_fare": ["Este campo é obrigatório."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            fare = Decimal(str(raw))
+        except (InvalidOperation, TypeError):
+            return Response(
+                {"vt_fare": ["Valor inválido."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if fare < 0:
+            return Response(
+                {"vt_fare": ["O valor não pode ser negativo."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        # DecimalField(max_digits=5, decimal_places=2): máximo 999.99.
+        if fare >= Decimal("1000"):
+            return Response(
+                {"vt_fare": ["O valor excede o limite permitido (999.99)."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        with transaction.atomic():
+            updated = (
+                provider_list_for_user(user=request.user)
+                .filter(vt_enabled=True)
+                .update(vt_fare=fare)
+            )
+
+        return Response(
+            {"updated": updated, "vt_fare": str(fare)},
+            status=status.HTTP_200_OK,
+        )
+
+
 # ==============================================================================
 # PAYROLLS
 # ==============================================================================
@@ -260,6 +315,14 @@ class PayrollDetailAPIView(APIView):
 
     def delete(self, request, pk, *args, **kwargs):
         instance = self.get_object(request, pk)
+        if str(instance.status) != "DRAFT":
+            return Response(
+                {
+                    "error": "Apenas folhas em rascunho (DRAFT) podem ser excluídas. "
+                    "Folhas fechadas ou pagas preservam o histórico."
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
         instance.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -412,6 +475,59 @@ class PayrollReopenAPIView(APIView):
 
         try:
             payroll = PayrollService().reopen_payroll(payroll_id=payroll.id)
+        except ValueError as e:
+            return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+
+        return Response(
+            PayrollDetailSerializer(payroll).data, status=status.HTTP_200_OK
+        )
+
+
+class PayrollTransitionAPIView(APIView):
+    """
+    Endpoint unificado de transição de estado da folha.
+    POST /payrolls/{id}/transition/  body: {"action": "close" | "mark-paid" | "reopen"}
+
+    Substitui (de forma aditiva) PayrollClose/MarkPaid/Reopen; as URLs antigas
+    seguem funcionando durante a janela de depreciação.
+    """
+
+    permission_classes = [IsAuthenticated, IsCustomerAdminOrReadOnly]
+
+    _ACTIONS = {
+        "close": "close_payroll",
+        "mark-paid": "mark_as_paid",
+        "reopen": "reopen_payroll",
+    }
+
+    def post(self, request, pk, *args, **kwargs):
+        if request.user.role != "CUSTOMER_ADMIN":
+            return Response(
+                {"error": "Apenas Customer Admin pode alterar o estado de folhas."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        method_name = self._ACTIONS.get(request.data.get("action"))
+        if method_name is None:
+            return Response(
+                {"error": "Ação inválida. Use: close, mark-paid ou reopen."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            payroll = payroll_list_for_user(user=request.user).get(pk=pk)
+        except Payroll.DoesNotExist:
+            return Response(
+                {"error": "Folha não encontrada."}, status=status.HTTP_404_NOT_FOUND
+            )
+
+        if payroll.provider.company != request.user.company:
+            return Response(
+                {"error": "Sem permissão."}, status=status.HTTP_403_FORBIDDEN
+            )
+
+        try:
+            payroll = getattr(PayrollService(), method_name)(payroll_id=payroll.id)
         except ValueError as e:
             return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -728,15 +844,28 @@ class DashboardView(APIView):
 # ==============================================================================
 
 
-def generate_receipt(request, pk):
+class ReceiptDownloadAPIView(APIView):
     """
     Simple Text Receipt for MVP.
-    Kept for legacy compatibility — generates a plain-text receipt for payments.
+
+    Requires authentication and is scoped to the caller's tenant: a payment
+    that does not belong to the user's company returns 404 (not 403) to avoid
+    confirming the existence of other tenants' payments.
 
     GET /receipt/<pk>/
     """
-    try:
-        payment = Payment.objects.get(pk=pk)
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk, *args, **kwargs):
+        try:
+            # Scope to the caller's company via the provider->company chain.
+            payment = Payment.objects.select_related("provider").get(
+                pk=pk, provider__company=request.user.company
+            )
+        except Payment.DoesNotExist:
+            return HttpResponse("Payment not found", status=404)
+
         content = f"""
         RECIBO DE PAGAMENTO
         -------------------
@@ -751,5 +880,3 @@ def generate_receipt(request, pk):
         response = HttpResponse(content, content_type="text/plain")
         response["Content-Disposition"] = f'attachment; filename="recibo_{pk}.txt"'
         return response
-    except Payment.DoesNotExist:
-        return HttpResponse("Payment not found", status=404)
