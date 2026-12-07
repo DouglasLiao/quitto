@@ -8,6 +8,10 @@ export default defineConfig({
     globals: true,
     environment: 'jsdom',
     setupFiles: './src/test/setup.ts',
+    // Unit/integration tests only. Cypress component specs (*.cy.*) and
+    // Playwright e2e (e2e/) are run by their own tools.
+    include: ['src/**/*.{test,spec}.{ts,tsx}'],
+    exclude: ['node_modules', 'dist', 'e2e', 'cypress'],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'html'],
@@ -23,6 +27,9 @@ export default defineConfig({
   },
   resolve: {
     alias: {
+      // Match the app's tsconfig path alias (`src/...`) so tests import the
+      // same way the app does. '@' kept for any legacy references.
+      src: path.resolve(__dirname, './src'),
       '@': path.resolve(__dirname, './src'),
     },
   },

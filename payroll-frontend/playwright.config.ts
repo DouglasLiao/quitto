@@ -1,5 +1,11 @@
 import { defineConfig, devices } from '@playwright/test'
 
+// When PLAYWRIGHT_BASE_URL is set (e.g. Docker/CI running against an
+// already-running stack via the gateway), target it and don't spawn a dev
+// server. Otherwise default to a local `npm run dev`.
+const externalBaseURL = process.env.PLAYWRIGHT_BASE_URL
+const baseURL = externalBaseURL || 'http://localhost:5173'
+
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
@@ -9,7 +15,7 @@ export default defineConfig({
   reporter: 'html',
 
   use: {
-    baseURL: 'http://localhost:5173',
+    baseURL,
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',
@@ -22,9 +28,14 @@ export default defineConfig({
     },
   ],
 
-  webServer: {
-    command: 'npm run dev',
-    url: 'http://localhost:5173',
-    reuseExistingServer: true,
-  },
+  // Only manage a dev server locally; against an external stack, skip it.
+  ...(externalBaseURL
+    ? {}
+    : {
+        webServer: {
+          command: 'npm run dev',
+          url: 'http://localhost:5173',
+          reuseExistingServer: true,
+        },
+      }),
 })

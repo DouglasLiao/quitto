@@ -1,10 +1,26 @@
 # Test pipeline — build + run the suites in containers.
 #
-#   docker compose -f docker-compose.test.yml run --rm backend-test
-#   docker compose -f docker-compose.test.yml run --rm frontend-unit
-#   docker compose -f docker-compose.test.yml run --rm frontend-component
-#   docker compose -f docker-compose.test.yml up --abort-on-container-exit frontend-e2e
-#   docker compose -f docker-compose.test.yml run --rm landing-build
+#   Backend (build + pytest, ephemeral test DB):
+#     docker compose -f docker-compose.test.yml run --rm backend-test
+#
+#   Frontend unit (Vitest) + production build:
+#     docker compose -f docker-compose.test.yml run --rm frontend-unit
+#
+#   Frontend component (Cypress, headless Chrome):
+#     docker compose -f docker-compose.test.yml run --rm frontend-component
+#
+#   Landing page (lint + build):
+#     docker compose -f docker-compose.test.yml run --rm landing-build
+#
+#   Frontend e2e (Playwright) — runs against the full dev stack through the
+#   api-gateway, so the browser talks to a single same-origin host (cookie auth
+#   works). Bring the stack up, migrate + seed the e2e user, then run e2e on the
+#   MERGED compose config so both share a network and `api-gateway` resolves:
+#     docker compose up -d
+#     docker compose exec backend python manage.py migrate
+#     docker compose exec backend python manage.py populate_db   # seeds admin@techsolutions.com
+#     docker compose -f docker-compose.yml -f docker-compose.test.yml \
+#       run --rm frontend-e2e
 #
 # The test database (db-test) is a dedicated, ephemeral Postgres (tmpfs — no
 # volume), separate from the dev `db`. pytest-django creates the test DB at the
@@ -43,3 +59,39 @@ services:
       db-test:
         condition: service_healthy
     command: pytest
+
+  # ── Frontend: unit (Vitest) + production build ──────────────────────────────
+  frontend-unit:
+    build:
+      context: .
+      dockerfile: ./payroll-frontend/Dockerfile
+      target: test
+
+  # ── Frontend: component tests (Cypress, headless Chrome) ────────────────────
+  # Heavy image (cypress/included bundles the browser). First run pulls ~1 GB.
+  frontend-component:
+    build:
+      context: .
+      dockerfile: ./payroll-frontend/Dockerfile
+      target: component
+
+  # ── Frontend: e2e (Playwright) ──────────────────────────────────────────────
+  # Point the browser at the running dev stack's gateway so app and API share
+  # one origin (cookie/JWT auth works). Run on the merged compose config:
+  #   docker compose up -d
+  #   docker compose -f docker-compose.yml -f docker-compose.test.yml run --rm frontend-e2e
+  frontend-e2e:
+    build:
+      context: .
+      dockerfile: ./payroll-frontend/Dockerfile
+      target: e2e
+    environment:
+      # api-gateway serves both the app (/) and the API (/api/) on one origin.
+      PLAYWRIGHT_BASE_URL: http://api-gateway
+
+  # ── Landing page: lint + build ──────────────────────────────────────────────
+  landing-build:
+    build:
+      context: .
+      dockerfile: ./payroll-landing-page/Dockerfile
+      target: test
