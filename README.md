@@ -92,6 +92,37 @@ A infraestrutura utiliza uma abordagem Monolítica robusta ou separação lógic
 - **Frontend (React + Vite + TypeScript):** UI rica em componentes customizados (Material UI/Tailwind) e estado gerenciado via React Query.
 - **Email Service:** Módulo/Serviço encarregado do envio de PDFs de fechamento aos provedores. Configurado com MailHog para testes.
 
+## Testes e Pipeline (Docker)
+
+Todo o build e os testes rodam em containers, de forma reprodutível e isolada da máquina local. O orquestrador é o `docker-compose.test.yml`, com atalhos no `Makefile`.
+
+### Divisão por ferramenta (frontend)
+
+Cada camada usa a ferramenta mais adequada — não há sobreposição:
+
+- **Vitest** (unitário, jsdom): lógica pura e utilitários, sem navegador.
+- **Cypress 15** (componente, Chrome real): componentes isolados renderizados num navegador de verdade. Cypress 15 é obrigatório porque o Vite 7 é ESM-only (versões anteriores dão `ERR_REQUIRE_ESM`).
+- **Playwright** (e2e, navegadores reais): fluxos ponta a ponta contra o stack completo.
+
+### Backend
+
+`pytest` + `pytest-django` contra um Postgres de teste dedicado e **efêmero** (`db-test`, em `tmpfs` — vive em RAM e é descartado). O banco de teste é criado no início da execução e destruído ao final, então cada rodada começa limpo. Os dados de teste vêm de **factory-boy + Faker** (locale `pt_BR`, seed fixa para reprodutibilidade).
+
+### Comandos
+
+```bash
+make test                     # backend + frontend (unit + component) + landing
+make test-backend             # pytest no Postgres efêmero
+make test-frontend-unit       # Vitest + build de produção
+make test-frontend-component  # Cypress (Chrome headless)
+make test-landing             # lint + build da landing page
+make test-e2e                 # Playwright contra o stack via api-gateway
+```
+
+O e2e roda contra o **stack completo através do `api-gateway`**, para que navegador e API compartilhem a mesma origem (cookies/JWT funcionam — SameSite=Lax exige mesma origem). O alvo `make test-e2e` sobe o stack, aplica as migrações, popula o usuário de teste (`populate_db` → `admin@techsolutions.com`) e então executa os specs.
+
+> As imagens de componente (`cypress/included`) e e2e (`playwright`) são grandes; o primeiro pull baixa ~1 GB cada. As demais camadas (backend, unit, landing) são leves e rápidas.
+
 ## 4. Diferenciais do Produto (Value Proposition)
 
 - **Eliminação de Erros Manuais:** Todo VT, falta e hora extra incide na base diária programada.
