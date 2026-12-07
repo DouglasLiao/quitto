@@ -6,28 +6,35 @@ import {
   Business as BusinessIcon,
   Settings as SettingsIcon,
 } from '@mui/icons-material'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { getCompanies } from 'src/features/admin/api/superAdminApi'
 import api from 'src/features/auth/api/authApi' // Keep for create-admin specific call or move to superAdminApi
 import { enqueueSnackbar } from 'notistack'
 import { GenericTable, type Column } from 'src/shared/components/table'
 import { SearchField } from 'src/shared/components/search'
 import { useConfirmDialog } from 'src/shared/hooks/useConfirmDialog'
+import { usePaginatedListQuery } from 'src/shared/hooks/usePaginatedListQuery'
 import type { Company } from 'src/shared/types'
 
 export default function Companies() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { confirm, confirmDialog } = useConfirmDialog()
-  const [page, setPage] = useState(0)
-  const [rowsPerPage, setRowsPerPage] = useState(10)
   const [search, setSearch] = useState('')
 
   // Fetch companies
-  const { data, isLoading } = useQuery({
-    queryKey: ['companies', page, rowsPerPage, search],
-    queryFn: () =>
-      getCompanies({ page: page + 1, page_size: rowsPerPage, search }),
+  const {
+    data,
+    isLoading,
+    page,
+    rowsPerPage,
+    resetPage,
+    handlePageChange,
+    handleRowsPerPageChange,
+  } = usePaginatedListQuery({
+    queryKey: ['companies', search],
+    queryFn: ({ page, pageSize }) =>
+      getCompanies({ page, page_size: pageSize, search }),
   })
 
   const companies = data?.results || []
@@ -136,7 +143,10 @@ export default function Companies() {
           Gerenciamento de Empresas
         </Typography>
         <SearchField
-          onSearch={setSearch}
+          onSearch={(value) => {
+            setSearch(value)
+            resetPage()
+          }}
           placeholder="Buscar por nome ou CNPJ..."
           width={300}
         />
@@ -150,11 +160,8 @@ export default function Companies() {
         totalCount={data?.count || 0}
         page={page}
         rowsPerPage={rowsPerPage}
-        onPageChange={(newPage) => setPage(newPage)}
-        onRowsPerPageChange={(newRowsPerPage) => {
-          setRowsPerPage(newRowsPerPage)
-          setPage(0)
-        }}
+        onPageChange={handlePageChange}
+        onRowsPerPageChange={handleRowsPerPageChange}
         rowsPerPageOptions={[10, 25, 50, 100]}
         emptyMessage="Nenhuma empresa cadastrada"
       />

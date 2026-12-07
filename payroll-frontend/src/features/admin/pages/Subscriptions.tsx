@@ -1,16 +1,19 @@
 import { Box, Typography, Chip, type ChipProps } from '@mui/material'
-import { useQuery } from '@tanstack/react-query'
 import { getAllSubscriptions } from 'src/features/admin/api/superAdminApi'
 import { GenericTable } from 'src/shared/components/table'
-import { useState } from 'react'
+import { usePaginatedListQuery } from 'src/shared/hooks/usePaginatedListQuery'
 
 const Subscriptions = () => {
-  const [page, setPage] = useState(0)
-  const [rowsPerPage, setRowsPerPage] = useState(10)
-
-  const { data, isLoading } = useQuery({
-    queryKey: ['allSubscriptions', page, rowsPerPage],
-    queryFn: () => getAllSubscriptions(page + 1, rowsPerPage),
+  const {
+    data,
+    isLoading,
+    page,
+    rowsPerPage,
+    handlePageChange,
+    handleRowsPerPageChange,
+  } = usePaginatedListQuery({
+    queryKey: ['allSubscriptions'],
+    queryFn: ({ page, pageSize }) => getAllSubscriptions(page, pageSize),
   })
 
   // getStatusColor remains the same
@@ -42,11 +45,8 @@ const Subscriptions = () => {
         totalCount={data?.count || 0}
         page={page}
         rowsPerPage={rowsPerPage}
-        onPageChange={setPage}
-        onRowsPerPageChange={(newRows) => {
-          setRowsPerPage(newRows)
-          setPage(0)
-        }}
+        onPageChange={handlePageChange}
+        onRowsPerPageChange={handleRowsPerPageChange}
         columns={[
           { id: 'company_name', label: 'Empresa', accessor: 'company_name' },
           {

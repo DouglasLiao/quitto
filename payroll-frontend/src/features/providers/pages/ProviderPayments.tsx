@@ -21,9 +21,9 @@ import {
   FilterList as FilterIcon,
 } from '@mui/icons-material'
 import { GenericTable, type Column } from 'src/shared/components/table'
-import { useQuery } from '@tanstack/react-query'
 import api from 'src/features/auth/api/authApi'
 import { useToast } from 'src/shared/hooks/useToast'
+import { usePaginatedListQuery } from 'src/shared/hooks/usePaginatedListQuery'
 
 interface Payroll {
   id: number
@@ -40,8 +40,6 @@ export default function ProviderPayments() {
   const toast = useToast()
   const [filterMonth, setFilterMonth] = useState('')
   const [filterStatus, setFilterStatus] = useState('')
-  const [page, setPage] = useState(0)
-  const [rowsPerPage, setRowsPerPage] = useState(10)
 
   // Last 12 months (newest first). value is the MM/YYYY the filter expects;
   // label is the localized month name (dayjs pt-br locale is set globally).
@@ -58,22 +56,24 @@ export default function ProviderPayments() {
   }, [])
 
   // Fetch payrolls
-  const { data: payrolls, isLoading } = useQuery({
-    queryKey: [
-      'provider-payrolls',
-      filterMonth,
-      filterStatus,
-      page,
-      rowsPerPage,
-    ],
-    queryFn: async () => {
+  const {
+    data: payrolls,
+    isLoading,
+    page,
+    rowsPerPage,
+    resetPage,
+    handlePageChange,
+    handleRowsPerPageChange,
+  } = usePaginatedListQuery({
+    queryKey: ['provider-payrolls', filterMonth, filterStatus],
+    queryFn: async ({ page, pageSize }) => {
       let url = '/payrolls/'
       const params = new URLSearchParams()
 
       if (filterMonth) params.append('reference_month', filterMonth)
       if (filterStatus) params.append('status', filterStatus)
-      params.append('page', (page + 1).toString())
-      params.append('page_size', rowsPerPage.toString())
+      params.append('page', page.toString())
+      params.append('page_size', pageSize.toString())
 
       if (params.toString()) url += `?${params.toString()}`
 
@@ -147,7 +147,10 @@ export default function ProviderPayments() {
               <InputLabel>Mês de Referência</InputLabel>
               <Select
                 value={filterMonth}
-                onChange={(e) => setFilterMonth(e.target.value)}
+                onChange={(e) => {
+                  setFilterMonth(e.target.value)
+                  resetPage()
+                }}
                 label="Mês de Referência"
               >
                 <CustomMenuItem value="">Todos</CustomMenuItem>
@@ -162,7 +165,10 @@ export default function ProviderPayments() {
               <InputLabel>Status</InputLabel>
               <Select
                 value={filterStatus}
-                onChange={(e) => setFilterStatus(e.target.value)}
+                onChange={(e) => {
+                  setFilterStatus(e.target.value)
+                  resetPage()
+                }}
                 label="Status"
               >
                 <CustomMenuItem value="">Todos</CustomMenuItem>
@@ -182,11 +188,8 @@ export default function ProviderPayments() {
         totalCount={totalCount}
         page={page}
         rowsPerPage={rowsPerPage}
-        onPageChange={setPage}
-        onRowsPerPageChange={(newRows) => {
-          setRowsPerPage(newRows)
-          setPage(0)
-        }}
+        onPageChange={handlePageChange}
+        onRowsPerPageChange={handleRowsPerPageChange}
         columns={
           [
             {

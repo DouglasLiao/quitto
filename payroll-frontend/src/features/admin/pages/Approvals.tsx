@@ -4,7 +4,7 @@ import {
   CheckCircle as CheckIcon,
   Cancel as CancelIcon,
 } from '@mui/icons-material'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useToast } from 'src/shared/hooks/useToast'
 import {
   getCompanies,
@@ -14,22 +14,29 @@ import {
 import { SearchField } from 'src/shared/components/search'
 import { GenericTable } from 'src/shared/components/table'
 import { useConfirmDialog } from 'src/shared/hooks/useConfirmDialog'
+import { usePaginatedListQuery } from 'src/shared/hooks/usePaginatedListQuery'
 
 const Approvals = () => {
   const toast = useToast()
   const queryClient = useQueryClient()
   const { confirm, confirmDialog } = useConfirmDialog()
   const [search, setSearch] = useState('')
-  const [page, setPage] = useState(0)
-  const [rowsPerPage, setRowsPerPage] = useState(10)
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['pendingCompanies', search, page, rowsPerPage],
-    queryFn: () =>
+  const {
+    data,
+    isLoading,
+    page,
+    rowsPerPage,
+    resetPage,
+    handlePageChange,
+    handleRowsPerPageChange,
+  } = usePaginatedListQuery({
+    queryKey: ['pendingCompanies', search],
+    queryFn: ({ page, pageSize }) =>
       getCompanies({
         is_active: false,
-        page: page + 1,
-        page_size: rowsPerPage,
+        page,
+        page_size: pageSize,
         search,
       }),
   })
@@ -103,7 +110,10 @@ const Approvals = () => {
           </Typography>
         </Box>
         <SearchField
-          onSearch={setSearch}
+          onSearch={(value) => {
+            setSearch(value)
+            resetPage()
+          }}
           placeholder="Buscar empresa..."
           width={300}
         />
@@ -116,11 +126,8 @@ const Approvals = () => {
         totalCount={data?.count || 0}
         page={page}
         rowsPerPage={rowsPerPage}
-        onPageChange={setPage}
-        onRowsPerPageChange={(newRows) => {
-          setRowsPerPage(newRows)
-          setPage(0)
-        }}
+        onPageChange={handlePageChange}
+        onRowsPerPageChange={handleRowsPerPageChange}
         columns={[
           {
             id: 'name',

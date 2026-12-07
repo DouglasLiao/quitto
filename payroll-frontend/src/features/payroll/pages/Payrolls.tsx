@@ -12,6 +12,7 @@ import { PayrollDetailDialog } from 'src/shared/components/dialogs'
 import { PayrollStats } from 'src/shared/components/stats'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useToast } from 'src/shared/hooks/useToast'
+import { usePaginatedListQuery } from 'src/shared/hooks/usePaginatedListQuery'
 import type {
   Payroll,
   PayrollCreateData,
@@ -38,8 +39,6 @@ const Payrolls = () => {
   const [editingPayroll, setEditingPayroll] = useState<PayrollDetail | null>(
     null
   )
-  const [page, setPage] = useState(0)
-  const [rowsPerPage, setRowsPerPage] = useState(10)
   const [filters, setFilters] = useState<PayrollFilters>({
     status: 'all',
     reference_month: '',
@@ -48,10 +47,18 @@ const Payrolls = () => {
   const queryClient = useQueryClient()
   const toast = useToast()
 
-  const { data: payrollsData, isLoading } = useQuery({
-    queryKey: ['payrolls', filters, page, rowsPerPage],
-    queryFn: () =>
-      getPayrolls({ ...filters, page: page + 1, page_size: rowsPerPage }),
+  const {
+    data: payrollsData,
+    isLoading,
+    page,
+    rowsPerPage,
+    resetPage,
+    handlePageChange,
+    handleRowsPerPageChange,
+  } = usePaginatedListQuery({
+    queryKey: ['payrolls', filters],
+    queryFn: ({ page, pageSize }) =>
+      getPayrolls({ ...filters, page, page_size: pageSize }),
   })
 
   const { data: providersData } = useQuery({
@@ -227,15 +234,6 @@ const Payrolls = () => {
     setOpenForm(true)
   }
 
-  const handlePageChange = (newPage: number) => {
-    setPage(newPage)
-  }
-
-  const handleRowsPerPageChange = (newRowsPerPage: number) => {
-    setRowsPerPage(newRowsPerPage)
-    setPage(0)
-  }
-
   const handleViewDetails = (payroll: Payroll) => {
     setSelectedPayroll(payroll.id)
     setOpenDetail(true)
@@ -276,7 +274,7 @@ const Payrolls = () => {
         filters={filters}
         onFiltersChange={(newFilters) => {
           setFilters(newFilters)
-          setPage(0)
+          resetPage()
         }}
         providers={(providersData as any)?.results || providersData || []}
       />

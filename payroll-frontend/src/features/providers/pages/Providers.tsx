@@ -12,9 +12,10 @@ import { GenericTable, type Column } from 'src/shared/components/table'
 import { SearchField } from 'src/shared/components/search'
 import { ProviderDialog } from 'src/shared/components/dialogs/ProviderDialog'
 import type { ProviderFormInputs } from 'src/shared/components/dialogs/ProviderDialog'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useToast } from 'src/shared/hooks/useToast'
 import { useConfirmDialog } from 'src/shared/hooks/useConfirmDialog'
+import { usePaginatedListQuery } from 'src/shared/hooks/usePaginatedListQuery'
 import {
   getProviders,
   createProvider,
@@ -26,20 +27,26 @@ import type { Provider } from 'src/shared/types'
 const Providers = () => {
   const [open, setOpen] = useState(false)
   const [editingProvider, setEditingProvider] = useState<Provider | null>(null)
-  const [page, setPage] = useState(0)
-  const [rowsPerPage, setRowsPerPage] = useState(10)
   const [searchTerm, setSearchTerm] = useState('')
 
   const queryClient = useQueryClient()
   const toast = useToast()
   const { confirm, confirmDialog } = useConfirmDialog()
 
-  const { data: providersData, isLoading } = useQuery({
-    queryKey: ['providers', page, rowsPerPage, searchTerm],
-    queryFn: () =>
+  const {
+    data: providersData,
+    isLoading,
+    page,
+    rowsPerPage,
+    resetPage,
+    handlePageChange,
+    handleRowsPerPageChange,
+  } = usePaginatedListQuery({
+    queryKey: ['providers', searchTerm],
+    queryFn: ({ page, pageSize }) =>
       getProviders({
-        page: page + 1,
-        page_size: rowsPerPage,
+        page,
+        page_size: pageSize,
         search: searchTerm,
       }),
   })
@@ -152,7 +159,7 @@ const Providers = () => {
         <SearchField
           onSearch={(val) => {
             setSearchTerm(val)
-            setPage(0)
+            resetPage()
           }}
           placeholder="Buscar por nome ou cargo..."
           width={300}
@@ -167,11 +174,8 @@ const Providers = () => {
           totalCount={listCount}
           page={page}
           rowsPerPage={rowsPerPage}
-          onPageChange={setPage}
-          onRowsPerPageChange={(n) => {
-            setRowsPerPage(n)
-            setPage(0)
-          }}
+          onPageChange={handlePageChange}
+          onRowsPerPageChange={handleRowsPerPageChange}
           columns={
             [
               { id: 'name', label: 'Nome', accessor: 'name' },
