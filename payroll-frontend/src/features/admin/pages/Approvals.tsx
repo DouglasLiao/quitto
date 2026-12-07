@@ -13,10 +13,12 @@ import {
 } from 'src/features/admin/api/superAdminApi'
 import { SearchField } from 'src/shared/components/search'
 import { GenericTable } from 'src/shared/components/table'
+import { useConfirmDialog } from 'src/shared/hooks/useConfirmDialog'
 
 const Approvals = () => {
   const toast = useToast()
   const queryClient = useQueryClient()
+  const { confirm, confirmDialog } = useConfirmDialog()
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(0)
   const [rowsPerPage, setRowsPerPage] = useState(10)
@@ -47,10 +49,14 @@ const Approvals = () => {
     },
   })
 
-  const handleApprove = (id: number) => {
-    if (confirm('Deseja aprovar esta empresa e ativar sua assinatura?')) {
-      approveMutation.mutate(id)
-    }
+  const handleApprove = async (id: number) => {
+    const ok = await confirm({
+      title: 'Aprovar empresa',
+      message: 'Deseja aprovar esta empresa e ativar sua assinatura?',
+      confirmLabel: 'Aprovar',
+      severity: 'info',
+    })
+    if (ok) approveMutation.mutate(id)
   }
 
   const rejectMutation = useMutation({
@@ -66,18 +72,20 @@ const Approvals = () => {
     },
   })
 
-  const handleReject = (id: number) => {
-    if (
-      confirm(
-        'Tem certeza que deseja REJEITAR esta empresa? Os dados serão excluídos permanentemente.'
-      )
-    ) {
-      rejectMutation.mutate(id)
-    }
+  const handleReject = async (id: number) => {
+    const ok = await confirm({
+      title: 'Rejeitar empresa',
+      message:
+        'Tem certeza que deseja REJEITAR esta empresa? Os dados serão excluídos permanentemente.',
+      confirmLabel: 'Rejeitar',
+      severity: 'error',
+    })
+    if (ok) rejectMutation.mutate(id)
   }
 
   return (
     <Box>
+      {confirmDialog}
       <Box
         sx={{
           mb: 4,

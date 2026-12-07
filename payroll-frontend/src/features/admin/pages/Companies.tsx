@@ -12,11 +12,13 @@ import api from 'src/features/auth/api/authApi' // Keep for create-admin specifi
 import { enqueueSnackbar } from 'notistack'
 import { GenericTable, type Column } from 'src/shared/components/table'
 import { SearchField } from 'src/shared/components/search'
+import { useConfirmDialog } from 'src/shared/hooks/useConfirmDialog'
 import type { Company } from 'src/shared/types'
 
 export default function Companies() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const { confirm, confirmDialog } = useConfirmDialog()
   const [page, setPage] = useState(0)
   const [rowsPerPage, setRowsPerPage] = useState(10)
   const [search, setSearch] = useState('')
@@ -44,10 +46,14 @@ export default function Companies() {
     },
   })
 
-  const handleDeleteCompany = (id: number) => {
-    if (confirm('Tem certeza que deseja deletar esta empresa?')) {
-      deleteCompanyMutation.mutate(id)
-    }
+  const handleDeleteCompany = async (id: number) => {
+    const ok = await confirm({
+      title: 'Deletar empresa',
+      message: 'Tem certeza que deseja deletar esta empresa?',
+      confirmLabel: 'Deletar',
+      severity: 'error',
+    })
+    if (ok) deleteCompanyMutation.mutate(id)
   }
 
   const columns: Column<Company>[] = [
@@ -117,6 +123,7 @@ export default function Companies() {
 
   return (
     <Box>
+      {confirmDialog}
       <Box
         sx={{
           mb: 3,

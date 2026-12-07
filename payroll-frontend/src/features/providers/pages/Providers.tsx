@@ -14,6 +14,7 @@ import { ProviderDialog } from 'src/shared/components/dialogs/ProviderDialog'
 import type { ProviderFormInputs } from 'src/shared/components/dialogs/ProviderDialog'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useToast } from 'src/shared/hooks/useToast'
+import { useConfirmDialog } from 'src/shared/hooks/useConfirmDialog'
 import {
   getProviders,
   createProvider,
@@ -31,6 +32,7 @@ const Providers = () => {
 
   const queryClient = useQueryClient()
   const toast = useToast()
+  const { confirm, confirmDialog } = useConfirmDialog()
 
   const { data: providersData, isLoading } = useQuery({
     queryKey: ['providers', page, rowsPerPage, searchTerm],
@@ -91,10 +93,14 @@ const Providers = () => {
     }
   }
 
-  const handleDelete = (id: number) => {
-    if (confirm('Tem certeza que deseja remover este colaborador?')) {
-      deleteMutation.mutate(id)
-    }
+  const handleDelete = async (id: number) => {
+    const ok = await confirm({
+      title: 'Remover colaborador',
+      message: 'Tem certeza que deseja remover este colaborador?',
+      confirmLabel: 'Remover',
+      severity: 'error',
+    })
+    if (ok) deleteMutation.mutate(id)
   }
 
   const handleEdit = (provider: Provider) => {
@@ -122,6 +128,7 @@ const Providers = () => {
 
   return (
     <Container maxWidth="xl" sx={{ py: 2 }}>
+      {confirmDialog}
       <Box
         sx={{
           display: 'flex',

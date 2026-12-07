@@ -30,6 +30,7 @@ import {
 } from '@mui/icons-material'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useToast } from 'src/shared/hooks/useToast'
+import { useConfirmDialog } from 'src/shared/hooks/useConfirmDialog'
 import {
   getMathTemplates,
   createMathTemplate,
@@ -48,6 +49,7 @@ const MathTemplateManager = () => {
     useState<PayrollMathTemplate | null>(null)
   const toast = useToast()
   const queryClient = useQueryClient()
+  const { confirm, confirmDialog } = useConfirmDialog()
 
   const [formData, setFormData] = useState({
     name: '',
@@ -143,8 +145,19 @@ const MathTemplateManager = () => {
     }
   }
 
+  const handleDelete = async (id: number) => {
+    const ok = await confirm({
+      title: 'Excluir template',
+      message: 'Excluir este template?',
+      confirmLabel: 'Excluir',
+      severity: 'error',
+    })
+    if (ok) deleteMutation.mutate(id)
+  }
+
   return (
     <Box>
+      {confirmDialog}
       <Box
         sx={{
           mb: 4,
@@ -239,10 +252,7 @@ const MathTemplateManager = () => {
                     <IconButton
                       size="small"
                       color="error"
-                      onClick={() => {
-                        if (confirm('Excluir este template?'))
-                          deleteMutation.mutate(t.id)
-                      }}
+                      onClick={() => handleDelete(t.id)}
                       disabled={t.is_default}
                       title={
                         t.is_default
