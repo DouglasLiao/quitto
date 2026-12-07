@@ -26,7 +26,7 @@ from site_manage.api.serializers import (
     PayrollUpdateSerializer,
     ProviderSerializer,
 )
-from site_manage.pagination import CustomPageNumberPagination
+from site_manage.infrastructure.pagination import CustomPageNumberPagination
 from site_manage.application.commands.email_service import EmailService
 from site_manage.application.commands.payroll_service import PayrollService
 from site_manage.application.queries.selectors import (
@@ -35,7 +35,7 @@ from site_manage.application.queries.selectors import (
     provider_list_for_user,
 )
 from site_manage.infrastructure.models import Payment, Payroll, Provider
-from site_manage.permissions import IsCustomerAdminOrReadOnly
+from site_manage.infrastructure.permissions import IsCustomerAdminOrReadOnly
 from users.application.queries.selectors import subscription_can_add_provider
 
 # ==============================================================================

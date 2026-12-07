@@ -174,7 +174,7 @@ CORS_EXPOSE_HEADERS = [
 # Django REST Framework Configuration
 REST_FRAMEWORK = {
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
-    "DEFAULT_PAGINATION_CLASS": "site_manage.pagination.CustomPageNumberPagination",
+    "DEFAULT_PAGINATION_CLASS": "site_manage.infrastructure.pagination.CustomPageNumberPagination",
     "PAGE_SIZE": 10,  # Default page size
     "DEFAULT_FILTER_BACKENDS": [
         "django_filters.rest_framework.DjangoFilterBackend",
@@ -271,7 +271,7 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # Update REST_FRAMEWORK to include custom JWT authentication from cookies
 REST_FRAMEWORK["DEFAULT_AUTHENTICATION_CLASSES"] = [
-    "site_manage.authentication.JWTCookieAuthentication",  # Custom class that reads from cookies AND header
+    "site_manage.infrastructure.authentication.JWTCookieAuthentication",  # Custom class that reads from cookies AND header
 ]
 REST_FRAMEWORK["DEFAULT_PERMISSION_CLASSES"] = [
     "rest_framework.permissions.IsAuthenticated",

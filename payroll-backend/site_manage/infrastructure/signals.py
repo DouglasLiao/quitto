@@ -3,7 +3,7 @@ from django.dispatch import receiver
 
 from site_manage.application.commands.payroll_service import PayrollService
 
-from .infrastructure.models import Payroll, PayrollStatus, Provider
+from .models import Payroll, PayrollStatus, Provider
 
 
 @receiver(post_save, sender=Provider)

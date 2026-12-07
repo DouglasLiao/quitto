@@ -55,7 +55,7 @@ from users.application.queries.selectors import (
     user_list_for_company,
 )
 from users.models import UserRole
-from site_manage.pagination import CustomPageNumberPagination
+from site_manage.infrastructure.pagination import CustomPageNumberPagination
 
 # ── Utilities ─────────────────────────────────────────────────────────────────
 from utils.redis_publisher import event_publisher
