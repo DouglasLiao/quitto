@@ -159,9 +159,13 @@ export const getSubscription = async (companyId: number) => {
   return data.results[0]
 }
 
-export const getAllSubscriptions = async (page = 1) => {
+export const getAllSubscriptions = async (page = 1, pageSize?: number) => {
+  const searchParams = new URLSearchParams()
+  searchParams.append('page', page.toString())
+  if (pageSize) searchParams.append('page_size', pageSize.toString())
+
   const { data } = await api.get<PaginatedResponse<Subscription>>(
-    `/users/subscriptions/?page=${page}`
+    `/users/subscriptions/?${searchParams.toString()}`
   )
   return data
 }

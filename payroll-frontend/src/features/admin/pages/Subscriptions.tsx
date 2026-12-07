@@ -9,13 +9,8 @@ const Subscriptions = () => {
   const [rowsPerPage, setRowsPerPage] = useState(10)
 
   const { data, isLoading } = useQuery({
-    queryKey: ['allSubscriptions', page], // API uses page, but not rowsPerPage yet?
-    // getAllSubscriptions accepts page.
-    // Let's assume we pass page + 1. RowsPerPage might be fixed or I need to check API.
-    // Looking at `superAdminApi.ts`: `getAllSubscriptions = async (page = 1) => ...`
-    // It doesn't seem to accept page_size currently, but I'll add it if I can or adhere to existing.
-    // I'll stick to page for now.
-    queryFn: () => getAllSubscriptions(page + 1),
+    queryKey: ['allSubscriptions', page, rowsPerPage],
+    queryFn: () => getAllSubscriptions(page + 1, rowsPerPage),
   })
 
   // getStatusColor remains the same
