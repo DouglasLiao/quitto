@@ -19,7 +19,7 @@ from django.db import transaction
 from django.db.models import Count, Q, Sum
 from django.http import Http404, HttpResponse
 from django.utils import timezone
-from rest_framework import status
+from rest_framework import generics, status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -87,52 +87,41 @@ logger = logging.getLogger(__name__)
 # ==============================================================================
 
 
-class ProviderListCreateAPIView(APIView):
+class ProviderListCreateAPIView(generics.ListCreateAPIView):
     """
-    Lista Providers do tenant ou cria novo.
+    List Providers for the tenant or create a new one.
 
     GET /providers/
     POST /providers/
     """
 
     permission_classes = [IsAuthenticated, IsCustomerAdminOrReadOnly]
+    serializer_class = ProviderSerializer
+    pagination_class = CustomPageNumberPagination
 
-    def get(self, request, *args, **kwargs):
-        # Seleciona de acordo com tenant/user rules
-        providers = provider_list_for_user(user=request.user).order_by("name")
+    def get_queryset(self):
+        providers = provider_list_for_user(user=self.request.user).order_by("name")
 
-        # Basic manual filters, compatible with the legacy DjangoFilterBackend
-        role_filter = request.query_params.get("role")
+        role_filter = self.request.query_params.get("role")
         if role_filter:
             providers = providers.filter(role=role_filter)
 
-        payment_method_filter = request.query_params.get("payment_method")
+        payment_method_filter = self.request.query_params.get("payment_method")
         if payment_method_filter:
             providers = providers.filter(payment_method=payment_method_filter)
 
-        search_query = request.query_params.get("search")
+        search_query = self.request.query_params.get("search")
         if search_query:
             providers = providers.filter(
                 Q(name__icontains=search_query) | Q(role__icontains=search_query)
             )
 
-        paginator = CustomPageNumberPagination()
-        paginated_queryset = paginator.paginate_queryset(providers, request, view=self)
-        if paginated_queryset is not None:
-            serializer = ProviderSerializer(paginated_queryset, many=True)
-            return paginator.get_paginated_response(serializer.data)
+        return providers
 
-        serializer = ProviderSerializer(providers, many=True)
-        return Response(serializer.data, status=status.HTTP_200_OK)
-
-    def post(self, request, *args, **kwargs):
-        serializer = ProviderSerializer(data=request.data)
-        if not serializer.is_valid():
-            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-
+    def perform_create(self, serializer):
         # Attach to the Admin's company
-        if request.user.role == "CUSTOMER_ADMIN":
-            company = request.user.company
+        if self.request.user.role == "CUSTOMER_ADMIN":
+            company = self.request.user.company
             # T-11: `Provider` is a model of this app, so the count is taken
             # here and injected into the `users` selector, instead of `users`
             # querying `site_manage`.
@@ -147,10 +136,8 @@ class ProviderListCreateAPIView(APIView):
         else:
             serializer.save()
 
-        return Response(serializer.data, status=status.HTTP_201_CREATED)
 
-
-class ProviderDetailAPIView(APIView):
+class ProviderDetailAPIView(generics.RetrieveUpdateDestroyAPIView):
     """
     Retrieve, update or delete a single Provider.
 
@@ -161,50 +148,16 @@ class ProviderDetailAPIView(APIView):
     """
 
     permission_classes = [IsAuthenticated, IsCustomerAdminOrReadOnly]
+    serializer_class = ProviderSerializer
 
-    def get_object(self, request, pk):
+    def get_object(self):
         try:
-            # Garante tenant isolation
-            provider = provider_list_for_user(user=request.user).get(pk=pk)
-            return provider
+            # Enforce tenant isolation
+            return provider_list_for_user(user=self.request.user).get(
+                pk=self.kwargs["pk"]
+            )
         except Provider.DoesNotExist:
-            return None
-
-    def get(self, request, pk, *args, **kwargs):
-        provider = self.get_object(request, pk)
-        if not provider:
             raise NotFound(ErrorMessages.PROVIDER_NOT_FOUND)
-
-        serializer = ProviderSerializer(provider)
-        return Response(serializer.data, status=status.HTTP_200_OK)
-
-    def put(self, request, pk, *args, **kwargs):
-        provider = self.get_object(request, pk)
-        if not provider:
-            raise NotFound(ErrorMessages.PROVIDER_NOT_FOUND)
-
-        serializer = ProviderSerializer(provider, data=request.data)
-        serializer.is_valid(raise_exception=True)
-        serializer.save()
-        return Response(serializer.data)
-
-    def patch(self, request, pk, *args, **kwargs):
-        provider = self.get_object(request, pk)
-        if not provider:
-            raise NotFound(ErrorMessages.PROVIDER_NOT_FOUND)
-
-        serializer = ProviderSerializer(provider, data=request.data, partial=True)
-        serializer.is_valid(raise_exception=True)
-        serializer.save()
-        return Response(serializer.data)
-
-    def delete(self, request, pk, *args, **kwargs):
-        provider = self.get_object(request, pk)
-        if not provider:
-            raise NotFound(ErrorMessages.PROVIDER_NOT_FOUND)
-
-        provider.delete()
-        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class ProviderBulkVTFareAPIView(APIView):
@@ -257,47 +210,41 @@ class ProviderBulkVTFareAPIView(APIView):
 # ==============================================================================
 
 
-class PayrollListAPIView(APIView):
+class PayrollListAPIView(generics.ListAPIView):
     """
     List of Payrolls for the tenant.
     GET /payrolls/
     """
 
     permission_classes = [IsAuthenticated, IsCustomerAdminOrReadOnly]
+    serializer_class = PayrollSerializer
+    pagination_class = CustomPageNumberPagination
 
-    def get(self, request, *args, **kwargs):
+    def get_queryset(self):
         # T-06: order by derived date. Ordering by `reference_month`
         # (text "MM/YYYY") sorted 02/2026 before 12/2025.
-        payrolls = payroll_list_for_user(user=request.user).order_by(
+        payrolls = payroll_list_for_user(user=self.request.user).order_by(
             "-reference_date", "provider__name"
         )
 
-        # Basic manual filters, standing in for DjangoFilterBackend
-        status_filter = request.query_params.get("status")
+        status_filter = self.request.query_params.get("status")
         if status_filter:
             payrolls = payrolls.filter(status=status_filter)
 
-        ref_month_filter = request.query_params.get("reference_month")
+        ref_month_filter = self.request.query_params.get("reference_month")
         if ref_month_filter:
             payrolls = payrolls.filter(reference_month=ref_month_filter)
 
-        provider_filter = request.query_params.get("provider")
+        provider_filter = self.request.query_params.get("provider")
         if provider_filter:
             payrolls = payrolls.filter(provider_id=provider_filter)
 
-        paginator = CustomPageNumberPagination()
-        paginated_queryset = paginator.paginate_queryset(payrolls, request, view=self)
-        if paginated_queryset is not None:
-            serializer = PayrollSerializer(paginated_queryset, many=True)
-            return paginator.get_paginated_response(serializer.data)
-
-        serializer = PayrollSerializer(payrolls, many=True)
-        return Response(serializer.data, status=status.HTTP_200_OK)
+        return payrolls
 
 
-class PayrollDetailAPIView(APIView):
+class PayrollDetailAPIView(generics.RetrieveUpdateDestroyAPIView):
     """
-    Retrieve or update a payroll's details through the scoped serializers.
+    Retrieve, update or delete a payroll's details through the scoped serializers.
     GET /payrolls/{id}/
     PUT /payrolls/{id}/
     PATCH /payrolls/{id}/
@@ -306,46 +253,42 @@ class PayrollDetailAPIView(APIView):
 
     permission_classes = [IsAuthenticated, IsCustomerAdminOrReadOnly]
 
-    def get_object(self, request, pk):
+    def get_object(self):
         try:
-            return payroll_list_for_user(user=request.user).get(pk=pk)
+            return payroll_list_for_user(user=self.request.user).get(
+                pk=self.kwargs["pk"]
+            )
         except Payroll.DoesNotExist:
             raise Http404
 
-    def get(self, request, pk, *args, **kwargs):
-        payroll = self.get_object(request, pk)
-        serializer = PayrollDetailSerializer(payroll)
-        return Response(serializer.data, status=status.HTTP_200_OK)
+    def get_serializer_class(self):
+        if self.request.method in ("PUT", "PATCH"):
+            return PayrollUpdateSerializer
+        return PayrollDetailSerializer
 
-    def perform_update(self, instance, validated_data):
+    def perform_update(self, serializer):
         service = PayrollService()
-        service.recalculate_payroll(instance.id, **validated_data)
+        service.recalculate_payroll(
+            serializer.instance.id, **serializer.validated_data
+        )
 
-    def put(self, request, pk, *args, **kwargs):
-        return self._update(request, pk, partial=False)
-
-    def patch(self, request, pk, *args, **kwargs):
-        return self._update(request, pk, partial=True)
-
-    def _update(self, request, pk, partial):
-        instance = self.get_object(request, pk)
+    def update(self, request, *args, **kwargs):
+        partial = kwargs.pop("partial", False)
+        instance = self.get_object()
         serializer = PayrollUpdateSerializer(
             instance, data=request.data, partial=partial
         )
-        if serializer.is_valid():
-            self.perform_update(instance, serializer.validated_data)
-            instance.refresh_from_db()
-            return Response(
-                PayrollDetailSerializer(instance).data, status=status.HTTP_200_OK
-            )
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        serializer.is_valid(raise_exception=True)
+        self.perform_update(serializer)
+        instance.refresh_from_db()
+        return Response(
+            PayrollDetailSerializer(instance).data, status=status.HTTP_200_OK
+        )
 
-    def delete(self, request, pk, *args, **kwargs):
-        instance = self.get_object(request, pk)
+    def perform_destroy(self, instance):
         if str(instance.status) != "DRAFT":
             raise ConflictError(ErrorMessages.PAYROLL_DELETE_ONLY_DRAFT)
         instance.delete()
-        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class PayrollCalculateAPIView(APIView):
@@ -828,7 +771,7 @@ class ReceiptDownloadAPIView(APIView):
                 pk=pk, provider__company=request.user.company
             )
         except Payment.DoesNotExist:
-            return HttpResponse("Payment not found", status=404)
+            raise NotFound(ErrorMessages.NOT_FOUND)
 
         content = f"""
         PAYMENT RECEIPT
@@ -859,128 +802,54 @@ class ReceiptDownloadAPIView(APIView):
 # `users/api/urls.py`. The API contract is unchanged.
 
 
-class PayrollMathTemplateListCreateAPIView(APIView):
+class PayrollMathTemplateListCreateAPIView(generics.ListCreateAPIView):
     """GET/POST /users/math-templates/"""
 
     permission_classes = [IsSuperAdmin]
+    serializer_class = PayrollMathTemplateSerializer
+    pagination_class = CustomPageNumberPagination
 
-    def get(self, request):
-        qs = math_template_list()
-        paginator = CustomPageNumberPagination()
-        page = paginator.paginate_queryset(qs, request)
-        if page is not None:
-            serializer = PayrollMathTemplateSerializer(page, many=True)
-            return paginator.get_paginated_response(serializer.data)
-
-        return Response(PayrollMathTemplateSerializer(qs, many=True).data)
-
-    def post(self, request):
-        serializer = PayrollMathTemplateSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        serializer.save()
-        return Response(serializer.data, status=status.HTTP_201_CREATED)
+    def get_queryset(self):
+        return math_template_list()
 
 
-class PayrollMathTemplateDetailAPIView(APIView):
+class PayrollMathTemplateDetailAPIView(generics.RetrieveUpdateDestroyAPIView):
     """GET/PUT/PATCH/DELETE /users/math-templates/<pk>/"""
 
     permission_classes = [IsSuperAdmin]
+    serializer_class = PayrollMathTemplateSerializer
+    queryset = PayrollMathTemplate.objects.all()
 
-    def _get_object(self, pk):
-        return get_object_or_404(PayrollMathTemplate, pk=pk)
-
-    def get(self, request, pk):
-        template = self._get_object(pk)
-        return Response(PayrollMathTemplateSerializer(template).data)
-
-    def put(self, request, pk):
-        template = self._get_object(pk)
-        if getattr(template, "is_default", False):
+    def perform_update(self, serializer):
+        if getattr(serializer.instance, "is_default", False):
             raise PermissionDenied(ErrorMessages.TEMPLATE_DEFAULT_IMMUTABLE)
-        serializer = PayrollMathTemplateSerializer(template, data=request.data)
-        serializer.is_valid(raise_exception=True)
         serializer.save()
-        return Response(serializer.data)
 
-    def patch(self, request, pk):
-        template = self._get_object(pk)
-        if getattr(template, "is_default", False):
-            raise PermissionDenied(ErrorMessages.TEMPLATE_DEFAULT_IMMUTABLE)
-        serializer = PayrollMathTemplateSerializer(
-            template, data=request.data, partial=True
-        )
-        serializer.is_valid(raise_exception=True)
-        serializer.save()
-        return Response(serializer.data)
-
-    def delete(self, request, pk):
-        template = self._get_object(pk)
-        if getattr(template, "is_default", False):
+    def perform_destroy(self, instance):
+        if getattr(instance, "is_default", False):
             raise PermissionDenied(ErrorMessages.TEMPLATE_DEFAULT_UNDELETABLE)
-        template.delete()
-        return Response(status=status.HTTP_204_NO_CONTENT)
+        instance.delete()
 
 
-class PayrollConfigurationListCreateAPIView(APIView):
+class PayrollConfigurationListCreateAPIView(generics.ListCreateAPIView):
     """GET/POST /users/payroll-configs/"""
 
     permission_classes = [IsSuperAdmin]
+    serializer_class = PayrollConfigurationSerializer
+    pagination_class = CustomPageNumberPagination
 
-    def get(self, request):
-        qs = payroll_config_list(company_id=request.query_params.get("company_id"))
-
-        paginator = CustomPageNumberPagination()
-        page = paginator.paginate_queryset(qs, request)
-        if page is not None:
-            serializer = PayrollConfigurationSerializer(page, many=True)
-            return paginator.get_paginated_response(serializer.data)
-
-        return Response(PayrollConfigurationSerializer(qs, many=True).data)
-
-    def post(self, request):
-        # NOTE (T-10): this path has been broken since before this task -
-        # `company` is read_only on the serializer, so the INSERT goes out with
-        # company_id NULL and the endpoint returns 500. It is characterised in
-        # `site_manage/tests/test_config_api_contract.py`. Fixing it changes the
-        # API contract and belongs to T-12/T-13, with approval.
-        serializer = PayrollConfigurationSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        serializer.save()
-        return Response(serializer.data, status=status.HTTP_201_CREATED)
+    def get_queryset(self):
+        return payroll_config_list(
+            company_id=self.request.query_params.get("company_id")
+        ).order_by("id")
 
 
-class PayrollConfigurationDetailAPIView(APIView):
+class PayrollConfigurationDetailAPIView(generics.RetrieveUpdateDestroyAPIView):
     """GET/PUT/PATCH/DELETE /users/payroll-configs/<pk>/"""
 
     permission_classes = [IsSuperAdmin]
-
-    def _get_object(self, pk):
-        return get_object_or_404(PayrollConfiguration, pk=pk)
-
-    def get(self, request, pk):
-        config = self._get_object(pk)
-        return Response(PayrollConfigurationSerializer(config).data)
-
-    def put(self, request, pk):
-        config = self._get_object(pk)
-        serializer = PayrollConfigurationSerializer(config, data=request.data)
-        serializer.is_valid(raise_exception=True)
-        serializer.save()
-        return Response(serializer.data)
-
-    def patch(self, request, pk):
-        config = self._get_object(pk)
-        serializer = PayrollConfigurationSerializer(
-            config, data=request.data, partial=True
-        )
-        serializer.is_valid(raise_exception=True)
-        serializer.save()
-        return Response(serializer.data)
-
-    def delete(self, request, pk):
-        config = self._get_object(pk)
-        config.delete()
-        return Response(status=status.HTTP_204_NO_CONTENT)
+    serializer_class = PayrollConfigurationSerializer
+    queryset = PayrollConfiguration.objects.all()
 
 
 class PayrollConfigurationApplyTemplateAPIView(APIView):

@@ -211,7 +211,7 @@ def test_no_naive_datetime_now_in_production_code():
 
     for path in root.rglob("*.py"):
         if any(
-            part in ("migrations", "tests", "testing", "__pycache__", "venv")
+            part in ("migrations", "tests", "testing", "__pycache__", "venv", ".venv")
             for part in path.parts
         ):
             continue

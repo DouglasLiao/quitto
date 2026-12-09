@@ -304,7 +304,8 @@ def test_an_invalid_payload_returns_400_before_the_limit_check(api_customer_admi
     )
 
     assert response.status_code == 400
-    assert "name" in response.data
+    assert response.data["error"]["code"] == "validation_error"
+    assert "name" in response.data["error"]["field_errors"]
 
 
 # ==============================================================================

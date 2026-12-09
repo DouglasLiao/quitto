@@ -18,7 +18,7 @@ import logging
 
 from django.conf import settings
 from django.shortcuts import get_object_or_404
-from rest_framework import serializers, status
+from rest_framework import generics, serializers, status
 from rest_framework.decorators import (
     api_view,
     permission_classes,
@@ -435,63 +435,36 @@ def password_reset_confirm(request):
 # ==============================================================================
 
 
-class CompanyListAPIView(APIView):
+class CompanyListAPIView(generics.ListAPIView):
     """GET /users/companies/"""
 
     permission_classes = [IsAuthenticated, IsSuperAdmin]
+    serializer_class = CompanySerializer
+    pagination_class = CustomPageNumberPagination
 
-    def get(self, request):
-        params = request.query_params
+    def get_queryset(self):
+        params = self.request.query_params
         is_active_raw = params.get("is_active")
         is_active = None
         if is_active_raw is not None:
             is_active = is_active_raw.lower() in ["true", "1"]
-        qs = company_list_filtered(
+        return company_list_filtered(
             is_active=is_active,
             search=params.get("search"),
         )
 
-        paginator = CustomPageNumberPagination()
-        page = paginator.paginate_queryset(qs, request)
-        if page is not None:
-            serializer = CompanySerializer(page, many=True)
-            return paginator.get_paginated_response(serializer.data)
 
-        return Response(CompanySerializer(qs, many=True).data)
-
-
-class CompanyDetailAPIView(APIView):
+class CompanyDetailAPIView(generics.RetrieveUpdateDestroyAPIView):
     """GET/PUT/PATCH/DELETE /users/companies/<pk>/"""
 
     permission_classes = [IsAuthenticated, IsSuperAdmin]
+    serializer_class = CompanySerializer
+    queryset = Company.objects.all()
 
-    def _get_object(self, pk):
-        return get_object_or_404(Company, pk=pk)
-
-    def get(self, request, pk):
-        company = self._get_object(pk)
-        return Response(CompanySerializer(company).data)
-
-    def put(self, request, pk):
-        company = self._get_object(pk)
-        serializer = CompanySerializer(company, data=request.data)
-        serializer.is_valid(raise_exception=True)
-        serializer.save()
-        return Response(serializer.data)
-
-    def patch(self, request, pk):
-        company = self._get_object(pk)
-        serializer = CompanySerializer(company, data=request.data, partial=True)
-        serializer.is_valid(raise_exception=True)
-        serializer.save()
-        return Response(serializer.data)
-
-    def delete(self, request, pk):
-        company = self._get_object(pk)
-        if company.id == 1:
+    def perform_destroy(self, instance):
+        if instance.id == 1:
             raise PermissionDenied(ErrorMessages.COMPANY_SUPER_ADMIN_UNDELETABLE)
-        company.delete()
-        return Response(status=status.HTTP_204_NO_CONTENT)
+        instance.delete()
 
 
 class CompanyApproveAPIView(APIView):
@@ -637,54 +610,25 @@ class CompanyProvidersAPIView(APIView):
 # ==============================================================================
 
 
-class SubscriptionListAPIView(APIView):
+class SubscriptionListAPIView(generics.ListAPIView):
     """GET /users/subscriptions/ - list subscriptions"""
 
     permission_classes = [IsSuperAdmin]
+    serializer_class = SubscriptionSerializer
+    pagination_class = CustomPageNumberPagination
 
-    def get(self, request):
-        qs = subscription_list(company_id=request.query_params.get("company_id"))
-
-        paginator = CustomPageNumberPagination()
-        page = paginator.paginate_queryset(qs, request)
-        if page is not None:
-            serializer = SubscriptionSerializer(page, many=True)
-            return paginator.get_paginated_response(serializer.data)
-
-        serializer = SubscriptionSerializer(qs, many=True)
-        return Response(serializer.data)
+    def get_queryset(self):
+        return subscription_list(
+            company_id=self.request.query_params.get("company_id")
+        )
 
 
-class SubscriptionDetailAPIView(APIView):
+class SubscriptionDetailAPIView(generics.RetrieveUpdateDestroyAPIView):
     """GET/PUT/PATCH/DELETE /users/subscriptions/<pk>/"""
 
     permission_classes = [IsSuperAdmin]
-
-    def _get_object(self, pk):
-        return get_object_or_404(Subscription, pk=pk)
-
-    def get(self, request, pk):
-        sub = self._get_object(pk)
-        return Response(SubscriptionSerializer(sub).data)
-
-    def put(self, request, pk):
-        sub = self._get_object(pk)
-        serializer = SubscriptionSerializer(sub, data=request.data)
-        serializer.is_valid(raise_exception=True)
-        serializer.save()
-        return Response(serializer.data)
-
-    def patch(self, request, pk):
-        sub = self._get_object(pk)
-        serializer = SubscriptionSerializer(sub, data=request.data, partial=True)
-        serializer.is_valid(raise_exception=True)
-        serializer.save()
-        return Response(serializer.data)
-
-    def delete(self, request, pk):
-        sub = self._get_object(pk)
-        sub.delete()
-        return Response(status=status.HTTP_204_NO_CONTENT)
+    serializer_class = SubscriptionSerializer
+    queryset = Subscription.objects.all()
 
 
 class SubscriptionRenewAPIView(APIView):
