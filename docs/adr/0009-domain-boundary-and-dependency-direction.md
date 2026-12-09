@@ -112,3 +112,15 @@ calculation's result does not change.
 - **Guaranteeing the default template with `get_or_create` in the selector:**
   rejected. It would still be a write on a read path, only without the race
   condition.
+
+## Follow-up (T-19, 2026-12-09)
+
+The role-based permission classes (`IsSuperAdmin`, `IsCustomerAdmin`,
+`IsProvider`, `IsCustomerAdminOrReadOnly`) moved from
+`site_manage/infrastructure/permissions.py` to
+`users/infrastructure/permissions.py`, next to `UserRole`, which they depend on.
+`users/api/views.py` used to get them through a re-export shim
+(`users/api/permissions.py`), which hid a `users -> site_manage` import from
+`test_the_users_api_composes_through_the_integration_interface`. Without the
+shim, the `users` API imports its permissions from its own app, and
+`site_manage` imports them from `users`, in the allowed direction.

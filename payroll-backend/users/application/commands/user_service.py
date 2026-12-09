@@ -352,10 +352,6 @@ class UserService:
         return user
 
 
-# ==============================================================================
-# PAYROLL CONFIG SERVICE
-# ==============================================================================
-
 
 # ==============================================================================
 # SUBSCRIPTION SERVICE
@@ -463,44 +459,3 @@ class SubscriptionService:
             f"{subscription.company.name} -> {subscription.plan_type}"
         )
         return subscription
-
-    @staticmethod
-    def can_add_provider(
-        *, company: Company, current_provider_count: int
-    ) -> tuple[bool, str]:
-        """
-        Check whether the company may add more providers.
-
-        T-11: the provider count is **injected**. `Provider` is a `site_manage`
-        model, and the `users` application layer does not query the other app -
-        see `site_manage.application.queries.selectors
-        .provider_count_for_company`.
-
-        NOTE: this method has no callers today; it duplicates
-        `users.application.queries.selectors.subscription_can_add_provider`,
-        which is the path the API actually uses. Deduplicating/removing it is
-        task T-19, which needs explicit approval because it deletes code.
-
-        Args:
-            company: the company to check
-            current_provider_count: how many providers the company already has
-
-        Returns:
-            Tuple (can_add: bool, reason: str)
-        """
-        try:
-            subscription = company.subscription
-        except Subscription.DoesNotExist:
-            return False, "The company has no active subscription."
-
-        if not subscription.is_active:
-            return False, "The subscription is inactive."
-
-        if current_provider_count >= subscription.max_providers:
-            return (
-                False,
-                f"The limit of {subscription.max_providers} providers has been "
-                f"reached ({subscription.get_plan_type_display()} plan).",
-            )
-
-        return True, ""

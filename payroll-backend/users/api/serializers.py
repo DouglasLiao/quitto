@@ -1,7 +1,7 @@
 from django.utils import timezone
 from rest_framework import serializers
 
-from users.models import Company, Subscription, User
+from users.models import Company, Subscription, User, UserRole
 
 # ==============================================================================
 # AUTHENTICATION SERIALIZERS
@@ -59,7 +59,7 @@ class CompanySerializer(serializers.ModelSerializer):
     def get_admin_count(self, obj):
         if hasattr(obj, "annotated_admin_count"):
             return obj.annotated_admin_count
-        return obj.users.filter(role__in=["CUSTOMER_ADMIN", "SUPER_ADMIN"]).count()
+        return obj.users.filter(role__in=[UserRole.CUSTOMER_ADMIN, UserRole.SUPER_ADMIN]).count()
 
     def get_provider_count(self, obj):
         if hasattr(obj, "annotated_provider_count"):

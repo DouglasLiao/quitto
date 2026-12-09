@@ -21,6 +21,8 @@ overview, see [`../../ARCHITECTURE.md`](../../ARCHITECTURE.md).
 | [0010](0010-unified-error-envelope-and-drf-generics.md) | Unified error envelope and DRF generics | All errors normalized via `custom_exception_handler` + `error.*` keys; 12 CRUD views converted to DRF generics. |
 | [0011](0011-split-settings-package-and-i18n-contract.md) | Split settings package and i18n contract | `core/settings/` split by environment; EN-US codebase with `ptbr.json`/`en.json` via `react-intl`. |
 | [0012](0012-query-optimization-and-database-invariants.md) | Query optimization and DB invariants | Constant-query `company_list_filtered()`, selector-based dashboard aggregations, and PostgreSQL `CheckConstraint`s. |
+| [0013](0013-database-invariants-validated-at-the-api.md) | DB invariants validated at the API | Constrained fields are validated in serializers (400, not 500); the `net_value >= 0` constraint is withdrawn pending a business decision (N-7). |
+| [0014](0014-production-image-and-container-health.md) | Production image and container health | Multi-stage `prod` target with gunicorn + collectstatic; `GET /health/`; compose healthchecks; nginx by service name. |
 
 ## How to add a new ADR
 

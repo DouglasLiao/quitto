@@ -21,6 +21,14 @@ wheels/
 *.egg
 MANIFEST
 
+# Test / coverage artifacts (INFRA-10)
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.pytest_cache/
+.ruff_cache/
+
 # Django
 *.log
 local_settings.py

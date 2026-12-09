@@ -22,7 +22,7 @@ from site_manage.infrastructure.models import (
     PayrollStatus,
     Provider,
 )
-from users.models import User
+from users.models import User, UserRole
 
 # ==============================================================================
 # PAYROLL SELECTORS
@@ -47,13 +47,13 @@ def payroll_list_for_user(*, user: User) -> QuerySet:
         "items"
     )
 
-    if user.role == "SUPER_ADMIN":
+    if user.role == UserRole.SUPER_ADMIN:
         return base_qs.all()
 
-    if user.role == "CUSTOMER_ADMIN":
+    if user.role == UserRole.CUSTOMER_ADMIN:
         return base_qs.filter(provider__company=user.company)
 
-    if user.role == "PROVIDER":
+    if user.role == UserRole.PROVIDER:
         return base_qs.filter(provider__user=user)
 
     return Payroll.objects.none()
@@ -298,13 +298,13 @@ def provider_list_for_user(*, user: User) -> QuerySet:
     Returns:
         A Provider QuerySet
     """
-    if user.role == "SUPER_ADMIN":
+    if user.role == UserRole.SUPER_ADMIN:
         return Provider.objects.select_related("company").all()
 
-    if user.role == "CUSTOMER_ADMIN":
+    if user.role == UserRole.CUSTOMER_ADMIN:
         return Provider.objects.filter(company=user.company).select_related("company")
 
-    if user.role == "PROVIDER":
+    if user.role == UserRole.PROVIDER:
         return Provider.objects.filter(user=user).select_related("company")
 
     return Provider.objects.none()

@@ -11,3 +11,8 @@ htmlcov/
 db.sqlite3
 .git/
 staticfiles/
+# Secrets never enter an image; runtime configuration comes from the
+# environment (compose `env_file` / orchestrator secrets).
+.env
+.env.*
+!.env.example

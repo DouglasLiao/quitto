@@ -6,9 +6,15 @@ from decimal import Decimal
 
 from django.utils import timezone
 
+from site_manage.application.commands._formatting import format_brl
 from site_manage.infrastructure.models import Payroll
 
 logger = logging.getLogger(__name__)
+
+
+def _amount(value):
+    """Report layout: comma decimal separator, no thousands separator."""
+    return format_brl(value, group_thousands=False)
 
 
 class ReportService:
@@ -95,10 +101,10 @@ class ReportService:
             total_net += payroll.net_value
 
             # Format values
-            base_str = f"{payroll.base_value:.2f}".replace(".", ",")
-            earn_str = f"{payroll.total_earnings:.2f}".replace(".", ",")
-            disc_str = f"{payroll.total_discounts:.2f}".replace(".", ",")
-            net_str = f"{payroll.net_value:.2f}".replace(".", ",")
+            base_str = _amount(payroll.base_value)
+            earn_str = _amount(payroll.total_earnings)
+            disc_str = _amount(payroll.total_discounts)
+            net_str = _amount(payroll.net_value)
             paid_at = payroll.paid_at.strftime("%d/%m/%Y") if payroll.paid_at else "-"
 
             writer.writerow(
@@ -123,10 +129,10 @@ class ReportService:
                 "",
                 "",
                 "",
-                f"{total_gross:.2f}".replace(".", ","),
-                f"{total_earnings:.2f}".replace(".", ","),
-                f"{total_discounts:.2f}".replace(".", ","),
-                f"{total_net:.2f}".replace(".", ","),
+                _amount(total_gross),
+                _amount(total_earnings),
+                _amount(total_discounts),
+                _amount(total_net),
                 "",
             ]
         )

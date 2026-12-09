@@ -11,6 +11,7 @@
   "error.validation_required": "This field is required.",
   "error.validation_invalid_value": "Invalid value.",
   "error.validation_negative_value": "The value cannot be negative.",
+  "error.validation_percentage_out_of_range": "The percentage must be between 0 and 100.",
   "error.invalid_date_format": "Invalid date format. Use YYYY-MM-DD.",
   "error.invalid_reference_month_format": "Invalid format. Use MM/YYYY (e.g. 01/2026).",
   "error.auth_passwords_required": "Old password and new password are required.",

@@ -12,7 +12,7 @@ This directory provides standardized operational rules, architectural boundaries
 
 - **System Overview:** [`ARCHITECTURE.md`](../ARCHITECTURE.md)
 - **Business Flows & Calculation Rules:** [`FLOW_AND_FEATURES.md`](../FLOW_AND_FEATURES.md)
-- **Architecture Decision Records (ADRs 0001–0012):** [`docs/adr/README.md`](../docs/adr/README.md)
+- **Architecture Decision Records (ADRs 0001–0014):** [`docs/adr/README.md`](../docs/adr/README.md)
 - **Refactoring Plan & Execution Tracker:** [`REFACTORING_PLAN.md`](../REFACTORING_PLAN.md), [`TASK_TRACKER.md`](../TASK_TRACKER.md)
 - **Frontend Audit:** [`docs/audit/FRONTEND_AUDIT.md`](../docs/audit/FRONTEND_AUDIT.md)
 
@@ -33,7 +33,8 @@ This directory provides standardized operational rules, architectural boundaries
 2. **Backend Layering & Dependency Direction (ADRs 0001, 0002, 0005, 0009):**
    - `api/` (thin DRF generics/APIViews) → `application/` (`commands/` writes, `queries/` reads) → `domain/` (pure functions, no ORM) → `infrastructure/` (ORM models, auth, pagination, permissions).
    - `users` inner layers (`application/`, `domain/`, `infrastructure/`) **must never import `site_manage`** (enforced by AST tests in `users/tests/test_super_admin_stats_contract.py`).
-   - **No inline/late imports inside functions** in `payroll-backend` — all imports belong at module top-level.
+   - **No inline/late imports inside functions** in `payroll-backend` — all imports belong at module top-level (enforced by `core/tests/test_import_hygiene.py`).
+   - Role-based permission classes live in `users/infrastructure/permissions.py`; compare roles with `UserRole.*`, never string literals.
    - `models.py` at app root is only a re-export shim of `infrastructure/models.py`.
 3. **Unified Error Envelope & Message Keys (ADR 0010):**
    - Never return raw `{"error": ...}`, `{"detail": ...}`, or `Response(serializer.errors, 400)` from views.
@@ -43,7 +44,7 @@ This directory provides standardized operational rules, architectural boundaries
    - Chronological payroll ordering uses `Payroll.reference_date` (indexed `DateField`), never lexicographic `reference_month`.
    - Selectors are pure reads (never `create()` on `GET`, ADR 0007/T-07).
    - No N+1 queries on list endpoints (`company_list_filtered` uses `select_related` + `Count` annotations).
-   - Monetary and percentage `CheckConstraint`s are enforced at the PostgreSQL level (`site_manage/migrations/0009_*`).
+   - Monetary and percentage `CheckConstraint`s are enforced at the PostgreSQL level (`site_manage/migrations/0009_*`) **and** validated in serializers (400, not 500). `Payroll.net_value` is deliberately unconstrained (migration `0010`, ADR 0013, finding N-7).
    - Never modify existing applied migrations; always generate a new migration for schema changes.
 5. **Security & Secrets:**
    - Never commit `.env` files, real `SECRET_KEY`s, or tokens.

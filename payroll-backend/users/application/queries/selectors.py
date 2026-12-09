@@ -16,6 +16,7 @@ from users.models import (
     Company,
     Subscription,
     User,
+    UserRole,
 )
 
 # ==============================================================================
@@ -84,7 +85,7 @@ def company_list_filtered(
         .annotate(
             annotated_admin_count=Count(
                 "users",
-                filter=Q(users__role__in=["CUSTOMER_ADMIN", "SUPER_ADMIN"]),
+                filter=Q(users__role__in=[UserRole.CUSTOMER_ADMIN, UserRole.SUPER_ADMIN]),
                 distinct=True,
             ),
             annotated_provider_count=Count("providers", distinct=True),

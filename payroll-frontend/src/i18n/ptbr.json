@@ -11,6 +11,7 @@
   "error.validation_required": "Este campo é obrigatório.",
   "error.validation_invalid_value": "Valor inválido.",
   "error.validation_negative_value": "O valor não pode ser negativo.",
+  "error.validation_percentage_out_of_range": "O percentual deve estar entre 0 e 100.",
   "error.invalid_date_format": "Formato de data inválido. Use YYYY-MM-DD.",
   "error.invalid_reference_month_format": "Formato inválido. Use MM/YYYY (ex.: 01/2026).",
   "error.auth_passwords_required": "Senha atual e nova senha são obrigatórias.",

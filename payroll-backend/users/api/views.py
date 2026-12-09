@@ -74,7 +74,7 @@ from site_manage.infrastructure.pagination import CustomPageNumberPagination
 from utils.redis_publisher import event_publisher
 from utils.token_crypto import encrypt_reset_token
 
-from .permissions import IsSuperAdmin
+from users.infrastructure.permissions import IsSuperAdmin
 from .serializers import (
     CompanySerializer,
     SubscriptionSerializer,

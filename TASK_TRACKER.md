@@ -3,8 +3,10 @@
 Execution state of [`REFACTORING_PLAN.md`](REFACTORING_PLAN.md). Extracted from
 §4 of the plan at the moment of authorization, as promised there.
 
-**Authorization received:** apply up to **F5** (T-01 … T-17).
-**F6 onwards is not authorized** and was not started.
+**Authorization received:** F1–F5 (T-01 … T-17), then **F6** (T-18 … T-22)
+on 2026-12-09. In F6, the items that depend on pending user decisions
+(no. 4–7 in §7 of the plan) were **not** applied. They are listed below as
+`BLOCKED`.
 
 Possible statuses: `PENDING` · `ANALYZING` · `IN_PROGRESS` · `BLOCKED` ·
 `REVIEW` · `VALIDATED` · `COMPLETED`.
@@ -13,15 +15,17 @@ Possible statuses: `PENDING` · `ANALYZING` · `IN_PROGRESS` · `BLOCKED` ·
 
 | Metric | Before (audit) | Now | How it was measured |
 |---|---|---|---|
-| Backend tests | 29 | **321** | `make test-backend` |
-| Total coverage | 46% | **82%** | same |
+| Backend tests | 29 | **403** | `make test-backend` |
+| Total coverage | 46% | **85%** | same |
 | `payroll_calculator` (calculation core) | **0%** | **100%** | `--cov=site_manage.domain` |
 | `payroll_service` | 13% | **99%** | `--cov=...payroll_service` |
 | `ruff` findings | 22 | **0** | `ruff check .` |
 | `E402` / `F811` / `F821` | 4 / 6 / 0 | **0 / 0 / 0** | same |
 | Dev stack starts (`docker compose up`) | **no** | **yes** | boot + `migrate` + a real request |
 | Backend CI | non-existent | `backend-ci.yml` | each step validated in a container |
-| `users/api/views.py` | 920 lines | 735 lines | `wc -l` |
+| `users/api/views.py` | 920 lines | 671 lines | `wc -l` |
+| Imports inside functions (first-party) | 34 | **1** (`AppConfig.ready`, allowed) | `core/tests/test_import_hygiene.py` |
+| Deployable production image | none | `prod` target, 714 MB, gunicorn | `docker build --target prod` + smoke test |
 
 ## F1 — Unblock and protect
 
@@ -65,15 +69,28 @@ Possible statuses: `PENDING` · `ANALYZING` · `IN_PROGRESS` · `BLOCKED` ·
 | T-16 | N+1 on `/users/companies/` (32 queries for 10 rows) | Perf+DB | **COMPLETED** | Added `select_related("subscription")` + `Count` annotations in `company_list_filtered()`; verified constant **2 queries** for both 10 and 50 companies in `test_company_list_performance.py` |
 | T-17 | Dashboard/stats | Perf+Django | **COMPLETED** | Consolidated `payroll_stats_for_user()` (1 query), `dashboard_stats_for_company()` (2 queries), and moved monthly aggregation/trends/recent activity into `dashboard_overview_for_company()`; verified **4 queries** on `/dashboard/` in `test_dashboard_and_stats.py` |
 
-## F6 — Cleanup and documentation — **NOT AUTHORIZED**
+## F6 — Cleanup and documentation — **COMPLETED except the items blocked by decisions**
 
-| ID | Task | Agent | Status | Note |
+> Note on the starting point: commit `9d795c7` had already applied part of F6
+> (the shared `format_brl`, the `CHECK` constraints in migration 0009, the
+> removal of the role decorators and of two empty `save()` overrides,
+> `.dockerignore`, and the blocking lint gate in CI), but without the required
+> validation, and **the suite was red** (1 failed / 322: the T-20 test called
+> `.getvalue()` on `bytes`). Validating that work turned up the regression
+> recorded under T-21.
+
+| ID | Task | Agent | Status | Validation performed |
 |---|---|---|---|---|
-| T-18 | Zero lint findings | Django | `PENDING` | dropped from 22 to **7** findings as a side effect of T-10/T-11; orphaned imports remain. When finishing, remove `continue-on-error` from the lint step in `backend-ci.yml` |
-| T-19 | Dead code | Reviewer+Django | `BLOCKED` | pending decision no. 4. Includes `SubscriptionService.can_add_provider`, confirmed to have no callers in T-11 |
-| T-20 | A single `_format_currency` | Django+Test | `PENDING` | — |
-| T-21 | Database constraints | DB | `BLOCKED` | pending decision no. 8 |
-| T-22 | Infra + docs | Infra+Lead | `BLOCKED` | pending decisions no. 5, 6, 7 |
+| T-18 | Zero lint findings + no local imports | Django | **COMPLETED** | `ruff check .` → 0, and the CI gate is blocking (no `continue-on-error`). The last late imports (`conftest.py` fixtures) were hoisted. **New** `core/tests/test_import_hygiene.py` scans all 92 first-party modules and fails on any import inside a function (only `AppConfig.ready()` is allowed) |
+| T-19 | Dead code | Reviewer+Django | **COMPLETED (partial: decision no. 4 pending)** | 13 characterization tests (`test_role_guards_contract.py`) written **first** and green against the old code, then re-run unchanged. Removed: 5 inline role checks that `IsCustomerAdminOrReadOnly` made unreachable, plus their 5 dead `ErrorMessages` keys; the unreachable `SUPER_ADMIN` branch in provider-create; the `users/api/permissions.py` shim; `SubscriptionService.can_add_provider` (no callers). Role literals → `UserRole.*` in permissions, selectors, views and serializers. The permission classes moved to `users/infrastructure/permissions.py`: the shim had been hiding a `users → site_manage` import that the ADR 0009 guard caught once the shim was gone (ADR 0009, follow-up). **Kept until decision no. 4:** `Payment` + `/receipt/<pk>/`, `absence_hours` and `vt_discount` |
+| T-20 | A single `_format_currency` | Django+Test | **COMPLETED** | The third implementation (`ReportService`, no thousands separator) now uses `format_brl(group_thousands=False)`. 43 tests compare `format_brl` against **verbatim copies** of the 3 legacy implementations across 12 amounts (0 to 99,999,999.99), plus end-to-end checks on the CSV, the XLSX (read back with openpyxl) and the monthly report. Fixed the red test from `9d795c7` |
+| T-21 | Database constraints | DB | **COMPLETED (N-7 open)** | Data audit on the dev database: 700 payrolls, **0** violations. **Regression found and fixed:** with 0009, (a) an out-of-range value sent to the API became an `IntegrityError` → 500, and (b) a payroll whose discounts exceed its earnings (reachable, see N-7) could not be created at all → 500. Fix: range validation in `ProviderSerializer` / `PayrollMathTemplateSerializer` / `PayrollConfigurationSerializer` (400, new key `error.validation_percentage_out_of_range`, translated in `en.json`/`ptbr.json`), and migration **0010** withdraws only `payroll_net_value_non_negative`. 0010 was applied, reverted and re-applied on the real dev Postgres, with 700 rows preserved. 31 tests in `test_database_invariants.py` (constraints under `.update()`, 400s, boundaries, negative net). ADR 0013 |
+| T-22 | Infra + docs | Infra+Lead | **COMPLETED (partial: decisions no. 5, 6, 7 pending)** | **INFRA-2/4:** `prod` multi-stage target (wheels built in `prod-builder`; runtime with no compiler, pytest, ruff or Faker; `collectstatic`; gunicorn 27.0.1; non-root user). Smoke test against the dev Postgres: `check --deploy` → only W004 (HSTS, opt-in by design) besides schema warnings; `/health/` → 200; HTTPS through the proxy reaches DRF (401 envelope). **INFRA-5:** `.dockerignore` also excludes `.env*`. **INFRA-6:** `GET /health/` (DB ping, 503 without leaking detail, exempt from the SSL redirect, 4 tests), compose healthcheck on `backend`, gateway waits for `service_healthy`, `restart: unless-stopped`. **INFRA-7:** `recreate_db.sh` no longer exists. **INFRA-9:** nginx uses service names and proxies `/static/` (the admin CSS returns 200 through the gateway). **INFRA-10:** `.coverage` untracked and ignored. `.env.example`: `EMAIL_HOST/PORT` added, and `DEBUG=1` (with `DEBUG=0` the stack looped on the SSL redirect). Docs: `ARCHITECTURE.md`, ADRs 0013/0014, follow-up notes in 0009 and 0012, `docs/{architecture,development,api,database}/`. **Not applied (decisions):** a removal date for `close/`, `mark-as-paid/` and `reopen/` (no. 5); paginating `companies/<pk>/admins` and `/providers` (no. 6); CSRF in the cookie flow (no. 7) |
+
+Validation for the whole of F6, run in a container after the last change:
+`check --fail-level WARNING` clean, `makemigrations --check` clean,
+`ruff check .` clean, **403 passed / 0 failed**, coverage 85%. Frontend:
+115 tests plus the build, green (the i18n change).
 
 ## New findings, recorded in tests and **not fixed**
 
@@ -89,6 +106,7 @@ owner, not for the refactor.
 | N-3 | `payroll_service` + `vt_discount` | A provider with `vt_enabled=False` still loses R$ 4.60/month: `create_payroll` writes `vt_discount=provider.vt_fare` and the calculation treats that as a "legacy manual voucher" | `test_create_payroll_without_voucher_still_charges_a_single_fare` |
 | N-4 | `_calculate_payroll_values` | Supplying a hiring date on a payroll that already has an advance breaks with a `ValueError` (percentage 103.33% > 100) → **500**. The same applies on creation: a provider with an advance hired mid-month cannot have a payroll at all | `test_recalculate_with_hired_date_breaks_when_the_advance_exceeds_the_base` |
 | N-5 | `POST /users/payroll-configs/` | Unreachable: `company` is `read_only` in the serializer ⇒ an INSERT with a null `company_id` ⇒ **500**. The only path that works is `apply-template/` | `test_creating_a_config_with_post_is_broken_today` |
+| N-7 | `calculate_net_value` + the `Payroll` model | Nothing stops the discounts (absences, lateness, manual discounts, an advance already paid) from exceeding the earnings, so `net_value` comes out **negative** and is saved that way. Migration 0009 briefly forbade it, which turned the case into a 500. 0010 restores the original behaviour. Allow it (the provider "owes"), clamp to 0, or reject with a 400? | `test_payroll_with_discounts_above_earnings_is_created_with_negative_net` |
 | N-6 | `calculate_month_days` (docstring) | The example says `(25, 6)` for 01/2026; the correct answer is `(26, 5)` — the code is right, the docstring went stale | `test_worked_days_full_month_without_absences` |
 
 Two defects **introduced during F3 and caught by `ruff` before any commit**, both
@@ -103,11 +121,20 @@ the practical justification for keeping lint in CI even as a non-blocking step.
 - **C4** — password reset publishes an event to Redis and **no consumer exists**
   in this repository or in the compose file: the e-mail is not delivered.
   Pending decision no. 10.
-- **INFRA-8** — the repository lives in `/mnt/d/...`, against §3 of the
-  environment policy. Pending decision no. 9.
-- **INFRA-2** — `requirements/production.txt` declares `gunicorn==27.0.1`, but
-  **nothing installs it**: there is no `prod` target in the Dockerfile. Creating
-  one is T-22.
-- `.env.example` uses `SMTP_HOST`/`SMTP_PORT`, while `core/settings.py` reads
-  `EMAIL_HOST`/`EMAIL_PORT`. The settings defaults happen to match the compose
-  MailHog, so development works by accident. Left to T-22.
+- ~~**INFRA-8**~~: no longer applies. Observed on 2026-12-09, the repository
+  is at `~/Estudos/quitto` on a native Linux filesystem, not on `/mnt/d`.
+- ~~**INFRA-2**~~: resolved in T-22 (the `prod` target installs and runs
+  gunicorn 27.0.1).
+- ~~`SMTP_*` × `EMAIL_*`~~: resolved in T-22 (`EMAIL_HOST/PORT` added to
+  `.env.example`; `SMTP_*` kept for the external worker).
+- **Static files in production:** the `prod` image collects them, but Django
+  does not serve them with `DEBUG=False`, and the repository has no production
+  reverse proxy or compose yet. To be decided when the deploy target exists
+  (ADR 0014).
+- **OpenAPI schema:** `check --deploy` still reports **78** `drf_spectacular`
+  warnings (50 W001 + 28 W002). T-13 had predicted about 2. They come from
+  function-based views and `APIView`s without `serializer_class`. This is
+  follow-up API work, not a security issue.
+- **Orphaned i18n keys:** the 5 `error.payroll_*_admin_only` keys removed from
+  the backend remain in `en.json`/`ptbr.json`. They are harmless, and can be
+  cleaned up in the next frontend pass.

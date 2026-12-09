@@ -50,8 +50,7 @@ site_manage/                     # layered app (the complete example)
 ├── infrastructure/              # technical detail (ADR 0005)
 │   ├── models.py                # the real ORM models
 │   ├── authentication.py        # JWTCookieAuthentication
-│   ├── pagination.py
-│   └── permissions.py
+│   └── pagination.py
 ├── management/commands/
 │   └── populate_db.py           # the single seeder (ADR 0004)
 ├── migrations/
@@ -59,9 +58,9 @@ site_manage/                     # layered app (the complete example)
 
 users/                           # layered app, WITHOUT domain/ (no domain logic)
 ├── models.py                    # re-export shim (ADR 0002)
-├── api/            (views, serializers, urls, permissions)
+├── api/            (views, serializers, urls)
 ├── application/    (commands/, queries/)
-├── infrastructure/ (models.py)
+├── infrastructure/ (models.py, permissions.py — role-based DRF permissions, next to UserRole)
 └── tests/
 
 app_emails/                      # trivial app: stays FLAT (ADR 0001)
@@ -74,6 +73,8 @@ core/                            # Django project configuration
 ├── settings/                # Split by env: __init__, base, development, production, test
 ├── exceptions.py            # Unified error envelope (ADR 0010)
 ├── messages.py              # error.* and success.* i18n message keys
+├── health.py                # GET /health/ for container healthchecks (ADR 0014)
+├── tests/                   # project-wide guards (import hygiene, health)
 └── urls.py  asgi.py  wsgi.py
 ```
 
@@ -91,8 +92,17 @@ core/                            # Django project configuration
   almost empty app would be over-engineering (ADR 0001).
 - **`utils/`** is a shared helper package, not a layered app.
 - **Cross-cutting concerns** (auth, pagination, permissions) live in
-  `infrastructure/`; the dotted paths in `core/settings.py` point there
-  (ADR 0005).
+  `infrastructure/`; the dotted paths in `core/settings/` point there
+  (ADR 0005). Role-based permissions belong to `users`, which owns `UserRole`
+  (ADR 0009, follow-up).
+- **Role checks:** `permission_classes` is the guard. An inline
+  `request.user.role` check is only for what the class cannot express: a
+  `GET` that `IsCustomerAdminOrReadOnly` lets every role through
+  (monthly report, dashboard). Compare against `UserRole.*`, never string
+  literals.
+- **No imports inside functions** anywhere in first-party code (the only
+  exception is `AppConfig.ready()`). `core/tests/test_import_hygiene.py`
+  enforces it.
 - **Tests** live only in each app's `tests/` package; no shadowing `tests.py`
   (ADR 0003).
 - **Seeding** only via `manage.py populate_db` (ADR 0004).
@@ -115,6 +125,16 @@ core/                            # Django project configuration
   `localtime()` / `now()`), never `datetime.now()`: the project runs with
   `USE_TZ=True` and `TIME_ZONE="America/Sao_Paulo"` in UTC containers. A test
   scans production code to guard against the regression.
+- **Monetary/percentage ranges are enforced twice:** PostgreSQL `CHECK`
+  constraints (the last line of defence, including `QuerySet.update()`) and
+  serializer validation (400 with an `error.*` key instead of a 500).
+  `Payroll.net_value` is deliberately unconstrained (ADR 0013, N-7).
+- **Export currency formatting** goes through
+  `site_manage/application/commands/_formatting.format_brl` (CSV, Excel,
+  monthly report).
+- **Images:** the `dev`/`test` Dockerfile targets are for local work and CI.
+  `prod` is a multi-stage gunicorn image with static files collected at build
+  time. Migrations are a deploy step (ADR 0014).
 - **Requirements split per environment:**
   `requirements/{base,development,production}.txt`, with pinned versions. Test
   and lint tooling does not enter the production image; the `requirements.txt`
@@ -176,6 +196,11 @@ The decisions that shaped this structure live in
 - 0008 — Chronological ordering via a derived field
 - 0009 — Domain boundary between `users` and `site_manage`, and the direction of
   the dependency
+- 0010 — Unified error envelope, message keys and DRF generics
+- 0011 — Split settings package and i18n contract
+- 0012 — Query optimization, selector aggregation and DB invariants
+- 0013 — DB invariants validated at the API; the net value stays unconstrained
+- 0014 — Production image (multi-stage, gunicorn) and container health
 
 ## Known issues / follow-ups
 
@@ -223,3 +248,21 @@ transport voucher; a provider without a transport voucher still loses
 R$ 4.60/month; supplying a hiring date on a payroll whose advance is already
 paid returns a 500; and `POST /users/payroll-configs/` is unreachable by
 construction.
+
+### Surfaced in the F6 cleanup (2026-12-09)
+
+Resolved:
+
+- **Unvalidated database constraints.** The constraints from migration 0009 had
+  turned input mistakes into 500s and made a reachable payroll (net value below
+  zero) impossible to create. Serializer validation was added, and the
+  `net_value` constraint was withdrawn in 0010 (ADR 0013).
+- **No production server.** The `prod` image, `/health/`, the compose
+  healthchecks and nginx by service name are covered in ADR 0014.
+- **A permission shim that hid a cross-app import.** Covered in the ADR 0009
+  follow-up.
+
+**Open:** N-7 (what to do when the discounts exceed the earnings) needs a
+business decision. Serving `/static/` in production needs a reverse proxy, which
+the repository does not have yet. `check --deploy` still reports 78 OpenAPI
+schema warnings.

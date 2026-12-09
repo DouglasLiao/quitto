@@ -1,25 +1,39 @@
 """
-Shared currency formatting helpers for export services (CSV, Excel, reports).
+Shared currency formatting for the export services (CSV, Excel, monthly report).
+
+T-20: replaces three hand-rolled copies. The Brazilian layout (comma as the
+decimal separator, dot for thousands) is a locale concern of the exported
+files, not a UI string, so it stays in the backend.
 """
 
+from decimal import Decimal
 
-def format_brl(value, *, with_symbol: bool = False) -> str:
+
+def format_brl(
+    value, *, with_symbol: bool = False, group_thousands: bool = True
+) -> str:
     """
-    Format a numeric/Decimal amount using Brazilian thousand/decimal separators.
+    Format an amount using the Brazilian decimal/thousands separators.
 
     Args:
-        value: numeric or Decimal amount (or None).
-        with_symbol: when True, prefixes the formatted string with "R$ ".
+        value: a Decimal, int, float or numeric string; None renders as zero.
+        with_symbol: prefix the result with "R$ " (Excel export).
+        group_thousands: add the "." thousands separator. The monthly report
+            CSV historically omits it, so spreadsheet tools parse its columns
+            as numbers.
 
     Returns:
-        Formatted string, e.g. "1.234,56" or "R$ 1.234,56".
+        e.g. "1.234,56", "R$ 1.234,56" or, without grouping, "1234,56".
     """
     prefix = "R$ " if with_symbol else ""
-    if value is None:
-        return f"{prefix}0,00"
+    amount = Decimal("0") if value is None else Decimal(str(value))
 
-    float_value = float(value)
-    formatted = (
-        f"{float_value:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
-    )
+    if group_thousands:
+        # Swap the separators of Python's "1,234.56" layout.
+        formatted = (
+            f"{amount:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+        )
+    else:
+        formatted = f"{amount:.2f}".replace(".", ",")
+
     return f"{prefix}{formatted}"

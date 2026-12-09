@@ -152,7 +152,7 @@ domain:
 ## 6. Getting started (development environment)
 
 The whole stack runs in containers. **Step 0 is not optional:** the backend
-refuses to start without `SECRET_KEY` (see `core/settings.py`), and compose
+refuses to start without `SECRET_KEY` (see `core/settings/base.py`), and compose
 aborts with an explicit message when the variable is missing.
 
 ```bash

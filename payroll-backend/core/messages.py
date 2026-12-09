@@ -23,6 +23,7 @@ class ErrorMessages:
     VALIDATION_REQUIRED = "error.validation_required"
     VALIDATION_INVALID_VALUE = "error.validation_invalid_value"
     VALIDATION_NEGATIVE_VALUE = "error.validation_negative_value"
+    VALIDATION_PERCENTAGE_OUT_OF_RANGE = "error.validation_percentage_out_of_range"
     INVALID_DATE_FORMAT = "error.invalid_date_format"
     INVALID_REFERENCE_MONTH_FORMAT = "error.invalid_reference_month_format"
 
@@ -50,12 +51,7 @@ class ErrorMessages:
     # Payroll
     PAYROLL_NOT_FOUND = "error.payroll_not_found"
     PAYROLL_DELETE_ONLY_DRAFT = "error.payroll_delete_only_draft"
-    PAYROLL_CREATE_ADMIN_ONLY = "error.payroll_create_admin_only"
     PAYROLL_CREATE_PROVIDER_FORBIDDEN = "error.payroll_create_provider_forbidden"
-    PAYROLL_CLOSE_ADMIN_ONLY = "error.payroll_close_admin_only"
-    PAYROLL_PAY_ADMIN_ONLY = "error.payroll_pay_admin_only"
-    PAYROLL_REOPEN_ADMIN_ONLY = "error.payroll_reopen_admin_only"
-    PAYROLL_TRANSITION_ADMIN_ONLY = "error.payroll_transition_admin_only"
     PAYROLL_INVALID_ACTION = "error.payroll_invalid_action"
     PAYROLL_OPERATION_FAILED = "error.payroll_operation_failed"
 

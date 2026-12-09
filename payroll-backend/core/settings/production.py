@@ -36,6 +36,9 @@ AUTH_PASSWORD_VALIDATORS = [
 
 # Production Security Settings
 SECURE_SSL_REDIRECT = env_bool("SECURE_SSL_REDIRECT", True)
+# The container healthcheck probes plain HTTP from inside the container; a
+# redirect to HTTPS would make it fail forever (INFRA-6).
+SECURE_REDIRECT_EXEMPT = [r"^health/$"]
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
 SECURE_BROWSER_XSS_FILTER = True

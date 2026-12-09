@@ -626,14 +626,13 @@ class Payroll(models.Model):
             # Backs the default ordering declared above.
             models.Index(fields=["-reference_date", "provider"]),
         ]
+        # `net_value` is deliberately NOT constrained: discounts can exceed
+        # earnings (finding N-7 in TASK_TRACKER.md), and what to do then is a
+        # business decision. See migration 0010.
         constraints = [
             models.CheckConstraint(
                 condition=models.Q(base_value__gte=0),
                 name="payroll_base_value_non_negative",
-            ),
-            models.CheckConstraint(
-                condition=models.Q(net_value__gte=0),
-                name="payroll_net_value_non_negative",
             ),
         ]
 

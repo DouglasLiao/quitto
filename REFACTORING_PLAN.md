@@ -6,14 +6,13 @@
 > Target architecture: see [`ARCHITECTURE.md`](ARCHITECTURE.md) and the
 > [ADRs](docs/adr/README.md) — **both already describe the real state and remain valid**.
 >
-> ✅ **F1, F2, F3, F4 and F5 executed and validated** (T-01 … T-17).
+> ✅ **F1 to F6 executed and validated** (T-01 … T-22). In F6, the items that
+> depend on pending decisions (no. 1 and 3–10 in §7) were left untouched.
 > Per-task state, before/after metrics and new findings:
 > [`TASK_TRACKER.md`](TASK_TRACKER.md).
 > Architectural decisions recorded in ADRs
-> [0008](docs/adr/0008-chronological-ordering-by-derived-field.md) and
-> [0009](docs/adr/0009-domain-boundary-and-dependency-direction.md).
->
-> ⛔ **F6 onwards has not been started** and is still awaiting authorization.
+> [0008](docs/adr/0008-chronological-ordering-by-derived-field.md) to
+> [0014](docs/adr/0014-production-image-and-container-health.md).
 
 ## 1. Premise: complete, do not restructure
 
@@ -50,7 +49,7 @@ justification:
 | **F3** | Domain boundaries | T-10 … T-11 | Medium-high | ✅ done |
 | **F4** | API and view consistency | T-12 … T-15 | Medium | ✅ done |
 | **F5** | Performance | T-16 … T-17 | Low | ✅ done |
-| **F6** | Cleanup and documentation | T-18 … T-22 | Low | not authorized |
+| **F6** | Cleanup and documentation | T-18 … T-22 | Low | ✅ done (items blocked by decisions excluded) |
 
 Rule: **no phase starts before the previous one is green.** F2 onwards depends
 on F1 because without CI and without calculation tests there is no way to prove
@@ -416,6 +415,8 @@ violates them, the migration fails.
 
 ## 4. TASK_TRACKER
 
+> **The table below is the original plan, frozen. Every task is now
+> COMPLETED** (T-19/T-22 partially, because of the decisions in §7).
 > **Extracted into [`TASK_TRACKER.md`](TASK_TRACKER.md)** at the F1–F3
 > authorization, as foreseen here. The table below remains as a record of the
 > original plan; the real state, the before/after metrics and the new findings
@@ -487,13 +488,13 @@ new ones.
 
 | # | Decision | Blocks |
 |---|---|---|
-| 1 | **4 real divergences found** (N-1 to N-4 in `TASK_TRACKER.md`): the night-shift premium, business days for mid-month hiring, the R$ 4.60 transport voucher with the voucher disabled, and the 500 when supplying a hiring date with an advance already paid. All locked by tests, **none fixed** | — (T-02/T-03 are done) |
+| 1 | **5 real divergences found** (N-1 to N-4 and N-7 in `TASK_TRACKER.md`): the night-shift premium, business days for mid-month hiring, the R$ 4.60 transport voucher with the voucher disabled, the 500 when supplying a hiring date with an advance already paid, and **a negative net value when the discounts exceed the earnings** (N-7, found in T-21). All locked by tests, **none fixed** | — (T-02/T-03/T-21 are done) |
 | 2 | ~~Accept the change in listing order~~ — **decided** with the F2 authorization; applied in T-06 | — |
 | 3 | Unify the error envelope (it changes error response bodies) | T-12 |
 | 4 | Remove `Payment` / `/receipt/` and the `DEPRECATED` fields | T-19 |
 | 5 | The closing date for the transition routes' deprecation window | T-22 |
 | 6 | Paginate `companies/<pk>/admins` and `/providers` (array → envelope) | T-22 |
 | 7 | The CSRF strategy for the cookie-based flow | T-22 |
-| 8 | Database constraints and how to handle data that is already invalid | T-21 |
-| 9 | Move the repository to `~/projects` on the WSL2 filesystem | INFRA-8 |
+| 8 | ~~Database constraints and how to handle data that is already invalid~~: audit found **0** invalid rows; constraints applied (0009), except `net_value`, which moved to N-7 (decision no. 1) | — |
+| 9 | ~~Move the repository to `~/projects` on the WSL2 filesystem~~: the repository already lives at `~/Estudos/quitto`, on the Linux filesystem | — |
 | 10 | The e-mail worker: bring it into the repo, declare it in compose, or document it as external | C4 |

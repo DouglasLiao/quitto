@@ -66,7 +66,7 @@ from site_manage.infrastructure.models import (
     Provider,
 )
 from site_manage.infrastructure.pagination import CustomPageNumberPagination
-from site_manage.infrastructure.permissions import (
+from users.infrastructure.permissions import (
     IsCustomerAdminOrReadOnly,
     IsSuperAdmin,
 )
@@ -74,6 +74,7 @@ from users.application.queries.selectors import (
     company_get_by_id,
     subscription_can_add_provider,
 )
+from users.models import UserRole
 
 logger = logging.getLogger(__name__)
 
@@ -119,22 +120,19 @@ class ProviderListCreateAPIView(generics.ListCreateAPIView):
         return providers
 
     def perform_create(self, serializer):
-        # Attach to the Admin's company
-        if self.request.user.role == "CUSTOMER_ADMIN":
-            company = self.request.user.company
-            # T-11: `Provider` is a model of this app, so the count is taken
-            # here and injected into the `users` selector, instead of `users`
-            # querying `site_manage`.
-            if not subscription_can_add_provider(
-                company=company,
-                current_provider_count=provider_count_for_company(
-                    company_id=company.id
-                ),
-            ):
-                raise ValidationError(ErrorMessages.PROVIDER_LIMIT_REACHED)
-            serializer.save(company=company)
-        else:
-            serializer.save()
+        # Only a CUSTOMER_ADMIN reaches this point: IsCustomerAdminOrReadOnly
+        # rejects every other role on POST. The provider joins the admin's
+        # company.
+        company = self.request.user.company
+        # T-11: `Provider` is a model of this app, so the count is taken here
+        # and injected into the `users` selector, instead of `users` querying
+        # `site_manage`.
+        if not subscription_can_add_provider(
+            company=company,
+            current_provider_count=provider_count_for_company(company_id=company.id),
+        ):
+            raise ValidationError(ErrorMessages.PROVIDER_LIMIT_REACHED)
+        serializer.save(company=company)
 
 
 class ProviderDetailAPIView(generics.RetrieveUpdateDestroyAPIView):
@@ -300,9 +298,6 @@ class PayrollCalculateAPIView(APIView):
     permission_classes = [IsAuthenticated, IsCustomerAdminOrReadOnly]
 
     def post(self, request, *args, **kwargs):
-        if request.user.role != "CUSTOMER_ADMIN":
-            raise PermissionDenied(ErrorMessages.PAYROLL_CREATE_ADMIN_ONLY)
-
         serializer = PayrollCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
@@ -344,9 +339,6 @@ class PayrollCloseAPIView(APIView):
     permission_classes = [IsAuthenticated, IsCustomerAdminOrReadOnly]
 
     def post(self, request, pk, *args, **kwargs):
-        if request.user.role != "CUSTOMER_ADMIN":
-            raise PermissionDenied(ErrorMessages.PAYROLL_CLOSE_ADMIN_ONLY)
-
         try:
             payroll = payroll_list_for_user(user=request.user).get(pk=pk)
         except Payroll.DoesNotExist:
@@ -374,9 +366,6 @@ class PayrollMarkPaidAPIView(APIView):
     permission_classes = [IsAuthenticated, IsCustomerAdminOrReadOnly]
 
     def post(self, request, pk, *args, **kwargs):
-        if request.user.role != "CUSTOMER_ADMIN":
-            raise PermissionDenied(ErrorMessages.PAYROLL_PAY_ADMIN_ONLY)
-
         try:
             payroll = payroll_list_for_user(user=request.user).get(pk=pk)
         except Payroll.DoesNotExist:
@@ -401,9 +390,6 @@ class PayrollReopenAPIView(APIView):
     permission_classes = [IsAuthenticated, IsCustomerAdminOrReadOnly]
 
     def post(self, request, pk, *args, **kwargs):
-        if request.user.role != "CUSTOMER_ADMIN":
-            raise PermissionDenied(ErrorMessages.PAYROLL_REOPEN_ADMIN_ONLY)
-
         try:
             payroll = payroll_list_for_user(user=request.user).get(pk=pk)
         except Payroll.DoesNotExist:
@@ -437,9 +423,6 @@ class PayrollTransitionAPIView(APIView):
     }
 
     def post(self, request, pk, *args, **kwargs):
-        if request.user.role != "CUSTOMER_ADMIN":
-            raise PermissionDenied(ErrorMessages.PAYROLL_TRANSITION_ADMIN_ONLY)
-
         method_name = self._ACTIONS.get(request.data.get("action"))
         if method_name is None:
             raise ValidationError(ErrorMessages.PAYROLL_INVALID_ACTION)
@@ -503,7 +486,8 @@ class PayrollMonthlyReportAPIView(APIView):
 
         if not reference_month:
             raise ValidationError(ErrorMessages.REPORT_REFERENCE_MONTH_REQUIRED)
-        if request.user.role != "CUSTOMER_ADMIN":
+        # A GET passes IsCustomerAdminOrReadOnly for any role: this is the guard.
+        if request.user.role != UserRole.CUSTOMER_ADMIN:
             raise PermissionDenied(ErrorMessages.CUSTOMER_ADMIN_ONLY)
 
         try:
@@ -540,8 +524,6 @@ class PayrollEmailReportAPIView(APIView):
 
         if not reference_month or not email_address:
             raise ValidationError(ErrorMessages.REPORT_MONTH_AND_EMAIL_REQUIRED)
-        if request.user.role != "CUSTOMER_ADMIN":
-            raise PermissionDenied(ErrorMessages.CUSTOMER_ADMIN_ONLY)
 
         try:
             file_content = ReportService().generate_monthly_summary(
@@ -607,7 +589,7 @@ class DashboardView(APIView):
     def get(self, request):
         user = request.user
 
-        if user.role != "CUSTOMER_ADMIN":
+        if user.role != UserRole.CUSTOMER_ADMIN:
             raise PermissionDenied(ErrorMessages.DASHBOARD_ADMIN_ONLY)
 
         # Parse period filters

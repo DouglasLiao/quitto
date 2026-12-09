@@ -14,11 +14,51 @@ from site_manage.infrastructure.models import (
 )
 
 # ==============================================================================
+# RANGE VALIDATION (T-21)
+# ==============================================================================
+# The database enforces these ranges with CHECK constraints (migration 0009).
+# Validating here as well turns an input mistake into a 400 with a field error
+# instead of an IntegrityError (500) raised by PostgreSQL.
+
+
+def _non_negative(value):
+    if value is not None and value < 0:
+        raise serializers.ValidationError(ErrorMessages.VALIDATION_NEGATIVE_VALUE)
+    return value
+
+
+def _percentage_0_100(value):
+    if value is not None and not (0 <= value <= 100):
+        raise serializers.ValidationError(
+            ErrorMessages.VALIDATION_PERCENTAGE_OUT_OF_RANGE
+        )
+    return value
+
+
+class _PayrollRulesRangeValidationMixin:
+    """Ranges shared by PayrollMathTemplate and PayrollConfiguration."""
+
+    def validate_overtime_percentage(self, value):
+        return _non_negative(value)
+
+    def validate_holiday_percentage(self, value):
+        return _non_negative(value)
+
+    def validate_night_shift_percentage(self, value):
+        return _non_negative(value)
+
+    def validate_advance_percentage(self, value):
+        return _percentage_0_100(value)
+
+
+# ==============================================================================
 # CONFIGURATION & SUBSCRIPTION SERIALIZERS
 # ==============================================================================
 
 
-class PayrollMathTemplateSerializer(serializers.ModelSerializer):
+class PayrollMathTemplateSerializer(
+    _PayrollRulesRangeValidationMixin, serializers.ModelSerializer
+):
     """Serializer for the global calculation templates."""
 
     business_days_rule_display = serializers.CharField(
@@ -34,7 +74,9 @@ class PayrollMathTemplateSerializer(serializers.ModelSerializer):
         read_only_fields = ["created_at", "updated_at", "is_default"]
 
 
-class PayrollConfigurationSerializer(serializers.ModelSerializer):
+class PayrollConfigurationSerializer(
+    _PayrollRulesRangeValidationMixin, serializers.ModelSerializer
+):
     """Serializer for a company's own configuration."""
 
     business_days_rule_display = serializers.CharField(
@@ -82,6 +124,15 @@ class ProviderSerializer(serializers.ModelSerializer):
                 pass
 
         return super().to_internal_value(data)
+
+    def validate_monthly_value(self, value):
+        return _non_negative(value)
+
+    def validate_vt_fare(self, value):
+        return _non_negative(value)
+
+    def validate_advance_percentage(self, value):
+        return _percentage_0_100(value)
 
     class Meta:
         model = Provider

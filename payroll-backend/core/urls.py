@@ -6,7 +6,11 @@ from drf_spectacular.views import (
     SpectacularSwaggerView,
 )
 
+from core.health import health
+
 urlpatterns = [
+    # Container healthcheck (INFRA-6); not part of the public API contract.
+    path("health/", health, name="health"),
     path("admin/", admin.site.urls),
     # Payroll domain: providers, payrolls, dashboard
     path("", include("site_manage.api.urls")),
