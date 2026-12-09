@@ -29,6 +29,9 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.utils import timezone
 
+from utils.redis_publisher import event_publisher
+from utils.token_crypto import encrypt_reset_token
+
 from users.models import (
     Company,
     PasswordResetToken,
@@ -74,6 +77,10 @@ class CompanyAlreadyActiveError(UserServiceError):
     """The company is already active."""
 
 
+class CompanyUndeletableError(UserServiceError):
+    pass
+
+
 class PayrollConfigError(UserServiceError):
     """Payroll configuration error."""
 
@@ -95,23 +102,6 @@ class UserService:
     - Reset a password (token generation and confirmation)
     - Update the session preferences
     """
-
-    @staticmethod
-    def get_user_by_email_or_username(*, identifier: str) -> Optional[User]:
-        """
-        Look a user up by email or username.
-
-        Used at login so that both forms are accepted.
-
-        Args:
-            identifier: the user's email or username
-
-        Returns:
-            A User instance, or None when not found
-        """
-        if "@" in identifier:
-            return User.objects.filter(email=identifier).first()
-        return User.objects.filter(username=identifier).first()
 
     @staticmethod
     def email_is_available(*, email: str) -> bool:
@@ -302,6 +292,32 @@ class UserService:
         )
         logger.info(f"[UserService] Reset token generated for: {user.username}")
         return token_obj, raw
+
+    @staticmethod
+    def send_password_reset(*, email: str) -> None:
+        """
+        Issue a reset token and hand it to the email worker.
+
+        Silent for an unknown email (no account enumeration). The worker gets
+        the token ENCRYPTED with the shared key (`utils.token_crypto`) and
+        decrypts it to build the link; only its hash is stored. A failure to
+        publish is logged, never raised: the caller always answers 200.
+        """
+        token_obj, raw_token = UserService.request_password_reset(email=email)
+        if token_obj is None:
+            return
+
+        user = token_obj.user
+        try:
+            event_publisher.publish_password_reset_requested(
+                user_email=user.email,
+                token_id=token_obj.pk,
+                token_ciphertext=encrypt_reset_token(raw_token),
+                user_name=user.get_full_name() or user.username,
+                tenant_id=str(user.company_id) if user.company_id else None,
+            )
+        except Exception as e:
+            logger.error(f"Failed to publish password reset event: {e}")
 
     @staticmethod
     @transaction.atomic

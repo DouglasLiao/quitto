@@ -1,29 +1,30 @@
 """
-users/views.py — All user, auth, company, and subscription views.
+users/api/views.py - auth, registration, company, subscription and Super
+Admin views.
 
-Views are THIN ORCHESTRATORS: validate input → call service/selector → serialize response.
-Zero direct model access. All business logic lives in services/.
-All read queries live in site_manage/selectors.py.
+Views are thin adapters (ADR 0015, ADR 0016): parse the request, call a
+selector (reads) or a command (writes and business rules), translate the
+domain errors into HTTP errors, serialize the response. They never touch a
+model, a manager or a transaction.
+
+This is also the one layer of `users` allowed to import `site_manage`, and
+only its public interfaces (ADR 0009): `site_manage.integration`, plus the
+provider selector/serializer for the company drill-down.
 
 Sections:
-  1. AUTH          — Login, logout, current user, password change, timeout
-  2. REGISTRATION  — Register, check email, password reset
-  3. COMPANIES     — CompanyViewSet (Super Admin)
-  4. CONFIG        — PayrollMathTemplateViewSet, PayrollConfigurationViewSet
-  5. SUBSCRIPTIONS — SubscriptionViewSet
-  6. STATS         — SuperAdminStatsViewSet
+  1. AUTH          - login, logout, current user, password change, timeout
+  2. REGISTRATION  - register, password reset
+  3. COMPANIES     - Super Admin company management
+  5. SUBSCRIPTIONS - Super Admin subscription management
+  6. STATS         - Super Admin statistics
 """
 
 import logging
 
 from django.conf import settings
-from django.shortcuts import get_object_or_404
+from django.http import Http404
+from drf_spectacular.utils import extend_schema, inline_serializer
 from rest_framework import generics, serializers, status
-from rest_framework.decorators import (
-    api_view,
-    permission_classes,
-    throttle_classes,
-)
 from rest_framework.exceptions import (
     APIException,
     PermissionDenied,
@@ -31,27 +32,26 @@ from rest_framework.exceptions import (
 )
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
-from rest_framework.throttling import ScopedRateThrottle, SimpleRateThrottle
 from rest_framework.views import APIView
 from rest_framework_simplejwt.views import TokenObtainPairView
 
 from core.messages import ErrorMessages, SuccessMessages
+from core.openapi import message_response, object_response
 
 from site_manage.api.serializers import ProviderSerializer
-from site_manage.application.queries.selectors import provider_list_for_user
+from site_manage.application.queries.selectors import provider_list_for_company
 
-# T-11: the API layer is the only place that composes both domains, and it does
-# so through the public interface (`integration`), with a top-level import -
-# never one inside a function. The application/domain layers of `users` know
-# nothing about site_manage.
-from site_manage.integration import get_total_providers_for_super_admin
-
-# ── Selectors (read-only queries) ─────────────────────────────────────────────
+# T-11 / ADR 0009: the API layer is the only place that composes both domains,
+# through the public interface (`integration`) and with top-level imports. The
+# payroll-config provisioner is injected into CompanyManager from here.
+from site_manage.integration import (
+    create_default_payroll_config,
+    get_total_providers_for_super_admin,
+)
 from users.application.commands.company_manager import CompanyManager
-from users.infrastructure.models import Company
-# ── Services ──────────────────────────────────────────────────────────────────
 from users.application.commands.user_service import (
     CompanyAlreadyActiveError,
+    CompanyUndeletableError,
     EmailAlreadyExistsError,
     InvalidPasswordError,
     InvalidTokenError,
@@ -61,22 +61,23 @@ from users.application.commands.user_service import (
     UserServiceError,
 )
 from users.application.queries.selectors import (
+    company_get_by_id,
     company_list_filtered,
+    subscription_get_by_id,
     subscription_list,
     super_admin_stats,
+    user_get_by_login,
     user_list_for_company,
 )
-from users.infrastructure.models import Subscription
-from users.models import User, UserRole
+from users.infrastructure.permissions import IsSuperAdmin
+from users.models import UserRole
 from site_manage.infrastructure.pagination import CustomPageNumberPagination
 
-# ── Utilities ─────────────────────────────────────────────────────────────────
-from utils.redis_publisher import event_publisher
-from utils.token_crypto import encrypt_reset_token
-
-from users.infrastructure.permissions import IsSuperAdmin
 from .serializers import (
     CompanySerializer,
+    PasswordResetConfirmSerializer,
+    PasswordResetRequestSerializer,
+    RegisterSerializer,
     SubscriptionSerializer,
     UserSerializer,
 )
@@ -85,47 +86,14 @@ logger = logging.getLogger(__name__)
 
 
 # ==============================================================================
-# THROTTLING
-# ==============================================================================
-# ScopedRateThrottle reads `throttle_scope` from the view instance. That works
-# for class-based views (CustomTokenObtainPairView), but @api_view function
-# views can't carry a `throttle_scope` attribute onto the generated view class.
-# For those we attach small fixed-scope throttle classes via @throttle_classes.
-
-
-class FunctionScopedRateThrottle(ScopedRateThrottle):
-    """ScopedRateThrottle variant for function-based views.
-
-    Uses a hardcoded `scope_name` (resolved against DEFAULT_THROTTLE_RATES)
-    instead of reading `throttle_scope` from the view.
-    """
-
-    scope_name = None
-
-    def allow_request(self, request, view):
-        self.scope = self.scope_name
-        self.rate = self.get_rate()
-        self.num_requests, self.duration = self.parse_rate(self.rate)
-        # Skip ScopedRateThrottle's view-attribute lookup; go straight to the
-        # SimpleRateThrottle bucketing logic.
-        return SimpleRateThrottle.allow_request(self, request, view)
-
-
-class RegisterRateThrottle(FunctionScopedRateThrottle):
-    scope_name = "auth_register"
-
-
-class PasswordResetRateThrottle(FunctionScopedRateThrottle):
-    scope_name = "auth_password_reset"
-
-
-class ChangePasswordRateThrottle(FunctionScopedRateThrottle):
-    scope_name = "auth_change_password"
-
-
-# ==============================================================================
 # 1. AUTH
 # ==============================================================================
+# B2: the auth endpoints used to be @api_view functions. Function views cannot
+# carry `throttle_scope`, which forced a custom `FunctionScopedRateThrottle`.
+# As class-based views they use the project-wide `ScopedRateThrottle`
+# (DEFAULT_THROTTLE_CLASSES) like the login view does, with the same scopes,
+# so the rates and cache buckets are unchanged
+# (users/tests/test_auth_views_contract.py).
 
 
 class CustomTokenObtainPairView(TokenObtainPairView):
@@ -139,9 +107,7 @@ class CustomTokenObtainPairView(TokenObtainPairView):
         raw_identifier = data.get("username") or data.get("email", "")
 
         # Resolve email → username before passing to JWT (which requires username)
-        resolved_user = UserService.get_user_by_email_or_username(
-            identifier=raw_identifier
-        )
+        resolved_user = user_get_by_login(identifier=raw_identifier)
         if resolved_user and raw_identifier != resolved_user.username:
             if hasattr(data, "_mutable"):
                 data._mutable = True
@@ -166,7 +132,7 @@ class CustomTokenObtainPairView(TokenObtainPairView):
                 "refresh_token", refresh_token, max_age=604800, **cookie_kwargs
             )
 
-            user = resolved_user or UserService.get_user_by_email_or_username(
+            user = resolved_user or user_get_by_login(
                 identifier=request.data.get("username", "")
             )
             if user:
@@ -181,75 +147,113 @@ class CustomTokenObtainPairView(TokenObtainPairView):
         return response
 
 
-@api_view(["GET"])
-@permission_classes([IsAuthenticated])
-def current_user(request):
-    """Return the signed-in user's details, including the configured timeout."""
-    data = UserSerializer(request.user).data
-    data["inactivity_timeout"] = getattr(
-        request.user, "inactivity_timeout", settings.SESSION_INACTIVITY_TIMEOUT
-    )
-    return Response(data)
+class CurrentUserAPIView(APIView):
+    """GET /users/auth/me/ - the signed-in user, plus the inactivity timeout."""
 
+    permission_classes = [IsAuthenticated]
 
-@api_view(["POST"])
-@permission_classes([IsAuthenticated])
-@throttle_classes([ChangePasswordRateThrottle])
-def change_password(request):
-    """Change the user's password through UserService."""
-    old_password = request.data.get("old_password")
-    new_password = request.data.get("new_password")
-
-    if not old_password or not new_password:
-        raise ValidationError(ErrorMessages.AUTH_PASSWORDS_REQUIRED)
-
-    try:
-        UserService.change_password(
-            user=request.user,
-            old_password=old_password,
-            new_password=new_password,
+    @extend_schema(
+        responses=object_response(
+            "The `User` fields (same as `UserSerializer`), flat, plus "
+            "`inactivity_timeout` in seconds."
         )
-    except InvalidPasswordError:
-        raise ValidationError(ErrorMessages.AUTH_INVALID_OLD_PASSWORD)
-
-    return Response({"message": SuccessMessages.AUTH_PASSWORD_CHANGED})
-
-
-@api_view(["POST"])
-@permission_classes([IsAuthenticated])
-def update_timeout_preference(request):
-    """Update the inactivity timeout preference through UserService."""
-    timeout = request.data.get("timeout")
-    if timeout is None:
-        raise ValidationError({"timeout": [ErrorMessages.USER_TIMEOUT_REQUIRED]})
-    try:
-        timeout = int(timeout)
-    except (ValueError, TypeError):
-        raise ValidationError({"timeout": [ErrorMessages.USER_TIMEOUT_INVALID]})
-
-    try:
-        user = UserService.update_timeout_preference(
-            user=request.user, timeout_seconds=timeout
-        )
-    except UserServiceError:
-        raise ValidationError({"timeout": [ErrorMessages.USER_TIMEOUT_INVALID]})
-
-    return Response(
-        {
-            "message": SuccessMessages.USER_TIMEOUT_UPDATED,
-            "timeout": user.inactivity_timeout,
-        }
     )
+    def get(self, request):
+        """Return the signed-in user's details, including the configured timeout."""
+        data = UserSerializer(request.user).data
+        data["inactivity_timeout"] = getattr(
+            request.user, "inactivity_timeout", settings.SESSION_INACTIVITY_TIMEOUT
+        )
+        return Response(data)
 
 
-@api_view(["POST"])
-@permission_classes([AllowAny])
-def logout(request):
-    """Log the user out by clearing the cookies."""
-    response = Response({"message": SuccessMessages.AUTH_LOGGED_OUT})
-    response.delete_cookie("access_token")
-    response.delete_cookie("refresh_token")
-    return response
+class ChangePasswordAPIView(APIView):
+    """POST /users/auth/change-password/"""
+
+    permission_classes = [IsAuthenticated]
+    throttle_scope = "auth_change_password"
+
+    @extend_schema(
+        request=inline_serializer(
+            name="ChangePasswordRequest",
+            fields={
+                "old_password": serializers.CharField(),
+                "new_password": serializers.CharField(),
+            },
+        ),
+        responses=message_response("ChangePasswordResponse"),
+    )
+    def post(self, request):
+        """Change the user's password through UserService."""
+        old_password = request.data.get("old_password")
+        new_password = request.data.get("new_password")
+
+        if not old_password or not new_password:
+            raise ValidationError(ErrorMessages.AUTH_PASSWORDS_REQUIRED)
+
+        try:
+            UserService.change_password(
+                user=request.user,
+                old_password=old_password,
+                new_password=new_password,
+            )
+        except InvalidPasswordError:
+            raise ValidationError(ErrorMessages.AUTH_INVALID_OLD_PASSWORD)
+
+        return Response({"message": SuccessMessages.AUTH_PASSWORD_CHANGED})
+
+
+class UpdateTimeoutPreferenceAPIView(APIView):
+    """POST /users/auth/update-timeout/"""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        request=inline_serializer(
+            name="UpdateTimeoutRequest",
+            fields={"timeout": serializers.IntegerField(min_value=60, max_value=3600)},
+        ),
+        responses=message_response(
+            "UpdateTimeoutResponse", timeout=serializers.IntegerField()
+        ),
+    )
+    def post(self, request):
+        """Update the inactivity timeout preference through UserService."""
+        timeout = request.data.get("timeout")
+        if timeout is None:
+            raise ValidationError({"timeout": [ErrorMessages.USER_TIMEOUT_REQUIRED]})
+        try:
+            timeout = int(timeout)
+        except (ValueError, TypeError):
+            raise ValidationError({"timeout": [ErrorMessages.USER_TIMEOUT_INVALID]})
+
+        try:
+            user = UserService.update_timeout_preference(
+                user=request.user, timeout_seconds=timeout
+            )
+        except UserServiceError:
+            raise ValidationError({"timeout": [ErrorMessages.USER_TIMEOUT_INVALID]})
+
+        return Response(
+            {
+                "message": SuccessMessages.USER_TIMEOUT_UPDATED,
+                "timeout": user.inactivity_timeout,
+            }
+        )
+
+
+class LogoutAPIView(APIView):
+    """POST /users/auth/logout/ - clears the auth cookies."""
+
+    permission_classes = [AllowAny]
+
+    @extend_schema(request=None, responses=message_response("LogoutResponse"))
+    def post(self, request):
+        """Log the user out by clearing the cookies."""
+        response = Response({"message": SuccessMessages.AUTH_LOGGED_OUT})
+        response.delete_cookie("access_token")
+        response.delete_cookie("refresh_token")
+        return response
 
 
 # ==============================================================================
@@ -257,182 +261,143 @@ def logout(request):
 # ==============================================================================
 
 
-class RegisterSerializer(serializers.Serializer):
-    email = serializers.EmailField(required=True)
-    username = serializers.CharField(required=True, min_length=3, max_length=150)
-    password = serializers.CharField(required=True, min_length=8, write_only=True)
-    password_confirm = serializers.CharField(
-        required=True, min_length=8, write_only=True
-    )
-    first_name = serializers.CharField(required=False, max_length=150, allow_blank=True)
-    last_name = serializers.CharField(required=False, max_length=150, allow_blank=True)
-    company_name = serializers.CharField(required=True, max_length=255)
-    company_cnpj = serializers.CharField(required=True, max_length=18)
-    company_phone = serializers.CharField(
-        required=False, max_length=20, allow_blank=True
-    )
+class RegisterAPIView(APIView):
+    """POST /users/auth/register/ - delegates to CompanyManager.register_and_notify()"""
 
-    def validate_email(self, value):
-        """Surface a clean field-level error on duplicate email (no 500)."""
-        if User.objects.filter(email=value).exists():
-            raise serializers.ValidationError(
-                ErrorMessages.AUTH_EMAIL_ALREADY_REGISTERED
+    permission_classes = [AllowAny]
+    throttle_scope = "auth_register"
+
+    @extend_schema(
+        request=RegisterSerializer,
+        responses={
+            201: object_response(
+                "`{message, user: {id, username, email, first_name, last_name, "
+                "company: {id, name, status}}}`; the company starts as PENDING_APPROVAL."
             )
-        return value
-
-    def validate(self, data):
-        if data["password"] != data["password_confirm"]:
-            raise serializers.ValidationError(
-                {"password_confirm": ErrorMessages.AUTH_PASSWORDS_MISMATCH}
-            )
-        return data
-
-
-class PasswordResetRequestSerializer(serializers.Serializer):
-    email = serializers.EmailField(required=True)
-
-
-class PasswordResetConfirmSerializer(serializers.Serializer):
-    token = serializers.CharField(required=True, max_length=255)
-    new_password = serializers.CharField(
-        required=True, min_length=8, max_length=128, write_only=True
+        },
     )
-    new_password_confirm = serializers.CharField(
-        required=True, min_length=8, max_length=128, write_only=True
-    )
+    def post(self, request):
+        """Register a company and its admin; both wait for Super Admin approval."""
+        serializer = RegisterSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        d = serializer.validated_data
 
-    def validate(self, data):
-        if data["new_password"] != data["new_password_confirm"]:
-            raise serializers.ValidationError(
-                {"new_password_confirm": ErrorMessages.AUTH_PASSWORDS_MISMATCH}
+        try:
+            company, user = CompanyManager.register_and_notify(
+                company_name=d["company_name"],
+                company_cnpj=d["company_cnpj"],
+                company_phone=d.get("company_phone", ""),
+                admin_username=d["username"],
+                admin_email=d["email"],
+                admin_password=d["password"],
+                admin_first_name=d.get("first_name", ""),
+                admin_last_name=d.get("last_name", ""),
+                provision_payroll_config=create_default_payroll_config,
             )
-        return data
+        except (
+            EmailAlreadyExistsError,
+            UsernameAlreadyExistsError,
+            InvalidPasswordError,
+        ) as e:
+            if isinstance(e, EmailAlreadyExistsError):
+                raise ValidationError({"email": [ErrorMessages.AUTH_EMAIL_ALREADY_REGISTERED]})
+            raise ValidationError(ErrorMessages.VALIDATION_ERROR)
+        except Exception as e:
+            logger.error(f"Error during registration: {e}", exc_info=True)
+            raise APIException(ErrorMessages.AUTH_REGISTER_FAILED)
 
-
-@api_view(["POST"])
-@permission_classes([AllowAny])
-@throttle_classes([RegisterRateThrottle])
-def register(request):
-    """POST /users/auth/register/ — delegates to CompanyService.register_company()"""
-    serializer = RegisterSerializer(data=request.data)
-    serializer.is_valid(raise_exception=True)
-    d = serializer.validated_data
-
-    try:
-        company, user = CompanyManager.register_company(
-            company_name=d["company_name"],
-            company_cnpj=d["company_cnpj"],
-            company_phone=d.get("company_phone", ""),
-            admin_username=d["username"],
-            admin_email=d["email"],
-            admin_password=d["password"],
-            admin_first_name=d.get("first_name", ""),
-            admin_last_name=d.get("last_name", ""),
-        )
-    except (
-        EmailAlreadyExistsError,
-        UsernameAlreadyExistsError,
-        InvalidPasswordError,
-    ) as e:
-        if isinstance(e, EmailAlreadyExistsError):
-            raise ValidationError({"email": [ErrorMessages.AUTH_EMAIL_ALREADY_REGISTERED]})
-        raise ValidationError(ErrorMessages.VALIDATION_ERROR)
-    except Exception as e:
-        logger.error(f"Error during registration: {e}", exc_info=True)
-        raise APIException(ErrorMessages.AUTH_REGISTER_FAILED)
-
-    CompanyManager.notify_registration(company=company, user=user)
-
-    return Response(
-        {
-            "message": SuccessMessages.AUTH_ACCOUNT_CREATED_PENDING,
-            "user": {
-                "id": user.id,
-                "username": user.username,
-                "email": user.email,
-                "first_name": user.first_name,
-                "last_name": user.last_name,
-                "company": {
-                    "id": company.id,
-                    "name": company.name,
-                    "status": "PENDING_APPROVAL",
+        return Response(
+            {
+                "message": SuccessMessages.AUTH_ACCOUNT_CREATED_PENDING,
+                "user": {
+                    "id": user.id,
+                    "username": user.username,
+                    "email": user.email,
+                    "first_name": user.first_name,
+                    "last_name": user.last_name,
+                    "company": {
+                        "id": company.id,
+                        "name": company.name,
+                        "status": "PENDING_APPROVAL",
+                    },
                 },
             },
-        },
-        status=status.HTTP_201_CREATED,
-    )
-
-
-@api_view(["POST"])
-@permission_classes([AllowAny])
-@throttle_classes([PasswordResetRateThrottle])
-def password_reset_request(request):
-    """POST /users/auth/password-reset/request/ — delegates to UserService"""
-    serializer = PasswordResetRequestSerializer(data=request.data)
-    serializer.is_valid(raise_exception=True)
-
-    # `raw_token` is the plaintext token; only its hash is persisted. It is
-    # encrypted (never stored/broadcast in clear text) for the email worker.
-    token_obj, raw_token = UserService.request_password_reset(
-        email=serializer.validated_data["email"]
-    )
-
-    if token_obj:
-        try:
-            # The email worker receives the token ENCRYPTED with the shared key
-            # (utils.token_crypto) and decrypts it to build the reset link.
-            event_publisher.publish_password_reset_requested(
-                user_email=token_obj.user.email,
-                token_id=token_obj.pk,
-                token_ciphertext=encrypt_reset_token(raw_token),
-                user_name=token_obj.user.get_full_name() or token_obj.user.username,
-                tenant_id=(
-                    str(token_obj.user.company_id)
-                    if token_obj.user.company_id
-                    else None
-                ),
-            )
-        except Exception as e:
-            logger.error(f"Failed to publish password reset event: {e}")
-
-    # Always 200 — don't reveal if email exists
-    return Response(
-        {"message": SuccessMessages.AUTH_PASSWORD_RESET_SENT},
-        status=status.HTTP_200_OK,
-    )
-
-
-@api_view(["POST"])
-@permission_classes([AllowAny])
-@throttle_classes([PasswordResetRateThrottle])
-def password_reset_confirm(request):
-    """POST /users/auth/password-reset/confirm/ — delegates to UserService"""
-    serializer = PasswordResetConfirmSerializer(data=request.data)
-    serializer.is_valid(raise_exception=True)
-
-    try:
-        UserService.confirm_password_reset(
-            token=serializer.validated_data["token"],
-            new_password=serializer.validated_data["new_password"],
+            status=status.HTTP_201_CREATED,
         )
-    except InvalidTokenError:
-        raise ValidationError(ErrorMessages.AUTH_INVALID_RESET_TOKEN)
-    except InvalidPasswordError:
-        raise ValidationError(ErrorMessages.VALIDATION_ERROR)
 
-    return Response(
-        {"message": SuccessMessages.AUTH_PASSWORD_RESET_CONFIRMED},
-        status=status.HTTP_200_OK,
+
+class PasswordResetRequestAPIView(APIView):
+    """POST /users/auth/password-reset/request/ - delegates to UserService"""
+
+    permission_classes = [AllowAny]
+    throttle_scope = "auth_password_reset"
+
+    @extend_schema(
+        request=PasswordResetRequestSerializer,
+        responses=message_response("PasswordResetRequestResponse"),
+        description="Always 200, whether or not the e-mail exists.",
     )
+    def post(self, request):
+        """POST /users/auth/password-reset/request/ — delegates to UserService"""
+        serializer = PasswordResetRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        UserService.send_password_reset(email=serializer.validated_data["email"])
+
+        # Always 200 — don't reveal if email exists
+        return Response(
+            {"message": SuccessMessages.AUTH_PASSWORD_RESET_SENT},
+            status=status.HTTP_200_OK,
+        )
 
 
-# ==============================================================================
-# 4. PAYROLL CONFIG & MATH TEMPLATES
-# ==============================================================================
+class PasswordResetConfirmAPIView(APIView):
+    """POST /users/auth/password-reset/confirm/ - delegates to UserService"""
+
+    permission_classes = [AllowAny]
+    throttle_scope = "auth_password_reset"
+
+    @extend_schema(
+        request=PasswordResetConfirmSerializer,
+        responses=message_response("PasswordResetConfirmResponse"),
+    )
+    def post(self, request):
+        """POST /users/auth/password-reset/confirm/ — delegates to UserService"""
+        serializer = PasswordResetConfirmSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        try:
+            UserService.confirm_password_reset(
+                token=serializer.validated_data["token"],
+                new_password=serializer.validated_data["new_password"],
+            )
+        except InvalidTokenError:
+            raise ValidationError(ErrorMessages.AUTH_INVALID_RESET_TOKEN)
+        except InvalidPasswordError:
+            raise ValidationError(ErrorMessages.VALIDATION_ERROR)
+
+        return Response(
+            {"message": SuccessMessages.AUTH_PASSWORD_RESET_CONFIRMED},
+            status=status.HTTP_200_OK,
+        )
+
 
 # ==============================================================================
 # 3. COMPANIES
 # ==============================================================================
+
+
+def _company_or_404(pk):
+    """
+    B1: read through the selector, never through the model's manager.
+
+    Raising Django's `Http404` (not a DRF `NotFound` with a custom key) keeps
+    the 404 body identical to what Django's shortcut produced.
+    """
+    company = company_get_by_id(company_id=pk)
+    if company is None:
+        raise Http404
+    return company
 
 
 class CompanyListAPIView(generics.ListAPIView):
@@ -462,9 +427,10 @@ class CompanyDetailAPIView(generics.RetrieveUpdateDestroyAPIView):
     queryset = company_list_filtered()
 
     def perform_destroy(self, instance):
-        if instance.id == 1:
+        try:
+            CompanyManager.delete_company(company=instance)
+        except CompanyUndeletableError:
             raise PermissionDenied(ErrorMessages.COMPANY_SUPER_ADMIN_UNDELETABLE)
-        instance.delete()
 
 
 class CompanyApproveAPIView(APIView):
@@ -472,17 +438,20 @@ class CompanyApproveAPIView(APIView):
 
     permission_classes = [IsAuthenticated, IsSuperAdmin]
 
+    @extend_schema(request=None, responses=message_response("CompanyApproveResponse", company_name=serializers.CharField(required=False)))
     def post(self, request, pk):
-        company = get_object_or_404(Company, pk=pk)
+        company = _company_or_404(pk)
         try:
-            company = CompanyManager.approve_company(company=company)
+            company = CompanyManager.approve_and_notify(
+                company=company,
+                provision_payroll_config=create_default_payroll_config,
+            )
         except CompanyAlreadyActiveError:
             return Response(
                 {"message": SuccessMessages.COMPANY_ALREADY_ACTIVE},
                 status=status.HTTP_200_OK,
             )
 
-        CompanyManager.notify_approval(company=company)
         return Response(
             {
                 "message": SuccessMessages.COMPANY_APPROVED,
@@ -497,8 +466,9 @@ class CompanyToggleStatusAPIView(APIView):
 
     permission_classes = [IsAuthenticated, IsSuperAdmin]
 
+    @extend_schema(request=None, responses=message_response("CompanyToggleStatusResponse", company_name=serializers.CharField(), is_active=serializers.BooleanField()))
     def post(self, request, pk):
-        company = get_object_or_404(Company, pk=pk)
+        company = _company_or_404(pk)
         company = CompanyManager.toggle_company_status(company=company)
         message_key = (
             SuccessMessages.COMPANY_ACTIVATED
@@ -520,10 +490,10 @@ class CompanyRejectAPIView(APIView):
 
     permission_classes = [IsAuthenticated, IsSuperAdmin]
 
+    @extend_schema(request=None, responses=message_response("CompanyRejectResponse", company_name=serializers.CharField()))
     def post(self, request, pk):
-        company = get_object_or_404(Company, pk=pk)
-        CompanyManager.notify_rejection(company=company)
-        company_name = CompanyManager.reject_company(company=company)
+        company = _company_or_404(pk)
+        company_name = CompanyManager.reject_and_notify(company=company)
         return Response(
             {
                 "message": SuccessMessages.COMPANY_REJECTED,
@@ -538,8 +508,21 @@ class CompanyCreateAdminAPIView(APIView):
 
     permission_classes = [IsAuthenticated, IsSuperAdmin]
 
+    @extend_schema(
+        request=inline_serializer(
+            name="CompanyCreateAdminRequest",
+            fields={
+                "username": serializers.CharField(),
+                "email": serializers.EmailField(),
+                "password": serializers.CharField(),
+                "first_name": serializers.CharField(required=False),
+                "last_name": serializers.CharField(required=False),
+            },
+        ),
+        responses={201: UserSerializer},
+    )
     def post(self, request, pk):
-        company = get_object_or_404(Company, pk=pk)
+        company = _company_or_404(pk)
         username = request.data.get("username")
         email = request.data.get("email")
         password = request.data.get("password")
@@ -575,9 +558,9 @@ class CompanyAdminsAPIView(APIView):
 
     permission_classes = [IsAuthenticated, IsSuperAdmin]
 
+    @extend_schema(responses=UserSerializer(many=True))
     def get(self, request, pk):
-
-        company = get_object_or_404(Company, pk=pk)
+        company = _company_or_404(pk)
         admins = user_list_for_company(company=company, role=UserRole.CUSTOMER_ADMIN)
         return Response(UserSerializer(admins, many=True).data)
 
@@ -587,9 +570,10 @@ class CompanyProvidersAPIView(APIView):
 
     permission_classes = [IsAuthenticated, IsSuperAdmin]
 
+    @extend_schema(responses=ProviderSerializer(many=True))
     def get(self, request, pk):
-        company = get_object_or_404(Company, pk=pk)
-        providers = provider_list_for_user(user=request.user).filter(company=company)
+        company = _company_or_404(pk)
+        providers = provider_list_for_company(company_id=company.id)
         return Response(ProviderSerializer(providers, many=True).data)
 
 
@@ -628,7 +612,9 @@ class SubscriptionDetailAPIView(generics.RetrieveUpdateDestroyAPIView):
 
     permission_classes = [IsSuperAdmin]
     serializer_class = SubscriptionSerializer
-    queryset = Subscription.objects.all()
+
+    def get_queryset(self):
+        return subscription_list()
 
 
 class SubscriptionRenewAPIView(APIView):
@@ -636,8 +622,20 @@ class SubscriptionRenewAPIView(APIView):
 
     permission_classes = [IsSuperAdmin]
 
+    @extend_schema(
+        request=inline_serializer(
+            name="SubscriptionRenewRequest",
+            fields={
+                "plan_type": serializers.CharField(required=False),
+                "end_date": serializers.DateField(required=False),
+            },
+        ),
+        responses=SubscriptionSerializer,
+    )
     def post(self, request, pk):
-        sub = get_object_or_404(Subscription, pk=pk)
+        sub = subscription_get_by_id(subscription_id=pk)
+        if sub is None:
+            raise Http404
         try:
             sub = SubscriptionService.renew_subscription(
                 subscription=sub,
@@ -660,6 +658,12 @@ class SuperAdminStatsAPIView(APIView):
 
     permission_classes = [IsSuperAdmin]
 
+    @extend_schema(
+        responses=object_response(
+            "Platform totals: companies, providers, users, subscriptions and "
+            "payroll figures (see `users.integration.get_super_admin_stats_integration`)."
+        )
+    )
     def get(self, request):
         # Provider total lives in `site_manage`; this view fetches and injects
         # it into the `users` selector (T-11). Response matches the previous

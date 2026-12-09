@@ -22,13 +22,59 @@ from site_manage.infrastructure.models import (
 logger = logging.getLogger(__name__)
 
 
+class DefaultTemplateImmutableError(Exception):
+    """The system default template (`is_default=True`) is read-only."""
+
+
 class PayrollConfigService:
     """
     Service that owns the companies' payroll configuration logic.
 
     Responsibilities:
+    - Make sure a company has a configuration (with the model defaults)
     - Apply a MathTemplate to a company
+    - Edit and delete templates, guarding the system default one
     """
+
+    @staticmethod
+    def ensure_default_config(*, company_id: int) -> PayrollConfiguration:
+        """
+        Return the company's configuration, creating it with the defaults.
+
+        Idempotent: called when a company registers and again when it is
+        approved.
+        """
+        config, _ = PayrollConfiguration.objects.get_or_create(company_id=company_id)
+        return config
+
+    @staticmethod
+    def update_template(
+        *, template: PayrollMathTemplate, data: dict
+    ) -> PayrollMathTemplate:
+        """
+        Apply validated field values to a template and save it.
+
+        Raises:
+            DefaultTemplateImmutableError: for the system default template.
+        """
+        if template.is_default:
+            raise DefaultTemplateImmutableError(template.name)
+        for field, value in data.items():
+            setattr(template, field, value)
+        template.save()
+        return template
+
+    @staticmethod
+    def delete_template(*, template: PayrollMathTemplate) -> None:
+        """
+        Delete a template.
+
+        Raises:
+            DefaultTemplateImmutableError: for the system default template.
+        """
+        if template.is_default:
+            raise DefaultTemplateImmutableError(template.name)
+        template.delete()
 
     @staticmethod
     @transaction.atomic

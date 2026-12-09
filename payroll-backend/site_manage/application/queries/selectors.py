@@ -16,6 +16,7 @@ from typing import Optional
 from django.db.models import Count, Q, QuerySet, Sum
 
 from site_manage.infrastructure.models import (
+    Payment,
     Payroll,
     PayrollConfiguration,
     PayrollMathTemplate,
@@ -46,14 +47,17 @@ def payroll_list_for_user(*, user: User) -> QuerySet:
     base_qs = Payroll.objects.select_related("provider__company").prefetch_related(
         "items"
     )
+    # A user without a role (AnonymousUser, e.g. during OpenAPI generation)
+    # sees nothing - this keeps views free of model access (ADR 0015).
+    role = getattr(user, "role", None)
 
-    if user.role == UserRole.SUPER_ADMIN:
+    if role == UserRole.SUPER_ADMIN:
         return base_qs.all()
 
-    if user.role == UserRole.CUSTOMER_ADMIN:
+    if role == UserRole.CUSTOMER_ADMIN:
         return base_qs.filter(provider__company=user.company)
 
-    if user.role == UserRole.PROVIDER:
+    if role == UserRole.PROVIDER:
         return base_qs.filter(provider__user=user)
 
     return Payroll.objects.none()
@@ -109,6 +113,29 @@ def payroll_filter(
         qs = qs.filter(status=status)
 
     return qs.order_by("-created_at")
+
+
+def payroll_list_filtered(
+    *,
+    user: User,
+    status: Optional[str] = None,
+    reference_month: Optional[str] = None,
+    provider_id=None,
+) -> QuerySet:
+    """
+    The `GET /payrolls/` listing: the user's scope plus the optional filters.
+
+    T-06: ordered by the derived `reference_date`, newest first. Ordering by
+    `reference_month` (text "MM/YYYY") sorted 02/2026 before 12/2025.
+    """
+    qs = payroll_list_for_user(user=user).order_by("-reference_date", "provider__name")
+    if status:
+        qs = qs.filter(status=status)
+    if reference_month:
+        qs = qs.filter(reference_month=reference_month)
+    if provider_id:
+        qs = qs.filter(provider_id=provider_id)
+    return qs
 
 
 def payroll_stats_for_user(*, user: User) -> dict:
@@ -298,16 +325,52 @@ def provider_list_for_user(*, user: User) -> QuerySet:
     Returns:
         A Provider QuerySet
     """
-    if user.role == UserRole.SUPER_ADMIN:
+    # A user without a role (AnonymousUser) sees nothing; see above.
+    role = getattr(user, "role", None)
+
+    if role == UserRole.SUPER_ADMIN:
         return Provider.objects.select_related("company").all()
 
-    if user.role == UserRole.CUSTOMER_ADMIN:
+    if role == UserRole.CUSTOMER_ADMIN:
         return Provider.objects.filter(company=user.company).select_related("company")
 
-    if user.role == UserRole.PROVIDER:
+    if role == UserRole.PROVIDER:
         return Provider.objects.filter(user=user).select_related("company")
 
     return Provider.objects.none()
+
+
+def provider_list_filtered(
+    *,
+    user: User,
+    role: Optional[str] = None,
+    payment_method: Optional[str] = None,
+    search: Optional[str] = None,
+) -> QuerySet:
+    """
+    The `GET /providers/` listing: the user's scope, ordered by name.
+
+    `role` and `payment_method` match exactly; `search` matches name or role,
+    case-insensitively.
+    """
+    qs = provider_list_for_user(user=user).order_by("name")
+    if role:
+        qs = qs.filter(role=role)
+    if payment_method:
+        qs = qs.filter(payment_method=payment_method)
+    if search:
+        qs = qs.filter(Q(name__icontains=search) | Q(role__icontains=search))
+    return qs
+
+
+def provider_list_for_company(*, company_id: int) -> QuerySet:
+    """Every provider of one company (Super Admin's company drill-down)."""
+    return Provider.objects.select_related("company").filter(company_id=company_id)
+
+
+def provider_count_total() -> int:
+    """How many providers the whole platform has (Super Admin stats)."""
+    return Provider.objects.count()
 
 
 def provider_count_for_company(*, company_id: int) -> int:
@@ -333,6 +396,30 @@ def provider_get_by_id(*, provider_id: int, user: User) -> Optional[Provider]:
         A Provider instance, or None
     """
     return provider_list_for_user(user=user).filter(pk=provider_id).first()
+
+
+def provider_exists(*, provider_id: int) -> bool:
+    """
+    Whether a provider with this ID exists at all, regardless of tenant.
+
+    Only for telling "not yours" (403) apart from "does not exist" (404) where
+    the API contract makes that distinction (`POST /payrolls/calculate/`).
+    """
+    return Provider.objects.filter(pk=provider_id).exists()
+
+
+def payment_get_for_company(*, payment_id: int, company) -> Optional[Payment]:
+    """
+    Return a payment scoped to the caller's company, or None.
+
+    Tenant scoping goes through provider -> company, so another tenant's
+    payment is indistinguishable from a missing one (the receipt answers 404).
+    """
+    return (
+        Payment.objects.select_related("provider")
+        .filter(pk=payment_id, provider__company=company)
+        .first()
+    )
 
 
 # ==============================================================================

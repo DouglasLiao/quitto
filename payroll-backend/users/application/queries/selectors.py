@@ -7,11 +7,12 @@ callers. The dependency between the apps therefore runs in a single direction,
 and there is no defensive late import left anywhere.
 """
 
+from decimal import Decimal
 from typing import Optional
 
-from django.db.models import Count, Q, QuerySet
+from django.db.models import Count, Q, QuerySet, Sum
+from django.utils import timezone
 
-from users.integration import get_super_admin_stats_integration
 from users.models import (
     Company,
     Subscription,
@@ -51,6 +52,10 @@ def subscription_can_add_provider(
     return current_provider_count < subscription.max_providers
 
 
+def subscription_get_by_id(*, subscription_id) -> Optional[Subscription]:
+    return Subscription.objects.filter(pk=subscription_id).first()
+
+
 def subscription_list(*, company_id=None) -> QuerySet:
     qs = Subscription.objects.all().order_by("-created_at")
     if company_id:
@@ -61,6 +66,16 @@ def subscription_list(*, company_id=None) -> QuerySet:
 # ==============================================================================
 # USER SELECTORS
 # ==============================================================================
+
+
+def user_get_by_login(*, identifier: str) -> Optional[User]:
+    """
+    The user behind a login identifier: an email when it contains "@",
+    a username otherwise. None when nobody matches.
+    """
+    if "@" in identifier:
+        return User.objects.filter(email=identifier).first()
+    return User.objects.filter(username=identifier).first()
 
 
 def user_list_for_company(*, company: Company, role: Optional[str] = None) -> QuerySet:
@@ -103,6 +118,10 @@ def company_get_by_id(*, company_id) -> Optional[Company]:
     return Company.objects.filter(pk=company_id).first()
 
 
+def user_email_exists(*, email: str) -> bool:
+    return User.objects.filter(email=email).exists()
+
+
 # ==============================================================================
 # SUPER ADMIN STATS
 # ==============================================================================
@@ -110,9 +129,22 @@ def company_get_by_id(*, company_id) -> Optional[Company]:
 
 def super_admin_stats(*, total_providers: int) -> dict:
     """
-    Statistics for the Super Admin dashboard.
+    Platform-wide statistics for the Super Admin dashboard.
 
-    `total_providers` is injected by the API layer (T-11) - see
-    `users/api/views.py::SuperAdminStatsAPIView`.
+    Args:
+        total_providers: the platform's provider total. It is `site_manage`
+            data, so the API layer reads it there and injects it (T-11).
+
+    Returns:
+        The 5 keys that `/users/super-admin/stats/` publishes.
     """
-    return get_super_admin_stats_integration(total_providers=total_providers)
+    today = timezone.now().date()
+    live_subscriptions = Subscription.objects.filter(is_active=True, end_date__gte=today)
+    return {
+        "total_companies": Company.objects.count(),
+        "total_providers": total_providers,
+        "active_subscriptions": live_subscriptions.count(),
+        "mrr": live_subscriptions.aggregate(total=Sum("price"))["total"]
+        or Decimal("0.00"),
+        "pending_approvals": Company.objects.filter(is_active=False).count(),
+    }

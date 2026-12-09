@@ -209,6 +209,10 @@ def _apply_calculated_values(payroll: Payroll, values: dict) -> None:
         setattr(payroll, field, value)
 
 
+class PayrollNotDeletableError(Exception):
+    """Only a DRAFT payroll can be deleted."""
+
+
 class PayrollService:
     """
     Service that manages PJ payrolls.
@@ -547,6 +551,19 @@ class PayrollService:
         return payroll
 
     @transaction.atomic
+    @staticmethod
+    def delete_payroll(*, payroll: Payroll) -> None:
+        """
+        Delete a payroll. Only drafts can go: a closed or paid payroll is a
+        record of what was (or will be) paid.
+
+        Raises:
+            PayrollNotDeletableError: when the payroll is not a draft.
+        """
+        if payroll.status != PayrollStatus.DRAFT:
+            raise PayrollNotDeletableError(payroll.status)
+        payroll.delete()
+
     def recalculate_payroll(
         self, payroll_id: int, sync_provider_data: bool = False, **updates
     ) -> Payroll:

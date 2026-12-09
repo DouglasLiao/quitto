@@ -1,4 +1,5 @@
 import re
+from decimal import Decimal, InvalidOperation
 
 from rest_framework import serializers
 
@@ -154,6 +155,51 @@ class ProviderLightSerializer(serializers.ModelSerializer):
             "vt_fare",
             "vt_trips_per_day",
         ]
+
+
+class _LenientDecimalField(serializers.Field):
+    """
+    A decimal accepted as a JSON number or a string, whitespace allowed.
+
+    Kept lenient on purpose: it reproduces the parsing the bulk VT fare view
+    did by hand, so blank means "required" and anything `Decimal` rejects is
+    "invalid", with the project's message keys.
+    """
+
+    default_error_messages = {
+        "required": ErrorMessages.VALIDATION_REQUIRED,
+        "null": ErrorMessages.VALIDATION_REQUIRED,
+        "invalid": ErrorMessages.VALIDATION_INVALID_VALUE,
+    }
+
+    def to_internal_value(self, data):
+        if str(data).strip() == "":
+            self.fail("required")
+        try:
+            value = Decimal(str(data))
+        except (InvalidOperation, TypeError, ValueError):
+            self.fail("invalid")
+        if not value.is_finite():
+            self.fail("invalid")
+        return value
+
+    def to_representation(self, value):
+        return str(value)
+
+
+class BulkVTFareSerializer(serializers.Serializer):
+    """Input of `POST /providers/bulk-vt-fare/`."""
+
+    vt_fare = _LenientDecimalField()
+
+    def validate_vt_fare(self, value):
+        _non_negative(value)
+        # Provider.vt_fare is DecimalField(max_digits=5, decimal_places=2).
+        if value >= Decimal("1000"):
+            raise serializers.ValidationError(
+                ErrorMessages.PROVIDER_VT_FARE_LIMIT_EXCEEDED
+            )
+        return value
 
 
 # ==============================================================================

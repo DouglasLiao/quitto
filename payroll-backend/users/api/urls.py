@@ -8,9 +8,9 @@ Companies:    /users/companies/
 Subscriptions:/users/subscriptions/
 Super Admin:  /users/super-admin/stats/
 
-Math Templates (/users/math-templates/) e Payroll Configs
-(/users/payroll-configs/) continuam servidos sob /users/, mas suas views
-pertencem a `site_manage` — ver `site_manage/api/config_urls.py` (T-10).
+Math templates (/users/math-templates/) and payroll configs
+(/users/payroll-configs/) are still served under /users/, but their views
+belong to `site_manage`; see `site_manage/api/config_urls.py` (T-10).
 """
 
 from django.urls import include, path
@@ -34,14 +34,14 @@ from .views import (
     SubscriptionRenewAPIView,
     # Stats
     SuperAdminStatsAPIView,
-    change_password,
+    ChangePasswordAPIView,
+    CurrentUserAPIView,
+    LogoutAPIView,
+    UpdateTimeoutPreferenceAPIView,
     # Registration & Password Reset
-    current_user,
-    logout,
-    password_reset_confirm,
-    password_reset_request,
-    register,
-    update_timeout_preference,
+    PasswordResetConfirmAPIView,
+    PasswordResetRequestAPIView,
+    RegisterAPIView,
 )
 
 urlpatterns = [
@@ -52,22 +52,22 @@ urlpatterns = [
         name="users_token_obtain_pair",
     ),
     path("auth/token/refresh/", TokenRefreshView.as_view(), name="users_token_refresh"),
-    path("auth/me/", current_user, name="users_current_user"),
-    path("auth/logout/", logout, name="users_logout"),
-    path("auth/change-password/", change_password, name="users_change_password"),
+    path("auth/me/", CurrentUserAPIView.as_view(), name="users_current_user"),
+    path("auth/logout/", LogoutAPIView.as_view(), name="users_logout"),
+    path("auth/change-password/", ChangePasswordAPIView.as_view(), name="users_change_password"),
     path(
-        "auth/update-timeout/", update_timeout_preference, name="users_update_timeout"
+        "auth/update-timeout/", UpdateTimeoutPreferenceAPIView.as_view(), name="users_update_timeout"
     ),
     # ── Registration ──────────────────────────────────────────────────────────
-    path("auth/register/", register, name="users_register"),
+    path("auth/register/", RegisterAPIView.as_view(), name="users_register"),
     path(
         "auth/password-reset/request/",
-        password_reset_request,
+        PasswordResetRequestAPIView.as_view(),
         name="users_password_reset_request",
     ),
     path(
         "auth/password-reset/confirm/",
-        password_reset_confirm,
+        PasswordResetConfirmAPIView.as_view(),
         name="users_password_reset_confirm",
     ),
     # ── Companies ────────────────────────────────────────────────────────────

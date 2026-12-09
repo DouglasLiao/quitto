@@ -1,8 +1,11 @@
 # API
 
 The interactive reference is generated from the code: `/api/docs/` (Swagger)
-and `/api/redoc/` on the local stack. The schema is at `/api/schema/`. This page
-covers the contracts that the schema does not express well.
+and `/api/redoc/` on the local stack. The schema is at `/api/schema/`. The
+schema is tested: it must generate with **zero** drf-spectacular warnings
+(`core/tests/test_openapi_schema.py`, ADR 0015), so every endpoint publishes its
+request and response bodies and both auth transports. This page covers the
+contracts that the schema does not express well.
 
 ## Authentication and roles
 

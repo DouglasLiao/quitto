@@ -1,7 +1,13 @@
+from datetime import date
+from typing import Optional
+
 from django.utils import timezone
 from rest_framework import serializers
 
-from users.models import Company, Subscription, User, UserRole
+from core.messages import ErrorMessages
+from users.application.queries.selectors import user_email_exists
+from users.domain.subscription import subscription_status_label
+from users.models import Company, Subscription, User
 
 # ==============================================================================
 # AUTHENTICATION SERIALIZERS
@@ -35,7 +41,13 @@ class UserSerializer(serializers.ModelSerializer):
 
 
 class CompanySerializer(serializers.ModelSerializer):
-    """Company serializer."""
+    """
+    Company serializer.
+
+    Serialize companies from `company_list_filtered()`: the counters are
+    annotations of that selector (one query for the whole page), never queries
+    issued from here.
+    """
 
     admin_count = serializers.SerializerMethodField()
     provider_count = serializers.SerializerMethodField()
@@ -56,18 +68,13 @@ class CompanySerializer(serializers.ModelSerializer):
             "created_at",
         ]
 
-    def get_admin_count(self, obj):
-        if hasattr(obj, "annotated_admin_count"):
-            return obj.annotated_admin_count
-        return obj.users.filter(role__in=[UserRole.CUSTOMER_ADMIN, UserRole.SUPER_ADMIN]).count()
+    def get_admin_count(self, obj) -> int:
+        return obj.annotated_admin_count
 
-    def get_provider_count(self, obj):
-        if hasattr(obj, "annotated_provider_count"):
-            return obj.annotated_provider_count
-        # Access reverse relation from Company to Provider (defined in site_manage.models.Provider)
-        return getattr(obj, "providers", []).count() if hasattr(obj, "providers") else 0
+    def get_provider_count(self, obj) -> int:
+        return obj.annotated_provider_count
 
-    def get_subscription_end_date(self, obj):
+    def get_subscription_end_date(self, obj) -> Optional[date]:
         if hasattr(obj, "subscription"):
             return obj.subscription.end_date
         return None
@@ -98,12 +105,66 @@ class SubscriptionSerializer(serializers.ModelSerializer):
             "max_providers",
         ]
 
-    def get_status_display(self, obj):
-        if not obj.is_active:
-            return "Inativa"
+    def get_status_display(self, obj) -> str:
+        return subscription_status_label(
+            is_active=obj.is_active,
+            end_date=obj.end_date,
+            today=timezone.now().date(),
+        )
 
-        # Check expiry
-        if obj.end_date and obj.end_date < timezone.now().date():
-            return "Expirada"
 
-        return "Ativa"
+# ==============================================================================
+# AUTH: REGISTRATION & PASSWORD RESET (B2: moved out of users/api/views.py)
+# ==============================================================================
+
+
+class RegisterSerializer(serializers.Serializer):
+    email = serializers.EmailField(required=True)
+    username = serializers.CharField(required=True, min_length=3, max_length=150)
+    password = serializers.CharField(required=True, min_length=8, write_only=True)
+    password_confirm = serializers.CharField(
+        required=True, min_length=8, write_only=True
+    )
+    first_name = serializers.CharField(required=False, max_length=150, allow_blank=True)
+    last_name = serializers.CharField(required=False, max_length=150, allow_blank=True)
+    company_name = serializers.CharField(required=True, max_length=255)
+    company_cnpj = serializers.CharField(required=True, max_length=18)
+    company_phone = serializers.CharField(
+        required=False, max_length=20, allow_blank=True
+    )
+
+    def validate_email(self, value):
+        """Surface a clean field-level error on duplicate email (no 500)."""
+        if user_email_exists(email=value):
+            raise serializers.ValidationError(
+                ErrorMessages.AUTH_EMAIL_ALREADY_REGISTERED
+            )
+        return value
+
+    def validate(self, data):
+        if data["password"] != data["password_confirm"]:
+            raise serializers.ValidationError(
+                {"password_confirm": ErrorMessages.AUTH_PASSWORDS_MISMATCH}
+            )
+        return data
+
+
+class PasswordResetRequestSerializer(serializers.Serializer):
+    email = serializers.EmailField(required=True)
+
+
+class PasswordResetConfirmSerializer(serializers.Serializer):
+    token = serializers.CharField(required=True, max_length=255)
+    new_password = serializers.CharField(
+        required=True, min_length=8, max_length=128, write_only=True
+    )
+    new_password_confirm = serializers.CharField(
+        required=True, min_length=8, max_length=128, write_only=True
+    )
+
+    def validate(self, data):
+        if data["new_password"] != data["new_password_confirm"]:
+            raise serializers.ValidationError(
+                {"new_password_confirm": ErrorMessages.AUTH_PASSWORDS_MISMATCH}
+            )
+        return data

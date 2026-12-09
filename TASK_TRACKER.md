@@ -15,15 +15,20 @@ Possible statuses: `PENDING` · `ANALYZING` · `IN_PROGRESS` · `BLOCKED` ·
 
 | Metric | Before (audit) | Now | How it was measured |
 |---|---|---|---|
-| Backend tests | 29 | **403** | `make test-backend` |
-| Total coverage | 46% | **85%** | same |
+| Backend tests | 29 | **504** | `make test-backend` |
+| Total coverage | 46% | **91%** | same |
+| OpenAPI schema warnings / errors | 75 / 112 | **0 / 0** | `manage.py spectacular --validate --fail-on-warn` |
+| `check --deploy` issues | 88 | **2** (W004 HSTS opt-in, W009 CI key) | `check --deploy` with production settings |
+| ORM accesses in `api/` | 14 | **0** | `grep` for `.objects.` / `get_object_or_404(Model` |
+| Business rules / `.filter` / writes / transactions in views | 8 rules, 4 `.filter` sites, 1 `transaction.atomic` | **0** | `core/tests/test_views_do_not_touch_models.py` |
+| `users` inner layers importing `site_manage` | 1 (`company_manager.py`) | **0** | `core/tests/test_layer_boundaries.py` (AST) |
 | `payroll_calculator` (calculation core) | **0%** | **100%** | `--cov=site_manage.domain` |
 | `payroll_service` | 13% | **99%** | `--cov=...payroll_service` |
 | `ruff` findings | 22 | **0** | `ruff check .` |
 | `E402` / `F811` / `F821` | 4 / 6 / 0 | **0 / 0 / 0** | same |
 | Dev stack starts (`docker compose up`) | **no** | **yes** | boot + `migrate` + a real request |
 | Backend CI | non-existent | `backend-ci.yml` | each step validated in a container |
-| `users/api/views.py` | 920 lines | 671 lines | `wc -l` |
+| `users/api/views.py` | 920 lines | 675 lines (serializers, throttles and business rules moved out; schema declarations added) | `wc -l` |
 | Imports inside functions (first-party) | 34 | **1** (`AppConfig.ready`, allowed) | `core/tests/test_import_hygiene.py` |
 | Deployable production image | none | `prod` target, 714 MB, gunicorn | `docker build --target prod` + smoke test |
 
@@ -91,6 +96,27 @@ Validation for the whole of F6, run in a container after the last change:
 `check --fail-level WARNING` clean, `makemigrations --check` clean,
 `ruff check .` clean, **403 passed / 0 failed**, coverage 85%. Frontend:
 115 tests plus the build, green (the i18n change).
+
+## F7 — Post-F6 review: backend API layer — **COMPLETED**
+
+Plan: §8.1 of `REFACTORING_PLAN.md`. Decision records: ADR 0015 and ADR 0016.
+
+| ID | Task | Status | Validation performed |
+|---|---|---|---|
+| B-01 | Reads through selectors (no ORM in `api/`) | **COMPLETED** | 14 → 0 sites. 15 characterization tests (`test_api_reads_through_selectors.py`) green against the old code and after: the 403/404 distinction in `calculate`, the 404 bodies of company/subscription actions, template/config detail, receipt scoping (existing `test_receipt_auth.py`) |
+| B-02 | Split `users/api/views.py`; function views → `APIView` | **COMPLETED** | 3 serializers moved to `users/api/serializers.py`. The 7 `@api_view` functions are `APIView`s with `throttle_scope`. `FunctionScopedRateThrottle` + 3 subclasses deleted. 19 characterization tests (`test_auth_views_contract.py`): bodies, cookies, 401/405, each throttle limit (3/h; 5/h shared by request and confirm; 10/h), green before and after |
+| B-03 | Usable OpenAPI schema | **COMPLETED** | 75 warnings / 112 errors → 0 / 0. `check --deploy` 80 → 2. JWT cookie+Bearer auth extension, `@extend_schema` on 28 views, typed method fields, `swagger_fake_view` guards. Locked by `core/tests/test_openapi_schema.py`. Dev stack: `/api/schema/` and `/api/docs/` → 200 |
+
+| B-05 | `ConflictError` in `core/exceptions.py` | **COMPLETED** | Moved with B-08; 409 envelope (`code: conflict`) locked by the DRAFT-only delete test |
+| B-08 | Business rules, writes and queries out of views/serializers; ADR 0009 by injection | **COMPLETED** | 40 characterization tests (`test_business_rules_out_of_views.py` in `site_manage` and `users`) green before and after. New commands: `ProviderService`, `PayrollService.delete_payroll`, `PayrollConfigService.{ensure_default_config,update_template,delete_template}`, `CompanyManager.{delete_company,register/approve/reject_and_notify}`, `UserService.send_password_reset`. New `domain/periods.py` and `users/domain/subscription.py`. New selectors `provider_list_filtered`, `payroll_list_filtered`, `provider_list_for_company`, `provider_count_total`, `user_get_by_login`. `CompanyManager` receives `provision_payroll_config`. Guards: extended view scan and `core/tests/test_layer_boundaries.py`. Dev stack: schema 200, protected routes 401, reset request 200 |
+
+Suite after F7: **504 passed**, coverage 91%. `check`, `makemigrations --check`
+and `ruff` are clean.
+
+Open from the same review (see §8 of the plan): B-04 (`payroll_service`
+configuration branches), B-07 (Portuguese
+`status_display` literals, decision no. 12), and the **frontend** items FE-01
+to FE-10 (not authorized, decision no. 13).
 
 ## New findings, recorded in tests and **not fixed**
 

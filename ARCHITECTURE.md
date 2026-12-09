@@ -72,6 +72,7 @@ utils/                           # shared helper package (not a layered app)
 core/                            # Django project configuration
 ├── settings/                # Split by env: __init__, base, development, production, test
 ├── exceptions.py            # Unified error envelope (ADR 0010)
+├── openapi.py               # schema-only helpers for @extend_schema (ADR 0015)
 ├── messages.py              # error.* and success.* i18n message keys
 ├── health.py                # GET /health/ for container healthchecks (ADR 0014)
 ├── tests/                   # project-wide guards (import hygiene, health)
@@ -84,8 +85,9 @@ core/                            # Django project configuration
   (`commands/` writes, `queries/` reads — CQRS) → `domain/` (pure business
   logic, only when it exists) → `infrastructure/` (ORM + cross-cutting
   concerns).
-- **`domain/` is conditional:** it exists only where there is real domain logic
-  (e.g. `site_manage/domain/payroll_calculator.py`). `users` has no `domain/`.
+- **`domain/` is conditional:** it exists only where there is real domain logic,
+  as pure functions with no ORM (`site_manage/domain/payroll_calculator.py`,
+  `site_manage/domain/periods.py`, `users/domain/subscription.py`).
 - **`models.py` is a re-export shim** over `infrastructure/models.py`, with
   explicit imports plus `__all__`, preserving Django's `app_label` (ADR 0002).
 - **Trivial apps stay flat** by explicit decision (`app_emails`) — layering an
@@ -114,7 +116,31 @@ core/                            # Django project configuration
   `site_manage` → `users`. The domain and application layers of `users` **do not
   import `site_manage`**; whatever they need from the other app is **injected**
   by the API layer, always through the public `integration` interface and with a
-  top-level import. The suite enforces this with AST-based locks (ADR 0009).
+  top-level import. For example, `CompanyManager.register_company` receives
+  `provision_payroll_config`. The suite enforces this with AST-based locks over
+  every `users` module outside `api/` and `tests/` (ADR 0009, ADR 0016).
+- **`integration.py` modules are facades:** they delegate to selectors and
+  commands, and they own no ORM code (ADR 0016).
+- **Views do not query.** Every read, including lookups by id, goes through
+  `application/queries/selectors.py`. Generic views implement `get_queryset()`
+  with a selector. There is no `Model.objects` and no
+  `get_object_or_404(Model, ...)` in `api/` (ADR 0015). Query-string filters
+  are selector parameters (`provider_list_filtered`, `payroll_list_filtered`),
+  never `.filter()` in `get_queryset()` (ADR 0016).
+- **Views hold no business rules.** A view parses input, calls a selector or a
+  command, maps domain exceptions to HTTP errors (e.g.
+  `PayrollNotDeletableError` → 409 `ConflictError`) and serializes the result.
+  Writes, deletes, transactions and rules live in `application/commands/`.
+  Plain CRUD with no rule may still go through the generic `perform_*` and the
+  `ModelSerializer` (ADR 0016).
+- **Serializers never query.** Counters come from selector annotations;
+  derived values come from `domain/` functions (ADR 0016).
+- **API views are class-based** (generics for CRUD, `APIView` for actions).
+  Serializers live in `api/serializers.py`, and throttling uses `throttle_scope`
+  with the global `ScopedRateThrottle` (ADR 0015).
+- **The OpenAPI schema is a contract:** every action `APIView` declares
+  `@extend_schema`, and `core/tests/test_openapi_schema.py` fails on any
+  drf-spectacular warning (ADR 0015).
 - **Selectors do not write.** Guaranteeing that configuration data exists is the
   job of a data migration and of the seeder, never of a `GET` (ADR 0009).
 - **Payroll ordering is chronological, via a derived field.**
@@ -201,6 +227,8 @@ The decisions that shaped this structure live in
 - 0012 — Query optimization, selector aggregation and DB invariants
 - 0013 — DB invariants validated at the API; the net value stays unconstrained
 - 0014 — Production image (multi-stage, gunicorn) and container health
+- 0015 — Class-based views only, reads through selectors, tested OpenAPI schema
+- 0016 — Business rules out of the API layer; integration modules are facades
 
 ## Known issues / follow-ups
 
@@ -264,5 +292,6 @@ Resolved:
 
 **Open:** N-7 (what to do when the discounts exceed the earnings) needs a
 business decision. Serving `/static/` in production needs a reverse proxy, which
-the repository does not have yet. `check --deploy` still reports 78 OpenAPI
-schema warnings.
+the repository does not have yet. ~~`check --deploy` still reports 78 OpenAPI
+schema warnings~~: resolved by ADR 0015 (0 schema warnings; `check --deploy` is
+down to 2 issues, both expected).

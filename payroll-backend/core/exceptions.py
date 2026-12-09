@@ -18,6 +18,7 @@ contract to parse:
 import logging
 
 from rest_framework import status
+from rest_framework.exceptions import APIException
 from rest_framework.response import Response
 from rest_framework.views import exception_handler as drf_exception_handler
 
@@ -112,3 +113,10 @@ def custom_exception_handler(exc, context):
         }
     }
     return response
+
+
+class ConflictError(APIException):
+    """409: the request clashes with the resource's current state."""
+
+    status_code = status.HTTP_409_CONFLICT
+    default_code = "conflict"

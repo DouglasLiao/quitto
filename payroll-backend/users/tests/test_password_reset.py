@@ -30,7 +30,7 @@ class PasswordResetTests(TestCase):
         self.request_url = reverse("users_password_reset_request")
         self.confirm_url = reverse("users_password_reset_confirm")
 
-    @patch("users.api.views.event_publisher.publish_password_reset_requested")
+    @patch("utils.redis_publisher.event_publisher.publish_password_reset_requested")
     def test_request_reset_valid_email(self, mock_publish):
         """Requesting reset stores a hash and publishes only an opaque id."""
         data = {"email": "test@example.com"}
@@ -70,7 +70,7 @@ class PasswordResetTests(TestCase):
         self.assertNotIn(raw, ciphertext)
         self.assertEqual(decrypt_reset_token(ciphertext), raw)
 
-    @patch("users.api.views.event_publisher.publish_password_reset_requested")
+    @patch("utils.redis_publisher.event_publisher.publish_password_reset_requested")
     def test_request_reset_invalid_email(self, mock_publish):
         """Requesting reset for a non-existent email stays silent (no event)."""
         data = {"email": "doesnotexist@example.com"}

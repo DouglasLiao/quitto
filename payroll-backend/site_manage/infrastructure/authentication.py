@@ -9,6 +9,7 @@ This allows the backend to accept JWT tokens from either source,
 providing flexibility and security.
 """
 
+from drf_spectacular.extensions import OpenApiAuthenticationExtension
 from rest_framework_simplejwt.authentication import JWTAuthentication
 from rest_framework_simplejwt.exceptions import AuthenticationFailed, InvalidToken
 
@@ -50,3 +51,23 @@ class JWTCookieAuthentication(JWTAuthentication):
 
         # Get user from validated token
         return self.get_user(validated_token), validated_token
+
+
+class JWTCookieAuthenticationScheme(OpenApiAuthenticationExtension):
+    """
+    OpenAPI description of `JWTCookieAuthentication` (B3).
+
+    Without it, drf-spectacular could not resolve the authenticator and left
+    every endpoint without a security requirement (one warning per view).
+    Both transports are published: the httpOnly cookie the SPA uses and the
+    Bearer header for API clients.
+    """
+
+    target_class = JWTCookieAuthentication
+    name = ["jwtCookieAuth", "jwtBearerAuth"]
+
+    def get_security_definition(self, auto_schema):
+        return [
+            {"type": "apiKey", "in": "cookie", "name": "access_token"},
+            {"type": "http", "scheme": "bearer", "bearerFormat": "JWT"},
+        ]

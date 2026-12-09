@@ -12,7 +12,12 @@
 > [`TASK_TRACKER.md`](TASK_TRACKER.md).
 > Architectural decisions recorded in ADRs
 > [0008](docs/adr/0008-chronological-ordering-by-derived-field.md) to
-> [0014](docs/adr/0014-production-image-and-container-health.md).
+> [0015](docs/adr/0015-class-based-views-and-tested-openapi-schema.md).
+>
+> 🔎 **Post-F6 architecture review (§8):** backend items B-01 to B-03, B-05 and
+> B-08 are ✅ done (ADRs 0015 and
+> [0016](docs/adr/0016-business-rules-out-of-the-api-layer.md)). The **frontend** problems (FE-01 to FE-10) are recorded with
+> evidence and a proposed phasing, and are **not authorized**.
 
 ## 1. Premise: complete, do not restructure
 
@@ -50,6 +55,8 @@ justification:
 | **F4** | API and view consistency | T-12 … T-15 | Medium | ✅ done |
 | **F5** | Performance | T-16 … T-17 | Low | ✅ done |
 | **F6** | Cleanup and documentation | T-18 … T-22 | Low | ✅ done (items blocked by decisions excluded) |
+| **F7** | Post-F6 review: backend API layer | B-01 … B-03, B-05, B-08 | Medium | ✅ done (§8.1) |
+| **FE** | Post-F6 review: frontend architecture | FE-01 … FE-10 | Medium-high | **not authorized** (§8.2) |
 
 Rule: **no phase starts before the previous one is green.** F2 onwards depends
 on F1 because without CI and without calculation tests there is no way to prove
@@ -498,3 +505,96 @@ new ones.
 | 8 | ~~Database constraints and how to handle data that is already invalid~~: audit found **0** invalid rows; constraints applied (0009), except `net_value`, which moved to N-7 (decision no. 1) | — |
 | 9 | ~~Move the repository to `~/projects` on the WSL2 filesystem~~: the repository already lives at `~/Estudos/quitto`, on the Linux filesystem | — |
 | 10 | The e-mail worker: bring it into the repo, declare it in compose, or document it as external | C4 |
+| 11 | **FE-01:** how the payroll form preview gets the rates. Either it reads the company configuration, or the backend offers a simulation endpoint that runs `payroll_calculator` without saving (recommended: a single source of truth) | FE-01 |
+| 12 | **B-07:** `SubscriptionSerializer.status_display` returns Portuguese literals (`"Ativa"`, `"Inativa"`, `"Expirada"`) that the frontend renders as-is. Switching to a status code plus i18n changes the API contract | B-07 |
+| 13 | Authorize the frontend phase (FE-A to FE-D in §8.2) | FE-01 … FE-10 |
+
+## 8. Post-F6 architecture review (2026-12-09)
+
+A review of both codebases after F6, based on measurements: `grep`/`wc` over
+the code, the test and coverage runs, and `manage.py spectacular`. Each finding
+cites where it can be checked. Backend items are numbered **B-xx** and frontend
+items **FE-xx**, so they cannot be confused with the plan's phases F1–F6.
+
+**Verdict:** backend 8/10. Its layering is real and **enforced by tests**
+(dependency direction, late imports, read-only selectors, the error contract
+and now the OpenAPI schema). Frontend 5.5/10. The feature-first layout and the
+HTTP isolation are sound, but **nothing enforces the boundaries**, the
+dependency direction between `shared/` and `features/` is inverted, and one
+business rule (the payroll calculation) is duplicated and diverges from the
+backend.
+
+### 8.1 Backend
+
+| ID | Problem | Evidence (before) | Status |
+|---|---|---|---|
+| B-01 | ORM access in the API layer, bypassing the selectors | 14 sites: `Provider.objects.get` in calculate, `Payment.objects` in receipt, `queryset = X.objects.all()` in 3 detail views, `User.objects` in `RegisterSerializer`, `get_object_or_404(Company/Subscription)` ×8 | ✅ **Done**: 0 sites. New selectors `provider_exists`, `payment_get_for_company`, `subscription_get_by_id`, `user_email_exists`. The 403/404 distinction and the 404 bodies are preserved (ADR 0015) |
+| B-02 | `users/api/views.py` mixed serializers, throttles and function views | 3 serializers, 4 throttle classes (a custom `FunctionScopedRateThrottle`) and 7 `@api_view` functions in one 671-line file | ✅ **Done**: serializers moved to `api/serializers.py`; the 7 functions are now `APIView`s with `throttle_scope` on the global `ScopedRateThrottle`; the custom throttles were deleted. URLs, names, statuses, cookies and rate limits are unchanged |
+| B-03 | Unusable OpenAPI schema | `spectacular`: 75 warnings / 112 errors; `check --deploy`: 80 issues | ✅ **Done**: **0 / 0**; `check --deploy`: **2** (W004 HSTS opt-in, W009 CI dummy key). `@extend_schema` on every action view, a JWT cookie+Bearer auth extension, typed method fields. Locked by `core/tests/test_openapi_schema.py` (`--fail-on-warn`) |
+| B-04 | `payroll_service.py` is 738 lines and resolves the configuration (company → template → default) in 3 near-identical branches | `payroll_service.py:103`, `:125`, `:140` | Open. Low risk; extract one `resolve_payroll_rules()` helper, behind the existing 99% coverage |
+| B-05 | `ConflictError` is declared in a views module instead of `core/exceptions.py` | `site_manage/api/views.py` | ✅ **Done**: moved to `core/exceptions.py` as part of B-08 |
+| B-06 | 7 business-rule divergences (N-1 to N-7) | `TASK_TRACKER.md` | Open. Decision no. 1 |
+| B-07 | Portuguese literals in an API field (`status_display`: `"Ativa"`/`"Inativa"`/`"Expirada"`), against ADR 0011 | `users/domain/subscription.py` (since B-08; formerly `get_status_display`), rendered by `Subscriptions.tsx` and `CompanySubscription.tsx` | Open. Decision no. 12 (contract change) |
+| B-08 | Business rules, writes and queries still in the API layer; an ADR 0009 violation in `users/application` | (1) 8 rules in views: plan limit, bulk VT `UPDATE` + `transaction.atomic`, DRAFT-only delete, default-template immutability, company 1 undeletable, approve/reject + notify, reset-token encrypt + publish, dashboard period parsing. (2) `.filter()` in 3 `get_queryset()`s and the company drill-down; `refresh_from_db()` in a view. (3) Counting queries in `CompanySerializer`. (4) `company_manager.py` imported `site_manage.integration`. (5) Both `integration.py` modules ran ORM code | ✅ **Done** (ADR 0016): rules in commands that raise domain exceptions (`ProviderService`, `PayrollService.delete_payroll`, `PayrollConfigService.update/delete_template` and `ensure_default_config`, `CompanyManager.delete_company` and `*_and_notify`, `UserService.send_password_reset`); pure rules in `domain/` (`periods.py`, `subscription.py`); filters in selectors; the payroll-config provisioner **injected** into `CompanyManager`; `integration.py` modules only delegate. Guards: the view scan also forbids `.filter`/`.update`/`.delete()`/`transaction`; the new AST test `test_layer_boundaries.py` covers serializers, the users inner layers and integration modules |
+
+Validation of B-01 to B-03: 34 characterization tests were written **before**
+the change and green against the old code (`users/tests/test_auth_views_contract.py`,
+`site_manage/tests/test_api_reads_through_selectors.py`), then re-run unchanged.
+Full suite: **438 passed**, coverage **88%**. `check`, `makemigrations --check`
+and `ruff` are clean. On the dev stack, `/api/schema/` and `/api/docs/` return
+200 and the auth routes keep their statuses (401/405/200).
+
+Validation of B-08: 40 more characterization tests
+(`site_manage/tests/test_business_rules_out_of_views.py`,
+`users/tests/test_business_rules_out_of_views.py`) were written first and ran
+green against the old code: VT bulk validation and tenant isolation, plan
+limit, provider/payroll filters and ordering, DRAFT-only delete (204/409/404),
+default-template 403s, company 1 403, approve/reject/toggle (notify called;
+notify before delete), register provisioning config + trial, status labels,
+Super Admin stats, dashboard range and the 400 for a bad date. Full suite:
+**504 passed**, coverage **91%**; `check`, `makemigrations --check`, `ruff` and
+the schema check are clean.
+
+### 8.2 Frontend (`payroll-frontend`): findings, **not authorized**
+
+Context: the frontend audit ([`docs/audit/FRONTEND_AUDIT.md`](docs/audit/FRONTEND_AUDIT.md))
+and its execution ([`docs/audit/FRONTEND_REFACTOR_F1-F5.md`](docs/audit/FRONTEND_REFACTOR_F1-F5.md))
+fixed lint (398 → 0), `as any` (13 → 0), accessibility and the page shell. Its
+own F6 (architecture and performance) and F7 (landing page) were left out. The
+items below are the current state, re-measured on 2026-12-09.
+
+Already sound, and worth keeping: feature-first folders (`admin`, `auth`,
+`dashboard`, `payroll`, `providers`, `reports`, `settings`), each with its own
+`api/` module. Only those modules and `shared/api/client.ts` talk HTTP. Query
+keys are centralized in `shared/api/queryKeys.ts`. ESLint reports 0 problems.
+No Portuguese literals appear in `.tsx` (the i18n contract holds).
+
+| ID | Problem | Evidence | Impact | Proposal | Risk |
+|---|---|---|---|---|---|
+| **FE-01** | **The payroll calculation is duplicated on the client and diverges.** The form preview hardcodes the overtime/holiday/night multipliers (1.5 / 2 / 1.2). The backend reads them from the company's `PayrollConfiguration`, so with a custom configuration the preview shows one amount and the saved payroll another. It also re-implements DSR, lateness, absences and the voucher, so every rule change (N-1 to N-7) has to be made twice | `src/features/payroll/calculations/payrollCalculations.ts:19-21` vs `payroll_service.py:103` | **High**: users see a wrong money figure before saving | A single source of truth: a backend simulation endpoint (runs `calculate_full_payroll`, saves nothing) called with a debounce, **or** at least feed the preview from the company configuration. Decision no. 11 | Medium |
+| **FE-02** | **`shared/` depends on `features/` (inverted direction), including a cycle.** There are 10 imports from `shared` into `features`. `PayrollFormDialog` imports 4 components plus the calculation from `features/payroll`, and those import the `PayrollFormInputs` type back from the dialog | `shared/components/dialogs/PayrollFormDialog.tsx:28-32` ↔ `features/payroll/components/*`, `features/payroll/calculations/payrollCalculations.ts:2` | High: `shared` can no longer be reused or tested on its own | Move the dialog, its sections and its types into `features/payroll`. `shared` must import nothing from `features` | Medium |
+| **FE-03** | **Single-feature domain components live in `shared/`** | `PayrollFormDialog`, `PayrollDetailDialog`, `PayrollFilters`, `PayrollStats` (used only by `features/payroll/pages/Payrolls.tsx`) and `ProviderDialog` (only `features/providers/pages/Providers.tsx`) | Medium: `shared/` grows into a dumping ground (it already has the 3 biggest dialogs: 502, 473 and 305 lines) | Move each one into its feature. Same move as FE-02 | Low |
+| **FE-04** | **Auth is used as app infrastructure but lives inside a feature** | `useAuth` from `features/auth/context/AuthContext` is imported by `shared/layouts/MainLayout.tsx:26`, `shared/components/sidebar/SidebarContent.tsx:23` and `shared/components/routing/ProtectedRoute.tsx:4` | Medium: it is the main reason `shared` depends on `features` | Move the session context to an app-level module (e.g. `src/app/` or `shared/auth/`). Keep the login, register and reset pages in `features/auth` | Medium |
+| **FE-05** | **Features import each other's internals** | `payroll → providers` (`Payrolls.tsx:35`), `providers → payroll` (`ProviderPayments.tsx:27`), `reports → dashboard` (`Reports.tsx:22`), `settings → providers` (`Settings.tsx:27`) | Low-medium: a 2-way `payroll ↔ providers` coupling | Each feature exposes a public `index.ts`, and others import only from it. Or move the shared API calls to `shared/api` | Low |
+| **FE-06** | **No lint rule enforces boundaries.** This is the main difference from the backend, where AST tests lock the direction | `eslint.config.js` has no `no-restricted-imports`, boundaries or import cycle rule | Medium: FE-02 to FE-05 will regrow after a cleanup | Add `no-restricted-imports` (block `src/features/*` from `shared/`, and feature-to-feature imports except through `index.ts`), plus `import/no-cycle`. Enable it **after** FE-02 to FE-05 so it starts green | Low |
+| **FE-07** | **Inconsistent data-access pattern** | `dashboard` has `hooks/useDashboardData.ts`, but `Payrolls.tsx` holds 7 `useQuery`/`useMutation` calls inline, `CompanyConfig.tsx` 5 and `MathTemplateManager.tsx` 4 | Medium: pages of 300–460 lines mix server state and rendering, and are hard to test | One `hooks/` folder per feature (`usePayrolls`, `usePayrollTransitions`, …). Pages only compose | Low-medium |
+| **FE-08** | **No code splitting** | 0 `lazy(` in `src/`; a single bundle of **3,043 kB** (gzip 716 kB) per `FRONTEND_REFACTOR_F1-F5.md` §1 | Medium: the login screen downloads the super-admin pages, ApexCharts and `date-holidays` | `React.lazy` + `Suspense` per route in `App.tsx` (29 `<Route>`s); `manualChunks` for charts | Low |
+| **FE-09** | **A thin safety net for refactoring** | Coverage 10.5% statements (thresholds 10/12/4/9 in `vitest.config.ts`); 115 tests in 7 files | **High for FE-01 to FE-07**: moving the payroll dialog today is only checked by a build and a few component tests | Characterization tests for the payroll form, filters and transitions **before** FE-02/03/07, then raise the thresholds | Low |
+| **FE-10** | **Two landing pages** | `src/shared/pages/LandingPage.tsx` (625 lines, served by the app at `/landing`) and the `payroll-landing-page` package (served by nginx at `/`) | Low: divergent copy, double maintenance | Product decision (the audit's open F7): keep one | Low |
+
+Smaller notes: `shared/types/index.ts` centralizes 23 domain types for every
+feature, which is better split per feature as part of FE-02/03. The 5 orphaned
+`error.payroll_*_admin_only` i18n keys from T-19 can go in the same pass.
+
+#### Proposed phasing (awaits authorization, decision no. 13)
+
+| Phase | Items | Goal | Gate |
+|---|---|---|---|
+| **FE-A** | FE-09 | Characterization tests for the payroll and providers screens (form, preview, filters, transitions), then raise the coverage thresholds | The tests pass against the current code |
+| **FE-B** | FE-01 | One source of truth for the preview (after decision no. 11) | Preview = saved payroll, for default **and** custom configurations |
+| **FE-C** | FE-02, FE-03, FE-04, FE-05, FE-07 | Fix the dependency direction: domain components into their features, session context at app level, public `index.ts` per feature, data hooks per feature | 0 imports from `shared` into `features`; FE-A suite still green |
+| **FE-D** | FE-06, FE-08, FE-10 | Lock the boundaries in lint, code-split the routes, decide on the landing page | `npm run lint` green with the new rules; the initial chunk measurably smaller than 3,043 kB |
+
+Order rationale: FE-A first, for the same reason F1 came first in the backend.
+FE-B before FE-C, so the payroll dialog is moved once, already without the
+duplicated rule.

@@ -1,5 +1,6 @@
 import logging
 from datetime import timedelta
+from typing import Protocol
 
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -8,9 +9,9 @@ from django.template.loader import render_to_string
 from django.utils import timezone
 
 from app_emails.services import EmailSender
-from site_manage.integration import create_default_payroll_config
 from users.application.commands.user_service import (
     CompanyAlreadyActiveError,
+    CompanyUndeletableError,
     EmailAlreadyExistsError,
     InvalidPasswordError,
     UsernameAlreadyExistsError,
@@ -25,6 +26,21 @@ from users.models import (
 
 logger = logging.getLogger(__name__)
 
+# The platform owner's company (the Super Admin's). It must never be deleted.
+PLATFORM_COMPANY_ID = 1
+
+
+class PayrollConfigProvisioner(Protocol):
+    """
+    Creates a company's default payroll configuration.
+
+    ADR 0009: the payroll configuration is a `site_manage` model, and the inner
+    layers of `users` never import `site_manage`. The API layer injects
+    `site_manage.integration.create_default_payroll_config` instead.
+    """
+
+    def __call__(self, *, company_id: int) -> None: ...
+
 
 class CompanyManager:
     """
@@ -34,8 +50,12 @@ class CompanyManager:
     - Register a new company (with its config and a trial subscription)
     - Approve a pending company
     - Reject a company
+    - Delete a company (never the platform's own)
     - Toggle the active/inactive status
     - Send the email notifications tied to the company lifecycle
+
+    The `*_and_notify` methods are what the API calls: the state change runs
+    in its own transaction and the email goes out after it commits.
     """
 
     @staticmethod
@@ -50,6 +70,7 @@ class CompanyManager:
         admin_password: str,
         admin_first_name: str = "",
         admin_last_name: str = "",
+        provision_payroll_config: PayrollConfigProvisioner,
     ) -> tuple[Company, User]:
         if User.objects.filter(email=admin_email).exists():
             raise EmailAlreadyExistsError(
@@ -78,9 +99,9 @@ class CompanyManager:
             is_active=False,
         )
 
-        # 2. Payroll configuration with defaults (through the integration
-        #    module, so the site_manage model stays uncoupled)
-        create_default_payroll_config(company_id=company.id)
+        # 2. Payroll configuration with defaults (injected: see
+        #    PayrollConfigProvisioner)
+        provision_payroll_config(company_id=company.id)
 
         # 3. Trial subscription (90 days)
         trial_defaults = Subscription.get_plan_defaults(PlanType.TRIAL)
@@ -113,7 +134,9 @@ class CompanyManager:
 
     @staticmethod
     @transaction.atomic
-    def approve_company(*, company: Company) -> Company:
+    def approve_company(
+        *, company: Company, provision_payroll_config: PayrollConfigProvisioner
+    ) -> Company:
         if company.is_active:
             raise CompanyAlreadyActiveError(
                 f"Company '{company.name}' is already active."
@@ -143,11 +166,59 @@ class CompanyManager:
                 is_active=True,
             )
 
-        # Make sure the payroll configuration exists (through integration)
-        create_default_payroll_config(company_id=company.id)
+        # Make sure the payroll configuration exists (injected provisioner)
+        provision_payroll_config(company_id=company.id)
 
         logger.info(f"[CompanyManager] Company approved: {company.name}")
         return company
+
+    @staticmethod
+    def register_and_notify(**registration) -> tuple[Company, User]:
+        """`register_company`, then the registration emails."""
+        company, user = CompanyManager.register_company(**registration)
+        CompanyManager.notify_registration(company=company, user=user)
+        return company, user
+
+    @staticmethod
+    def approve_and_notify(
+        *, company: Company, provision_payroll_config: PayrollConfigProvisioner
+    ) -> Company:
+        """
+        `approve_company`, then the approval email.
+
+        Raises:
+            CompanyAlreadyActiveError: nothing changes and no email goes out.
+        """
+        company = CompanyManager.approve_company(
+            company=company, provision_payroll_config=provision_payroll_config
+        )
+        CompanyManager.notify_approval(company=company)
+        return company
+
+    @staticmethod
+    def reject_and_notify(*, company: Company) -> str:
+        """
+        The rejection email, then `reject_company`.
+
+        The email goes first on purpose: it reads the company's admin, who is
+        deleted together with the company.
+        """
+        CompanyManager.notify_rejection(company=company)
+        return CompanyManager.reject_company(company=company)
+
+    @staticmethod
+    @transaction.atomic
+    def delete_company(*, company: Company) -> None:
+        """
+        Delete a company and everything that cascades from it.
+
+        Raises:
+            CompanyUndeletableError: for the platform's own company.
+        """
+        if company.pk == PLATFORM_COMPANY_ID:
+            raise CompanyUndeletableError(company.name)
+        company.delete()
+        logger.info(f"[CompanyManager] Company deleted: {company.name}")
 
     @staticmethod
     def toggle_company_status(*, company: Company) -> Company:

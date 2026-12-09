@@ -23,6 +23,8 @@ overview, see [`../../ARCHITECTURE.md`](../../ARCHITECTURE.md).
 | [0012](0012-query-optimization-and-database-invariants.md) | Query optimization and DB invariants | Constant-query `company_list_filtered()`, selector-based dashboard aggregations, and PostgreSQL `CheckConstraint`s. |
 | [0013](0013-database-invariants-validated-at-the-api.md) | DB invariants validated at the API | Constrained fields are validated in serializers (400, not 500); the `net_value >= 0` constraint is withdrawn pending a business decision (N-7). |
 | [0014](0014-production-image-and-container-health.md) | Production image and container health | Multi-stage `prod` target with gunicorn + collectstatic; `GET /health/`; compose healthchecks; nginx by service name. |
+| [0015](0015-class-based-views-and-tested-openapi-schema.md) | Class-based views, selector reads, tested OpenAPI schema | No ORM in `api/`; auth endpoints as `APIView`s with `throttle_scope`; `spectacular --fail-on-warn` in the suite (0 warnings). |
+| [0016](0016-business-rules-out-of-the-api-layer.md) | Business rules out of the API layer | Rules in commands/`domain/`, filters in selectors, no queries in serializers; `users` gets `site_manage` behaviour by injection; `integration.py` only delegates. AST/source guards in the suite. |
 
 ## How to add a new ADR
 
