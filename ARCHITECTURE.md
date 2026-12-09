@@ -17,6 +17,7 @@ quitto/
 ├── payroll-landing-page/     # Landing page
 ├── payroll-design-system/    # Shared design system (@payroll/design-system)
 ├── payroll-nginx/            # Reverse proxy (nginx.conf)
+├── .agents/                  # AI agent instructions (Gemini, Claude, OpenAI)
 ├── docker-compose.yml        # Service orchestration
 ├── Makefile
 └── docs/adr/                 # Architecture Decision Records
@@ -70,7 +71,10 @@ utils/                           # shared helper package (not a layered app)
 └── redis_publisher.py
 
 core/                            # Django project configuration
-└── settings.py  urls.py  asgi.py  wsgi.py
+├── settings/                # Split by env: __init__, base, development, production, test
+├── exceptions.py            # Unified error envelope (ADR 0010)
+├── messages.py              # error.* and success.* i18n message keys
+└── urls.py  asgi.py  wsgi.py
 ```
 
 ### Backend conventions

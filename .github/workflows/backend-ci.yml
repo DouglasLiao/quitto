@@ -67,14 +67,7 @@ jobs:
           python manage.py makemigrations --check --dry-run
 
       # ── 3. Lint ───────────────────────────────────────────────────────────
-      # Non-blocking for now, intentionally: the repo enters this CI with 22
-      # inherited findings (measured in audit), mostly in `users/api/views.py`
-      # and selectors. Zeroing them out is task T-18, which depends on T-11.
-      # A red gate from day one would be noise and train the team to ignore CI.
-      #
-      # WHEN T-18 IS DONE: remove `continue-on-error` below.
-      - name: ruff check (informational until T-18)
-        continue-on-error: true
+      - name: ruff check
         run: >-
           ${{ env.TEST_COMPOSE }} run --rm --no-deps backend-test
           ruff check . --output-format concise

@@ -203,14 +203,5 @@ class Subscription(models.Model):
         """Return a plan's default values. Meant for SubscriptionService."""
         return cls.PLAN_DEFAULTS.get(plan_type, {})
 
-    def save(self, *args, **kwargs):
-        """
-        Persist the subscription.
-
-        NOTE: use SubscriptionService.create_subscription() so that the plan
-        defaults are applied automatically.
-        """
-        super().save(*args, **kwargs)
-
     def __str__(self):
         return f"{self.company.name} - {self.get_plan_type_display()}"

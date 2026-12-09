@@ -18,6 +18,9 @@ overview, see [`../../ARCHITECTURE.md`](../../ARCHITECTURE.md).
 | [0007](0007-encrypted-reset-token-for-email-worker.md) | Encrypted reset token for the worker | The reset token is encrypted (Fernet) in the Redis event; the database stores only the hash. |
 | [0008](0008-chronological-ordering-by-derived-field.md) | Chronological ordering via a derived field | `Payroll.reference_date` (internal, indexed) orders the payrolls; `reference_month` remains the public field. |
 | [0009](0009-domain-boundary-and-dependency-direction.md) | Domain boundary and dependency direction | Payroll configuration moves to `site_manage`; `users` stops importing `site_manage` in its inner layers (injection). |
+| [0010](0010-unified-error-envelope-and-drf-generics.md) | Unified error envelope and DRF generics | All errors normalized via `custom_exception_handler` + `error.*` keys; 12 CRUD views converted to DRF generics. |
+| [0011](0011-split-settings-package-and-i18n-contract.md) | Split settings package and i18n contract | `core/settings/` split by environment; EN-US codebase with `ptbr.json`/`en.json` via `react-intl`. |
+| [0012](0012-query-optimization-and-database-invariants.md) | Query optimization and DB invariants | Constant-query `company_list_filtered()`, selector-based dashboard aggregations, and PostgreSQL `CheckConstraint`s. |
 
 ## How to add a new ADR
 

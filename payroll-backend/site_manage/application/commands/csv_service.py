@@ -8,6 +8,8 @@ import csv
 import unicodedata
 from io import StringIO
 
+from site_manage.application.commands._formatting import format_brl
+
 
 class CsvService:
     """Service that builds payroll CSV files."""
@@ -19,22 +21,7 @@ class CsvService:
 
     @staticmethod
     def _format_currency(value):
-        """
-        Format a Decimal as a string using the Brazilian convention.
-
-        NOTE: the comma decimal separator is kept on purpose - a locale concern
-        rather than a language one.
-        """
-        if value is None:
-            return "0,00"
-
-        # Convert to float for formatting
-        float_value = float(value)
-
-        # Apply the Brazilian thousand/decimal separators
-        return (
-            f"{float_value:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
-        )
+        return format_brl(value, with_symbol=False)
 
     def generate_payroll_csv(self, payroll):
         """

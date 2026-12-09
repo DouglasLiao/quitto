@@ -11,6 +11,8 @@ from io import BytesIO
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 
+from site_manage.application.commands._formatting import format_brl
+
 
 class ExcelService:
     """Service that builds payroll Excel files."""
@@ -27,32 +29,7 @@ class ExcelService:
 
     @staticmethod
     def _format_currency(value):
-        """
-        Format a Decimal as a string using the Brazilian convention.
-
-        NOTE: the "R$ 1.234,56" layout is kept on purpose - a locale concern
-        rather than a language one.
-
-        Args:
-            value: the Decimal amount
-
-        Returns:
-            The formatted string (e.g. "R$ 1.234,56")
-        """
-        if value is None:
-            return "R$ 0,00"
-
-        # Convert to float for formatting
-        float_value = float(value)
-
-        # Apply the Brazilian thousand/decimal separators
-        formatted = (
-            f"R$ {float_value:,.2f}".replace(",", "X")
-            .replace(".", ",")
-            .replace("X", ".")
-        )
-
-        return formatted
+        return format_brl(value, with_symbol=True)
 
     def _apply_header_style(self, cell, font_size=12, bg_color=None):
         """

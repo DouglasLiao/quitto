@@ -95,6 +95,24 @@ class PayrollMathTemplate(BasePayrollConfig):
     class Meta:
         verbose_name = "Calculation Template"
         verbose_name_plural = "Calculation Templates"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(overtime_percentage__gte=0),
+                name="template_overtime_pct_non_negative",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(holiday_percentage__gte=0),
+                name="template_holiday_pct_non_negative",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(night_shift_percentage__gte=0),
+                name="template_night_pct_non_negative",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(advance_percentage__gte=0, advance_percentage__lte=100),
+                name="template_advance_pct_0_100",
+            ),
+        ]
 
     def __str__(self):
         return self.name
@@ -117,6 +135,24 @@ class PayrollConfiguration(BasePayrollConfig):
     class Meta:
         verbose_name = "Payroll Configuration"
         verbose_name_plural = "Payroll Configurations"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(overtime_percentage__gte=0),
+                name="config_overtime_pct_non_negative",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(holiday_percentage__gte=0),
+                name="config_holiday_pct_non_negative",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(night_shift_percentage__gte=0),
+                name="config_night_pct_non_negative",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(advance_percentage__gte=0, advance_percentage__lte=100),
+                name="config_advance_pct_0_100",
+            ),
+        ]
 
     def __str__(self):
         return f"Config: {self.company.name}"
@@ -247,6 +283,20 @@ class Provider(models.Model):
         verbose_name = "Provider"
         verbose_name_plural = "Providers"
         ordering = ["name"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(monthly_value__gte=0),
+                name="provider_monthly_value_non_negative",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(vt_fare__gte=0),
+                name="provider_vt_fare_non_negative",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(advance_percentage__gte=0, advance_percentage__lte=100),
+                name="provider_advance_pct_0_100",
+            ),
+        ]
 
     def __str__(self):
         return self.name
@@ -576,16 +626,16 @@ class Payroll(models.Model):
             # Backs the default ordering declared above.
             models.Index(fields=["-reference_date", "provider"]),
         ]
-
-    def save(self, *args, **kwargs):
-        """
-        Persist the payroll.
-
-        NOTE: every calculation is run by PayrollService before save() is
-        called. Do not put business rules here - use
-        PayrollService.create_payroll() or PayrollService.recalculate_payroll().
-        """
-        super().save(*args, **kwargs)
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(base_value__gte=0),
+                name="payroll_base_value_non_negative",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(net_value__gte=0),
+                name="payroll_net_value_non_negative",
+            ),
+        ]
 
     def __str__(self):
         return f"{self.provider.name} - {self.reference_month} (R$ {self.net_value})"
