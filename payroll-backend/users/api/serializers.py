@@ -57,11 +57,14 @@ class CompanySerializer(serializers.ModelSerializer):
         ]
 
     def get_admin_count(self, obj):
+        if hasattr(obj, "annotated_admin_count"):
+            return obj.annotated_admin_count
         return obj.users.filter(role__in=["CUSTOMER_ADMIN", "SUPER_ADMIN"]).count()
 
     def get_provider_count(self, obj):
+        if hasattr(obj, "annotated_provider_count"):
+            return obj.annotated_provider_count
         # Access reverse relation from Company to Provider (defined in site_manage.models.Provider)
-        # Verify if 'providers' is the related_name in Provider model
         return getattr(obj, "providers", []).count() if hasattr(obj, "providers") else 0
 
     def get_subscription_end_date(self, obj):

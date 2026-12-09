@@ -13,7 +13,7 @@ Rules:
 from decimal import Decimal
 from typing import Optional
 
-from django.db.models import QuerySet, Sum
+from django.db.models import Count, Q, QuerySet, Sum
 
 from site_manage.infrastructure.models import (
     Payroll,
@@ -111,6 +111,22 @@ def payroll_filter(
     return qs.order_by("-created_at")
 
 
+def payroll_stats_for_user(*, user: User) -> dict:
+    """
+    Compute payroll status counts for the user's scope in a single query.
+    """
+    agg = payroll_list_for_user(user=user).aggregate(
+        total=Count("id"),
+        draft=Count("id", filter=Q(status=PayrollStatus.DRAFT)),
+        paid=Count("id", filter=Q(status=PayrollStatus.PAID)),
+    )
+    return {
+        "total": agg["total"] or 0,
+        "draft": agg["draft"] or 0,
+        "paid": agg["paid"] or 0,
+    }
+
+
 # ==============================================================================
 # DASHBOARD SELECTORS
 # ==============================================================================
@@ -127,22 +143,28 @@ def dashboard_stats_for_company(*, company_id: int) -> dict:
         financial: { total_value, pending_value, paid_value, average_payroll },
     }
     """
-    providers_qs = Provider.objects.filter(company_id=company_id)
-    payrolls_qs = Payroll.objects.filter(provider__company_id=company_id)
+    total_providers = Provider.objects.filter(company_id=company_id).count()
+    agg = Payroll.objects.filter(provider__company_id=company_id).aggregate(
+        total_payrolls=Count("id"),
+        draft_payrolls=Count("id", filter=Q(status=PayrollStatus.DRAFT)),
+        closed_payrolls=Count("id", filter=Q(status=PayrollStatus.CLOSED)),
+        paid_payrolls=Count("id", filter=Q(status=PayrollStatus.PAID)),
+        total_value=Sum("net_value"),
+        paid_value=Sum("net_value", filter=Q(status=PayrollStatus.PAID)),
+        pending_value=Sum(
+            "net_value",
+            filter=Q(status__in=[PayrollStatus.DRAFT, PayrollStatus.CLOSED]),
+        ),
+    )
 
-    total_providers = providers_qs.count()
-    total_payrolls = payrolls_qs.count()
-    draft_payrolls = payrolls_qs.filter(status=PayrollStatus.DRAFT).count()
-    closed_payrolls = payrolls_qs.filter(status=PayrollStatus.CLOSED).count()
-    paid_payrolls = payrolls_qs.filter(status=PayrollStatus.PAID).count()
+    total_payrolls = agg["total_payrolls"] or 0
+    draft_payrolls = agg["draft_payrolls"] or 0
+    closed_payrolls = agg["closed_payrolls"] or 0
+    paid_payrolls = agg["paid_payrolls"] or 0
 
-    total_value = payrolls_qs.aggregate(total=Sum("net_value"))["total"] or Decimal("0")
-    paid_value = payrolls_qs.filter(status=PayrollStatus.PAID).aggregate(
-        total=Sum("net_value")
-    )["total"] or Decimal("0")
-    pending_value = payrolls_qs.filter(
-        status__in=[PayrollStatus.DRAFT, PayrollStatus.CLOSED]
-    ).aggregate(total=Sum("net_value"))["total"] or Decimal("0")
+    total_value = agg["total_value"] or Decimal("0")
+    paid_value = agg["paid_value"] or Decimal("0")
+    pending_value = agg["pending_value"] or Decimal("0")
     average_payroll = (
         (total_value / total_payrolls) if total_payrolls > 0 else Decimal("0")
     )
@@ -161,6 +183,103 @@ def dashboard_stats_for_company(*, company_id: int) -> dict:
             "paid_value": float(paid_value),
             "average_payroll": float(average_payroll),
         },
+    }
+
+
+def dashboard_overview_for_company(
+    *, company_id: int, months_in_range: Optional[list[str]] = None
+) -> dict:
+    """
+    Compute full dashboard overview (stats, monthly aggregation, trends, and
+    recent payrolls) for a company.
+    """
+    stats = dashboard_stats_for_company(company_id=company_id)
+
+    company_payrolls = Payroll.objects.filter(provider__company_id=company_id)
+    if months_in_range:
+        company_payrolls = company_payrolls.filter(
+            reference_month__in=months_in_range
+        )
+
+    monthly_aggregated = (
+        company_payrolls.values("reference_month", "status")
+        .annotate(count=Count("id"), total_value=Sum("net_value"))
+        .order_by("reference_month", "status")
+    )
+
+    monthly_data: dict = {}
+    for item in monthly_aggregated:
+        month = item["reference_month"]
+        item_status = item["status"].lower()
+
+        if month not in monthly_data:
+            monthly_data[month] = {
+                "draft": {"count": 0, "value": 0},
+                "closed": {"count": 0, "value": 0},
+                "paid": {"count": 0, "value": 0},
+                "total_count": 0,
+                "total_value": 0,
+                "avg_value": 0,
+            }
+
+        monthly_data[month][item_status] = {
+            "count": item["count"],
+            "value": float(item["total_value"] or Decimal("0")),
+        }
+        monthly_data[month]["total_count"] += item["count"]
+        monthly_data[month]["total_value"] += float(
+            item["total_value"] or Decimal("0")
+        )
+
+    for month in monthly_data:
+        count = monthly_data[month]["total_count"]
+        if count > 0:
+            monthly_data[month]["avg_value"] = (
+                monthly_data[month]["total_value"] / count
+            )
+
+    trends: dict = {
+        "monthly_growth_percentage": 0,
+        "period_vs_previous": {
+            "payrolls_change": 0,
+            "value_change": 0,
+        },
+    }
+    sorted_months = sorted(
+        monthly_data.keys(), key=lambda x: (x.split("/")[1], x.split("/")[0])
+    )
+    if len(sorted_months) >= 2:
+        last_month = sorted_months[-1]
+        prev_month = sorted_months[-2]
+        last_total = sum(
+            monthly_data[last_month][s]["value"] for s in ["draft", "closed", "paid"]
+        )
+        prev_total = sum(
+            monthly_data[prev_month][s]["value"] for s in ["draft", "closed", "paid"]
+        )
+        last_count = monthly_data[last_month]["total_count"]
+        prev_count = monthly_data[prev_month]["total_count"]
+        if prev_total > 0:
+            trends["monthly_growth_percentage"] = (
+                (last_total - prev_total) / prev_total
+            ) * 100
+            trends["period_vs_previous"]["value_change"] = (
+                (last_total - prev_total) / prev_total
+            ) * 100
+        if prev_count > 0:
+            trends["period_vs_previous"]["payrolls_change"] = (
+                (last_count - prev_count) / prev_count
+            ) * 100
+
+    recent_payrolls = company_payrolls.select_related("provider").order_by(
+        "-created_at"
+    )[:10]
+
+    return {
+        "stats": stats,
+        "monthly_aggregation": monthly_data,
+        "trends": trends,
+        "recent_payrolls": recent_payrolls,
     }
 
 

@@ -16,7 +16,7 @@ from decimal import Decimal, InvalidOperation
 
 from dateutil.relativedelta import relativedelta
 from django.db import transaction
-from django.db.models import Count, Q, Sum
+from django.db.models import Q
 from django.http import Http404, HttpResponse
 from django.utils import timezone
 from rest_framework import generics, status
@@ -49,11 +49,12 @@ from site_manage.application.commands.payroll_config_service import (
 from site_manage.application.commands.report_service import ReportService
 from site_manage.application.commands.payroll_service import PayrollService
 from site_manage.application.queries.selectors import (
-    dashboard_stats_for_company,
+    dashboard_overview_for_company,
     math_template_get_by_id,
     math_template_list,
     payroll_config_list,
     payroll_list_for_user,
+    payroll_stats_for_user,
     provider_count_for_company,
     provider_list_for_user,
 )
@@ -583,14 +584,7 @@ class PayrollStatsAPIView(APIView):
     permission_classes = [IsAuthenticated, IsCustomerAdminOrReadOnly]
 
     def get(self, request, *args, **kwargs):
-        queryset = payroll_list_for_user(user=request.user)
-        return Response(
-            {
-                "total": queryset.count(),
-                "draft": queryset.filter(status="DRAFT").count(),
-                "paid": queryset.filter(status="PAID").count(),
-            }
-        )
+        return Response(payroll_stats_for_user(user=request.user))
 
 
 # ==============================================================================
@@ -647,100 +641,19 @@ class DashboardView(APIView):
                 months_in_range.append(current.strftime("%m/%Y"))
                 current = current + relativedelta(months=1)
 
-        # Stats via selector
-        stats = dashboard_stats_for_company(company_id=user.company.id)
-
-        # Monthly aggregation
-        company_payrolls = Payroll.objects.filter(provider__company=user.company)
-        if months_in_range:
-            company_payrolls = company_payrolls.filter(
-                reference_month__in=months_in_range
-            )
-
-        monthly_aggregated = (
-            company_payrolls.values("reference_month", "status")
-            .annotate(count=Count("id"), total_value=Sum("net_value"))
-            .order_by("reference_month", "status")
+        overview = dashboard_overview_for_company(
+            company_id=user.company.id,
+            months_in_range=months_in_range,
         )
-
-        monthly_data = {}
-        for item in monthly_aggregated:
-            month = item["reference_month"]
-            item_status = item["status"].lower()
-
-            if month not in monthly_data:
-                monthly_data[month] = {
-                    "draft": {"count": 0, "value": 0},
-                    "closed": {"count": 0, "value": 0},
-                    "paid": {"count": 0, "value": 0},
-                    "total_count": 0,
-                    "total_value": 0,
-                    "avg_value": 0,
-                }
-
-            monthly_data[month][item_status] = {
-                "count": item["count"],
-                "value": float(item["total_value"] or Decimal("0")),
-            }
-            monthly_data[month]["total_count"] += item["count"]
-            monthly_data[month]["total_value"] += float(
-                item["total_value"] or Decimal("0")
-            )
-
-        for month in monthly_data:
-            count = monthly_data[month]["total_count"]
-            if count > 0:
-                monthly_data[month]["avg_value"] = (
-                    monthly_data[month]["total_value"] / count
-                )
-
-        # Trends
-        trends = {
-            "monthly_growth_percentage": 0,
-            "period_vs_previous": {
-                "payrolls_change": 0,
-                "value_change": 0,
-            },
-        }
-        sorted_months = sorted(
-            monthly_data.keys(), key=lambda x: (x.split("/")[1], x.split("/")[0])
-        )
-        if len(sorted_months) >= 2:
-            last_month = sorted_months[-1]
-            prev_month = sorted_months[-2]
-            last_total = sum(
-                monthly_data[last_month][s]["value"]
-                for s in ["draft", "closed", "paid"]
-            )
-            prev_total = sum(
-                monthly_data[prev_month][s]["value"]
-                for s in ["draft", "closed", "paid"]
-            )
-            last_count = monthly_data[last_month]["total_count"]
-            prev_count = monthly_data[prev_month]["total_count"]
-            if prev_total > 0:
-                trends["monthly_growth_percentage"] = (
-                    (last_total - prev_total) / prev_total
-                ) * 100
-                trends["period_vs_previous"]["value_change"] = (
-                    (last_total - prev_total) / prev_total
-                ) * 100
-            if prev_count > 0:
-                trends["period_vs_previous"]["payrolls_change"] = (
-                    (last_count - prev_count) / prev_count
-                ) * 100
-
-        # Atividade recente
-        recent_payrolls = company_payrolls.select_related("provider").order_by(
-            "-created_at"
-        )[:10]
 
         return Response(
             {
-                "stats": stats,
-                "monthly_aggregation": monthly_data,
-                "trends": trends,
-                "recent_activity": PayrollSerializer(recent_payrolls, many=True).data,
+                "stats": overview["stats"],
+                "monthly_aggregation": overview["monthly_aggregation"],
+                "trends": overview["trends"],
+                "recent_activity": PayrollSerializer(
+                    overview["recent_payrolls"], many=True
+                ).data,
             }
         )
 

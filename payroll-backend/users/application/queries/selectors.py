@@ -9,7 +9,7 @@ and there is no defensive late import left anywhere.
 
 from typing import Optional
 
-from django.db.models import Q, QuerySet
+from django.db.models import Count, Q, QuerySet
 
 from users.integration import get_super_admin_stats_integration
 from users.models import (
@@ -79,7 +79,18 @@ def company_list_filtered(
     is_active: Optional[bool] = None,
     search: Optional[str] = None,
 ) -> QuerySet:
-    qs = Company.objects.all().order_by("name")
+    qs = (
+        Company.objects.select_related("subscription")
+        .annotate(
+            annotated_admin_count=Count(
+                "users",
+                filter=Q(users__role__in=["CUSTOMER_ADMIN", "SUPER_ADMIN"]),
+                distinct=True,
+            ),
+            annotated_provider_count=Count("providers", distinct=True),
+        )
+        .order_by("name")
+    )
     if is_active is not None:
         qs = qs.filter(is_active=is_active)
     if search:

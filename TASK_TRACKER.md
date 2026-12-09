@@ -3,8 +3,8 @@
 Execution state of [`REFACTORING_PLAN.md`](REFACTORING_PLAN.md). Extracted from
 §4 of the plan at the moment of authorization, as promised there.
 
-**Authorization received:** apply up to **F4** (T-01 … T-15).
-**F5 onwards is not authorized** and was not started.
+**Authorization received:** apply up to **F5** (T-01 … T-17).
+**F6 onwards is not authorized** and was not started.
 
 Possible statuses: `PENDING` · `ANALYZING` · `IN_PROGRESS` · `BLOCKED` ·
 `REVIEW` · `VALIDATED` · `COMPLETED`.
@@ -13,11 +13,11 @@ Possible statuses: `PENDING` · `ANALYZING` · `IN_PROGRESS` · `BLOCKED` ·
 
 | Metric | Before (audit) | Now | How it was measured |
 |---|---|---|---|
-| Backend tests | 29 | **317** | `make test-backend` |
-| Total coverage | 46% | **81%** | same |
+| Backend tests | 29 | **321** | `make test-backend` |
+| Total coverage | 46% | **82%** | same |
 | `payroll_calculator` (calculation core) | **0%** | **100%** | `--cov=site_manage.domain` |
 | `payroll_service` | 13% | **99%** | `--cov=...payroll_service` |
-| `ruff` findings | 22 | **7** | `ruff check .` |
+| `ruff` findings | 22 | **0** | `ruff check .` |
 | `E402` / `F811` / `F821` | 4 / 6 / 0 | **0 / 0 / 0** | same |
 | Dev stack starts (`docker compose up`) | **no** | **yes** | boot + `migrate` + a real request |
 | Backend CI | non-existent | `backend-ci.yml` | each step validated in a container |
@@ -58,12 +58,12 @@ Possible statuses: `PENDING` · `ANALYZING` · `IN_PROGRESS` · `BLOCKED` ·
 | T-14 | Settings package | Infra+Django | **COMPLETED** | Split `core/settings.py` into `core/settings/{__init__,base,development,production,test}.py` and updated `pytest.ini` (`core.settings.test`); `check --fail-level WARNING` green |
 | T-15 | API description | API | **COMPLETED** | Updated `SPECTACULAR_SETTINGS["DESCRIPTION"]` with JWT transport, roles (`SUPER_ADMIN`, `CUSTOMER_ADMIN`, `PROVIDER`), and `ScopedRateThrottle` limits |
 
-## F5 — Performance — **NOT AUTHORIZED**
+## F5 — Performance — **COMPLETED**
 
-| ID | Task | Agent | Status |
-|---|---|---|---|
-| T-16 | N+1 on `/users/companies/` (32 queries for 10 rows) | Perf+DB | `PENDING` |
-| T-17 | Dashboard/stats | Perf+Django | `PENDING` |
+| ID | Task | Agent | Status | Validation performed |
+|---|---|---|---|---|
+| T-16 | N+1 on `/users/companies/` (32 queries for 10 rows) | Perf+DB | **COMPLETED** | Added `select_related("subscription")` + `Count` annotations in `company_list_filtered()`; verified constant **2 queries** for both 10 and 50 companies in `test_company_list_performance.py` |
+| T-17 | Dashboard/stats | Perf+Django | **COMPLETED** | Consolidated `payroll_stats_for_user()` (1 query), `dashboard_stats_for_company()` (2 queries), and moved monthly aggregation/trends/recent activity into `dashboard_overview_for_company()`; verified **4 queries** on `/dashboard/` in `test_dashboard_and_stats.py` |
 
 ## F6 — Cleanup and documentation — **NOT AUTHORIZED**
 

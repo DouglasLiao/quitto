@@ -459,7 +459,7 @@ class CompanyDetailAPIView(generics.RetrieveUpdateDestroyAPIView):
 
     permission_classes = [IsAuthenticated, IsSuperAdmin]
     serializer_class = CompanySerializer
-    queryset = Company.objects.all()
+    queryset = company_list_filtered()
 
     def perform_destroy(self, instance):
         if instance.id == 1:
