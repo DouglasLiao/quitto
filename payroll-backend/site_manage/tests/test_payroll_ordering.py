@@ -18,10 +18,12 @@ contracts must be preserved, and both are tested here:
    response at all.
 """
 
+import importlib
 from datetime import date
 from decimal import Decimal
 
 import pytest
+from django.apps import apps as app_registry
 from django.urls import reverse
 from rest_framework.test import APIClient
 
@@ -253,16 +255,12 @@ def test_unique_together_stays_on_reference_month(provider):
 def _migration_0005():
     """Import the migration by name (it starts with a digit, so it is not a
     normal importable module)."""
-    import importlib
-
     return importlib.import_module(
         "site_manage.migrations.0005_backfill_payroll_reference_date"
     )
 
 
 def test_migration_0005_fills_in_pre_existing_payrolls(payrolls):
-    from django.apps import apps as app_registry
-
     _mod = _migration_0005()
 
     # Simulates the state before the migration: the column exists but is null.
@@ -279,8 +277,6 @@ def test_migration_0005_fills_in_pre_existing_payrolls(payrolls):
 
 
 def test_migration_0005_is_idempotent(payrolls):
-    from django.apps import apps as app_registry
-
     _mod = _migration_0005()
 
     before = dict(Payroll.objects.values_list("id", "reference_date"))
@@ -295,8 +291,6 @@ def test_migration_0005_does_not_abort_on_an_unreadable_reference_month(
     A corrupted row must not break the deploy: it stays null and the reason
     goes to the log, with the ID, for manual repair.
     """
-    from django.apps import apps as app_registry
-
     _mod = _migration_0005()
 
     row = PayrollService().create_payroll(

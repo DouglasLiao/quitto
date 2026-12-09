@@ -2,10 +2,10 @@ import type { PaletteMode, PaletteOptions } from '@mui/material'
 import { common, indigo, slate } from '../tokens'
 
 /**
- * Papéis semânticos de cor, por modo.
+ * Semantic color roles, per mode.
  *
- * Os valores são exatamente os que estavam em `theme.ts`, agora expressos pelos
- * tokens em vez de hex soltos.
+ * Values match what was in `theme.ts`, now expressed via tokens instead of
+ * raw hex literals.
  */
 export const buildPalette = (mode: PaletteMode): PaletteOptions => {
   const isLight = mode === 'light'
@@ -29,7 +29,7 @@ export const buildPalette = (mode: PaletteMode): PaletteOptions => {
       secondary: isLight ? slate[500] : slate[400],
     },
     divider: isLight ? slate[200] : slate[800],
-    // Usado pelo item selecionado da sidebar.
+    // Used by the selected sidebar item.
     action: {
       selected: isLight ? indigo[50] : 'rgba(99, 102, 241, 0.16)',
     },

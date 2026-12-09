@@ -10,6 +10,7 @@ import type { Provider } from 'src/shared/types'
 import { formatCurrency } from 'src/shared/utils/formatters'
 import { NumericField } from 'src/features/payroll/components/NumericField'
 import type { PayrollFormInputs } from 'src/shared/components/dialogs/PayrollFormDialog'
+import { useI18n } from 'src/i18n'
 
 interface CalculationsResult {
   lateDiscount: number
@@ -30,23 +31,24 @@ export const DiscountsSection: React.FC<DiscountsSectionProps> = ({
   selectedProvider,
   calculations,
 }) => {
+  const { t } = useI18n()
   // Read-only mirror of the real absence_days input (display only, no second Controller)
   const absenceDays = useWatch({ control, name: 'absence_days' })
 
   if (!selectedProvider) {
     return (
       <Typography color="text.secondary" sx={{ p: 2 }}>
-        Selecione um prestador para visualizar esta seção
+        {t('payroll.selectProviderPrompt')}
       </Typography>
     )
   }
 
   return (
     <Grid container spacing={1.5}>
-      {/* Atrasos */}
+      {/* Lateness */}
       <Grid size={{ xs: 12 }}>
         <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
-          Atrasos
+          {t('payroll.discounts.lateTitle')}
         </Typography>
       </Grid>
       <Grid size={{ xs: 6 }}>
@@ -56,7 +58,7 @@ export const DiscountsSection: React.FC<DiscountsSectionProps> = ({
             control={control}
             render={({ field }) => (
               <TimeField
-                label="Tempo de Atraso"
+                label={t('payroll.discounts.lateTime')}
                 format="HH:mm"
                 value={(() => {
                   // Convert minutes to dayjs time object for display
@@ -75,7 +77,7 @@ export const DiscountsSection: React.FC<DiscountsSectionProps> = ({
                 slotProps={{
                   textField: {
                     fullWidth: true,
-                    helperText: 'Formato: HH:mm (ex: 01:30 para 1h30min)',
+                    helperText: t('payroll.discounts.lateHelper'),
                   },
                 }}
               />
@@ -85,7 +87,7 @@ export const DiscountsSection: React.FC<DiscountsSectionProps> = ({
       </Grid>
       <Grid size={{ xs: 6 }}>
         <TextField
-          label="Valor do Desconto"
+          label={t('payroll.discounts.discountValue')}
           value={formatCurrency(calculations.lateDiscount)}
           fullWidth
           disabled
@@ -99,23 +101,23 @@ export const DiscountsSection: React.FC<DiscountsSectionProps> = ({
         />
       </Grid>
 
-      {/* Faltas */}
+      {/* Absences */}
       <Grid size={{ xs: 12 }}>
         <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
-          Faltas
+          {t('payroll.discounts.absencesTitle')}
         </Typography>
       </Grid>
       <Grid size={{ xs: 6 }}>
         <NumericField
           name="absence_days"
-          label="Dias de Falta"
+          label={t('payroll.discounts.absenceDays')}
           control={control}
-          helperText="Número de dias de falta no mês"
+          helperText={t('payroll.discounts.absenceHelper')}
         />
       </Grid>
       <Grid size={{ xs: 6 }}>
         <TextField
-          label="Desconto por Faltas"
+          label={t('payroll.discounts.absenceDiscount')}
           value={formatCurrency(calculations.absenceDiscount)}
           fullWidth
           disabled
@@ -129,30 +131,33 @@ export const DiscountsSection: React.FC<DiscountsSectionProps> = ({
         />
       </Grid>
 
-      {/* Vale Transporte (quando habilitado) */}
+      {/* Transport Voucher (when enabled) */}
       {selectedProvider.vt_enabled && (
         <>
           <Grid size={{ xs: 12 }}>
             <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
-              Vale Transporte (Pagamento Separado)
+              {t('payroll.discounts.vtSeparateTitle')}
             </Typography>
           </Grid>
           <Grid size={{ xs: 4 }}>
             <TextField
-              label="Dias de Falta"
+              label={t('payroll.discounts.absenceDays')}
               value={absenceDays ?? 0}
               fullWidth
               disabled
-              helperText="Descontado automaticamente do VT"
+              helperText={t('payroll.discounts.vtAutoDeducted')}
             />
           </Grid>
           <Grid size={{ xs: 4 }}>
             <TextField
-              label="Valor Unitário VT/dia"
+              label={t('payroll.discounts.vtUnitDay')}
               value={`R$ ${(selectedProvider.vt_trips_per_day * parseFloat(selectedProvider.vt_fare)).toFixed(2)}`}
               fullWidth
               disabled
-              helperText={`${selectedProvider.vt_trips_per_day}× R$ ${selectedProvider.vt_fare} por dia trabalhado`}
+              helperText={t('payroll.discounts.vtUnitHelper', {
+                trips: selectedProvider.vt_trips_per_day,
+                fare: selectedProvider.vt_fare,
+              })}
               sx={{
                 '& .MuiInputBase-input.Mui-disabled': {
                   color: 'info.main',
@@ -163,11 +168,13 @@ export const DiscountsSection: React.FC<DiscountsSectionProps> = ({
           </Grid>
           <Grid size={{ xs: 4 }}>
             <TextField
-              label="VT Total Estimado"
+              label={t('payroll.discounts.vtEstimatedTotal')}
               value={formatCurrency(calculations.calculatedVT)}
               fullWidth
               disabled
-              helperText={`Pagamento separado da folha (${Math.max(0, calculations.workDaysForVT)} dias trabalhados)`}
+              helperText={t('payroll.discounts.vtEstimatedHelper', {
+                days: Math.max(0, calculations.workDaysForVT),
+              })}
               sx={{
                 bgcolor: 'info.50',
                 '& .MuiInputBase-input.Mui-disabled': {
@@ -180,23 +187,23 @@ export const DiscountsSection: React.FC<DiscountsSectionProps> = ({
         </>
       )}
 
-      {/* Descontos Manuais */}
+      {/* Manual Discounts */}
       <Grid size={{ xs: 12 }}>
         <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
-          Descontos Manuais
+          {t('payroll.discounts.manualTitle')}
         </Typography>
       </Grid>
       <Grid size={{ xs: 8 }}>
         <NumericField
           name="manual_discounts"
-          label="Descontos Manuais (R$)"
+          label={t('payroll.discounts.manualLabel')}
           control={control}
           placeholder="0,00"
         />
       </Grid>
       <Grid size={{ xs: 4 }}>
         <TextField
-          label="Total de Descontos"
+          label={t('payroll.discounts.totalDiscounts')}
           value={formatCurrency(calculations.totalDiscounts)}
           fullWidth
           disabled

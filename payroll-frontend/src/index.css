@@ -1,16 +1,8 @@
 /**
- * CSS global — mínimo, de propósito.
+ * Global CSS — intentionally minimal.
  *
- * Antes este arquivo era o boilerplate do `create-vite` e competia com o tema
- * MUI (F-14 em docs/audit/FRONTEND_AUDIT.md):
- *
- *   • `:root { font-family: system-ui, Avenir, Helvetica, ... }` disputava com
- *     `theme.typography.fontFamily`;
- *   • `h1 { font-size: 3.2em }` sobrescrevia o variant `h1` do tema (2.5rem)
- *     para qualquer <h1> nativo — dois valores para o mesmo elemento.
- *
- * Tudo que é tipografia, cor e espaçamento agora vem do tema. Aqui ficam só as
- * regras de layout da raiz, que o tema não cobre.
+ * Typography, colors, and spacing all come from the MUI theme; only root
+ * layout rules that the theme does not cover live here (F-14).
  */
 
 body {

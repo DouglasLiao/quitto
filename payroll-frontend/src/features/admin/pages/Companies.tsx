@@ -20,8 +20,10 @@ import { extractApiError } from 'src/shared/api/apiError'
 import type { Company } from 'src/shared/types'
 import { queryKeys } from 'src/shared/api/queryKeys'
 import { PageContainer, PageHeader } from 'src/shared/components/layout'
+import { useI18n } from 'src/i18n'
 
 export default function Companies() {
+  const { t } = useI18n()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const toast = useToast()
@@ -48,19 +50,19 @@ export default function Companies() {
   const deleteCompanyMutation = useMutation({
     mutationFn: deleteCompany,
     onSuccess: () => {
-      toast.success('Empresa deletada com sucesso!')
+      toast.success(t('admin.companies.deletedSuccess'))
       queryClient.invalidateQueries({ queryKey: queryKeys.companies.all })
     },
     onError: (error: unknown) => {
-      toast.error(extractApiError(error, 'Erro ao deletar empresa'))
+      toast.error(extractApiError(error, t('admin.companies.deleteError')))
     },
   })
 
   const handleDeleteCompany = async (id: number) => {
     const ok = await confirm({
-      title: 'Deletar empresa',
-      message: 'Tem certeza que deseja deletar esta empresa?',
-      confirmLabel: 'Deletar',
+      title: t('admin.companies.deleteTitle'),
+      message: t('admin.companies.deleteMessage'),
+      confirmLabel: t('common.delete'),
       severity: 'error',
     })
     if (ok) deleteCompanyMutation.mutate(id)
@@ -69,7 +71,7 @@ export default function Companies() {
   const columns: Column<Company>[] = [
     {
       id: 'name',
-      label: 'Empresa',
+      label: t('admin.approvals.colCompany'),
       render: (company) => (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
           <BusinessIcon color="primary" />
@@ -86,12 +88,12 @@ export default function Companies() {
     },
     {
       id: 'start_date',
-      label: 'Data de Início',
+      label: t('admin.companies.colStartDate'),
       render: (company) => new Date(company.created_at).toLocaleDateString(),
     },
     {
       id: 'license',
-      label: 'Licença',
+      label: t('admin.companies.colLicense'),
       render: (company) =>
         company.subscription_end_date
           ? new Date(company.subscription_end_date).toLocaleDateString()
@@ -99,14 +101,16 @@ export default function Companies() {
     },
     {
       id: 'edit',
-      label: 'Editar',
+      label: t('admin.companies.colEdit'),
       align: 'center',
       render: (company) => (
         <IconButton
-          aria-label={`Configurações de ${company.name}`}
+          aria-label={t('admin.companies.settingsAria', {
+            name: company.name,
+          })}
           size="small"
           color="primary"
-          title="Configurações"
+          title={t('layout.sidebar.configs')}
           onClick={() =>
             navigate(`/super-admin/companies/${company.id}/config`)
           }
@@ -117,13 +121,13 @@ export default function Companies() {
     },
     {
       id: 'actions',
-      label: 'Deleção',
+      label: t('admin.companies.colDelete'),
       align: 'right',
       render: (company) => (
         <IconButton
           size="small"
           color="error"
-          aria-label={`Excluir empresa ${company.name}`}
+          aria-label={t('admin.companies.deleteAria', { name: company.name })}
           onClick={() => handleDeleteCompany(company.id)}
           disabled={company.id === 1}
         >
@@ -137,16 +141,16 @@ export default function Companies() {
     <PageContainer>
       {confirmDialog}
       <PageHeader
-        title="Empresas"
-        subtitle="Cadastro e configuração das empresas da plataforma"
+        title={t('admin.companies.title')}
+        subtitle={t('admin.companies.subtitle')}
         actions={
           <SearchField
             onSearch={(value) => {
               setSearch(value)
               resetPage()
             }}
-            placeholder="Buscar por nome ou CNPJ..."
-            ariaLabel="Buscar empresas por nome ou CNPJ"
+            placeholder={t('admin.companies.searchPlaceholder')}
+            ariaLabel={t('admin.companies.searchAria')}
             width={300}
           />
         }
@@ -163,7 +167,7 @@ export default function Companies() {
         onPageChange={handlePageChange}
         onRowsPerPageChange={handleRowsPerPageChange}
         rowsPerPageOptions={[10, 25, 50, 100]}
-        emptyMessage="Nenhuma empresa cadastrada"
+        emptyMessage={t('admin.companies.empty')}
       />
     </PageContainer>
   )

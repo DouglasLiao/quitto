@@ -1,28 +1,29 @@
 import Box from '@mui/material/Box'
 import CircularProgress from '@mui/material/CircularProgress'
+import { useI18n } from 'src/i18n'
 
 export interface LoadingStateProps {
   /**
-   * Texto lido por leitores de tela. Descreva o que está carregando
-   * ("Carregando folhas de pagamento") em vez de aceitar o padrão genérico.
+   * Text read by screen readers. Describe what is loading (e.g. "Loading
+   * payrolls") instead of relying on the generic default.
    */
   label?: string
-  /** Altura mínima da área. Use `false` em blocos pequenos, dentro de cards. */
+  /** Minimum area height. Use `false` in small blocks inside cards. */
   minHeight?: number | false
 }
 
 /**
- * Estado de carregamento de uma página ou seção.
+ * Loading state for a page or section.
  *
- * **Acessibilidade:** o `CircularProgress` sozinho não anuncia nada — é um
- * `<span>` com `role="progressbar"` sem nome. O wrapper com `role="status"` e
- * `aria-live="polite"` faz o leitor de tela anunciar o rótulo quando o estado
- * entra em tela, e o `aria-label` nomeia a barra de progresso (WCAG 4.1.2).
+ * **Accessibility:** `CircularProgress` alone announces nothing — it is a
+ * `<span>` with `role="progressbar"` and no name. Wrapping it with
+ * `role="status"` and `aria-live="polite"` causes screen readers to announce
+ * the label when loading appears, and `aria-label` names the progressbar (WCAG 4.1.2).
  */
-export function LoadingState({
-  label = 'Carregando…',
-  minHeight = 240,
-}: LoadingStateProps) {
+export function LoadingState({ label, minHeight = 240 }: LoadingStateProps) {
+  const { t } = useI18n()
+  const resolvedLabel = label ?? t('common.loading')
+
   return (
     <Box
       role="status"
@@ -35,7 +36,7 @@ export function LoadingState({
         ...(minHeight !== false && { minHeight }),
       }}
     >
-      <CircularProgress aria-label={label} />
+      <CircularProgress aria-label={resolvedLabel} />
     </Box>
   )
 }

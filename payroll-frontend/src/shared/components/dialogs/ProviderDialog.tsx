@@ -12,7 +12,7 @@ import { CheckCircle, Error as ErrorIcon } from '@mui/icons-material'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { useEffect } from 'react'
+import { useEffect, useMemo } from 'react'
 import { CustomMenuItem } from 'src/shared/components/menu/CustomMenuItem'
 import { CPFInput } from 'src/shared/components/inputs/InputMasks'
 import {
@@ -23,85 +23,101 @@ import {
   isPositiveNumber,
 } from 'src/shared/utils/validators'
 import type { Provider } from 'src/shared/types'
+import { useI18n } from 'src/i18n'
 
 // ── Schema ────────────────────────────────────────────────────────────────────
 
-const providerSchema = z
-  .object({
-    name: z
-      .string()
-      .min(3, 'Nome deve ter pelo menos 3 caracteres')
-      .max(100, 'Nome muito longo')
-      .refine(onlyLetters, 'Nome deve conter apenas letras e espaços'),
+const createProviderSchema = (t: (key: string) => string) =>
+  z
+    .object({
+      name: z
+        .string()
+        .min(3, t('providers.dialog.validation.nameMin'))
+        .max(100, t('providers.dialog.validation.nameMax'))
+        .refine(onlyLetters, t('providers.dialog.validation.nameLetters')),
 
-    document: z
-      .string()
-      .min(1, 'CPF ou CNPJ é obrigatório')
-      .refine((val) => {
-        const cleaned = val.replace(/\D/g, '')
-        return cleaned.length === 11 || cleaned.length === 14
-      }, 'CPF deve ter 11 dígitos ou CNPJ 14 dígitos')
-      .refine((val) => {
-        const cleaned = val.replace(/\D/g, '')
-        if (cleaned.length === 11) return validateCPF(val)
-        if (cleaned.length === 14) return validateCNPJ(val)
-        return false
-      }, 'CPF ou CNPJ inválido'),
+      document: z
+        .string()
+        .min(1, t('providers.dialog.validation.documentRequired'))
+        .refine((val) => {
+          const cleaned = val.replace(/\D/g, '')
+          return cleaned.length === 11 || cleaned.length === 14
+        }, t('providers.dialog.validation.documentLength'))
+        .refine((val) => {
+          const cleaned = val.replace(/\D/g, '')
+          if (cleaned.length === 11) return validateCPF(val)
+          if (cleaned.length === 14) return validateCNPJ(val)
+          return false
+        }, t('providers.dialog.validation.documentInvalid')),
 
-    role: z.string().min(2, 'Cargo é obrigatório').max(50, 'Cargo muito longo'),
+      role: z
+        .string()
+        .min(2, t('providers.dialog.validation.roleRequired'))
+        .max(50, t('providers.dialog.validation.roleMax')),
 
-    monthly_value: z
-      .string()
-      .min(1, 'Valor mensal é obrigatório')
-      .refine((val) => isPositiveNumber(val), 'Valor deve ser maior que zero'),
+      monthly_value: z
+        .string()
+        .min(1, t('providers.dialog.validation.monthlyValueRequired'))
+        .refine(
+          (val) => isPositiveNumber(val),
+          t('providers.dialog.validation.monthlyValuePositive')
+        ),
 
-    payment_method: z.enum(['PIX', 'TED', 'TRANSFER'], {
-      message: 'Selecione um método de pagamento válido',
-    }),
+      payment_method: z.enum(['PIX', 'TED', 'TRANSFER'], {
+        message: t('providers.dialog.validation.paymentMethodInvalid'),
+      }),
 
-    pix_key: z.string().optional(),
-    bank_name: z.string().optional(),
-    bank_agency: z.string().optional(),
-    bank_account: z.string().optional(),
+      pix_key: z.string().optional(),
+      bank_name: z.string().optional(),
+      bank_agency: z.string().optional(),
+      bank_account: z.string().optional(),
 
-    email: z
-      .string()
-      .optional()
-      .refine((val) => !val || validateEmail(val), 'Email inválido')
-      .or(z.literal('')),
+      email: z
+        .string()
+        .optional()
+        .refine(
+          (val) => !val || validateEmail(val),
+          t('providers.dialog.validation.emailInvalid')
+        )
+        .or(z.literal('')),
 
-    description: z.string().max(500, 'Descrição muito longa').optional(),
+      description: z
+        .string()
+        .max(500, t('providers.dialog.validation.descriptionMax'))
+        .optional(),
 
-    vt_enabled: z.boolean().optional(),
-    vt_fare: z.string().optional(),
-    vt_trips_per_day: z.number().min(0).optional(),
-  })
-  .refine(
-    (data) => {
-      if (data.payment_method === 'PIX' && !data.pix_key) return false
-      return true
-    },
-    {
-      message: 'Chave PIX é obrigatória para pagamento via PIX',
-      path: ['pix_key'],
-    }
-  )
-  .refine(
-    (data) => {
-      if (
-        data.payment_method !== 'PIX' &&
-        (!data.bank_name || !data.bank_account)
-      )
-        return false
-      return true
-    },
-    {
-      message: 'Dados bancários são obrigatórios para TED/Transferência',
-      path: ['bank_name'],
-    }
-  )
+      vt_enabled: z.boolean().optional(),
+      vt_fare: z.string().optional(),
+      vt_trips_per_day: z.number().min(0).optional(),
+    })
+    .refine(
+      (data) => {
+        if (data.payment_method === 'PIX' && !data.pix_key) return false
+        return true
+      },
+      {
+        message: t('providers.dialog.validation.pixKeyRequired'),
+        path: ['pix_key'],
+      }
+    )
+    .refine(
+      (data) => {
+        if (
+          data.payment_method !== 'PIX' &&
+          (!data.bank_name || !data.bank_account)
+        )
+          return false
+        return true
+      },
+      {
+        message: t('providers.dialog.validation.bankDetailsRequired'),
+        path: ['bank_name'],
+      }
+    )
 
-export type ProviderFormInputs = z.infer<typeof providerSchema>
+export type ProviderFormInputs = z.infer<
+  ReturnType<typeof createProviderSchema>
+>
 
 const DEFAULT_PROVIDER_VALUES: ProviderFormInputs = {
   name: '',
@@ -139,6 +155,9 @@ export const ProviderDialog = ({
   onSubmit,
   isSubmitting = false,
 }: ProviderDialogProps) => {
+  const { t } = useI18n()
+  const providerSchema = useMemo(() => createProviderSchema(t), [t])
+
   const {
     control,
     handleSubmit,
@@ -149,11 +168,10 @@ export const ProviderDialog = ({
     defaultValues: DEFAULT_PROVIDER_VALUES,
   })
 
-  // useWatch em vez de watch(): o `watch` do react-hook-form devolve uma
-  // função que o React Compiler não consegue memoizar, e por isso ele pulava
-  // a memoização DESTE componente inteiro (443 linhas) — era o único warning
-  // de lint restante no projeto. useWatch assina o campo via `control` e é
-  // compatível com a memoização.
+  // useWatch instead of watch(): react-hook-form's `watch` returns a function
+  // that React Compiler cannot memoize, so it skipped memoizing THIS entire
+  // 443-line component — it was the only remaining lint warning in the project.
+  // useWatch subscribes to the field via `control` and is memoization-safe.
   const paymentMethod = useWatch({ control, name: 'payment_method' })
   const vtEnabled = useWatch({ control, name: 'vt_enabled' })
 
@@ -189,13 +207,15 @@ export const ProviderDialog = ({
   return (
     <Dialog open={open} onClose={handleClose} maxWidth="sm" fullWidth>
       <DialogTitle>
-        {provider ? 'Editar Colaborador' : 'Novo Colaborador'}
+        {provider
+          ? t('providers.dialog.editTitle')
+          : t('providers.dialog.newTitle')}
       </DialogTitle>
 
       <form onSubmit={handleSubmit(onSubmit)}>
         <DialogContent>
           <Grid container spacing={2}>
-            {/* Nome */}
+            {/* Name */}
             <Grid size={{ xs: 12 }}>
               <Controller
                 name="name"
@@ -203,7 +223,7 @@ export const ProviderDialog = ({
                 render={({ field }) => (
                   <TextField
                     {...field}
-                    label="Nome"
+                    label={t('providers.dialog.nameLabel')}
                     fullWidth
                     error={!!errors.name}
                     helperText={errors.name?.message}
@@ -220,14 +240,14 @@ export const ProviderDialog = ({
                 render={({ field, fieldState }) => (
                   <CPFInput
                     {...field}
-                    label="CPF/CNPJ"
+                    label={t('providers.dialog.documentLabel')}
                     fullWidth
                     required
                     disabled={!!provider?.document}
                     error={!!fieldState.error}
                     helperText={
                       provider?.document
-                        ? 'CPF/CNPJ não pode ser alterado'
+                        ? t('providers.dialog.documentImmutable')
                         : fieldState.error?.message
                     }
                     slotProps={{
@@ -244,7 +264,7 @@ export const ProviderDialog = ({
               />
             </Grid>
 
-            {/* Cargo + Valor Mensal */}
+            {/* Role + Monthly Value */}
             <Grid size={{ xs: 6 }}>
               <Controller
                 name="role"
@@ -252,7 +272,7 @@ export const ProviderDialog = ({
                 render={({ field }) => (
                   <TextField
                     {...field}
-                    label="Cargo"
+                    label={t('providers.dialog.roleLabel')}
                     fullWidth
                     error={!!errors.role}
                     helperText={errors.role?.message}
@@ -267,7 +287,7 @@ export const ProviderDialog = ({
                 render={({ field }) => (
                   <TextField
                     {...field}
-                    label="Valor Mensal (R$)"
+                    label={t('providers.dialog.monthlyValueLabel')}
                     fullWidth
                     error={!!errors.monthly_value}
                     helperText={errors.monthly_value?.message}
@@ -276,7 +296,7 @@ export const ProviderDialog = ({
               />
             </Grid>
 
-            {/* Forma de Pagamento */}
+            {/* Payment Method */}
             <Grid size={{ xs: 12 }}>
               <Controller
                 name="payment_method"
@@ -285,20 +305,20 @@ export const ProviderDialog = ({
                   <TextField
                     {...field}
                     select
-                    label="Forma de Pagamento"
+                    label={t('providers.dialog.paymentMethodLabel')}
                     fullWidth
                   >
                     <CustomMenuItem value="PIX">PIX</CustomMenuItem>
                     <CustomMenuItem value="TED">TED</CustomMenuItem>
                     <CustomMenuItem value="TRANSFER">
-                      Transferência Bancária
+                      {t('providers.dialog.paymentTransfer')}
                     </CustomMenuItem>
                   </TextField>
                 )}
               />
             </Grid>
 
-            {/* PIX ou Dados Bancários */}
+            {/* PIX or Bank Details */}
             {paymentMethod === 'PIX' ? (
               <Grid size={{ xs: 12 }}>
                 <Controller
@@ -307,7 +327,7 @@ export const ProviderDialog = ({
                   render={({ field }) => (
                     <TextField
                       {...field}
-                      label="Chave PIX"
+                      label={t('providers.dialog.pixKeyLabel')}
                       fullWidth
                       error={!!errors.pix_key}
                       helperText={errors.pix_key?.message}
@@ -324,7 +344,7 @@ export const ProviderDialog = ({
                     render={({ field }) => (
                       <TextField
                         {...field}
-                        label="Nome do Banco"
+                        label={t('providers.dialog.bankNameLabel')}
                         fullWidth
                         error={!!errors.bank_name}
                         helperText={errors.bank_name?.message}
@@ -337,7 +357,11 @@ export const ProviderDialog = ({
                     name="bank_agency"
                     control={control}
                     render={({ field }) => (
-                      <TextField {...field} label="Agência" fullWidth />
+                      <TextField
+                        {...field}
+                        label={t('providers.dialog.bankAgencyLabel')}
+                        fullWidth
+                      />
                     )}
                   />
                 </Grid>
@@ -348,7 +372,7 @@ export const ProviderDialog = ({
                     render={({ field }) => (
                       <TextField
                         {...field}
-                        label="Conta"
+                        label={t('providers.dialog.bankAccountLabel')}
                         fullWidth
                         error={!!errors.bank_account}
                         helperText={errors.bank_account?.message}
@@ -367,7 +391,7 @@ export const ProviderDialog = ({
                 render={({ field }) => (
                   <TextField
                     {...field}
-                    label="Email (Opcional)"
+                    label={t('providers.dialog.emailLabel')}
                     fullWidth
                     error={!!errors.email}
                     helperText={errors.email?.message}
@@ -376,7 +400,7 @@ export const ProviderDialog = ({
               />
             </Grid>
 
-            {/* Vale Transporte */}
+            {/* Transport Voucher */}
             <Grid size={{ xs: 12 }}>
               <Controller
                 name="vt_enabled"
@@ -391,7 +415,7 @@ export const ProviderDialog = ({
                       }}
                     />
                     <Typography sx={{ ml: 1 }}>
-                      Recebe Vale Transporte
+                      {t('providers.dialog.vtEnabledLabel')}
                     </Typography>
                   </Box>
                 )}
@@ -407,7 +431,7 @@ export const ProviderDialog = ({
                     render={({ field }) => (
                       <TextField
                         {...field}
-                        label="Tarifa (R$)"
+                        label={t('providers.dialog.vtFareLabel')}
                         fullWidth
                         placeholder="4.60"
                       />
@@ -421,7 +445,7 @@ export const ProviderDialog = ({
                     render={({ field }) => (
                       <TextField
                         {...field}
-                        label="Viagens/Dia"
+                        label={t('providers.dialog.vtTripsLabel')}
                         type="number"
                         fullWidth
                         value={field.value || ''}
@@ -438,9 +462,9 @@ export const ProviderDialog = ({
         </DialogContent>
 
         <Box sx={{ p: 2, display: 'flex', justifyContent: 'flex-end', gap: 1 }}>
-          <Button onClick={handleClose}>Cancelar</Button>
+          <Button onClick={handleClose}>{t('common.cancel')}</Button>
           <Button type="submit" variant="contained" disabled={isSubmitting}>
-            {provider ? 'Salvar' : 'Criar'}
+            {provider ? t('common.save') : t('providers.dialog.create')}
           </Button>
         </Box>
       </form>

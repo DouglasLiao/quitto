@@ -8,6 +8,7 @@ import { Controller, type Control, type FieldErrors } from 'react-hook-form'
 import type { Provider } from 'src/shared/types'
 import { formatCurrency } from 'src/shared/utils/formatters'
 import type { PayrollFormInputs } from 'src/shared/components/dialogs/PayrollFormDialog'
+import { useI18n } from 'src/i18n'
 
 interface ProportionalInfo {
   workedDays: number
@@ -44,6 +45,7 @@ export const ContractDataSection: React.FC<ContractDataSectionProps> = ({
   onDateChange,
   isEditMode = false,
 }) => {
+  const { t } = useI18n()
   return (
     <Grid container spacing={1.5}>
       <Grid size={{ xs: 12 }}>
@@ -68,17 +70,17 @@ export const ContractDataSection: React.FC<ContractDataSectionProps> = ({
               renderInput={(params) => (
                 <TextField
                   {...params}
-                  label="Prestador"
+                  label={t('payroll.provider')}
                   error={!!errors.provider_id}
                   helperText={
                     errors.provider_id?.message ||
-                    'Selecione o colaborador para a folha de pagamento'
+                    t('payroll.contract.selectProviderHelper')
                   }
                   required
                 />
               )}
-              noOptionsText="Nenhum colaborador encontrado"
-              loadingText="Carregando..."
+              noOptionsText={t('payroll.contract.noProviders')}
+              loadingText={t('common.loading')}
             />
           )}
         />
@@ -91,7 +93,7 @@ export const ContractDataSection: React.FC<ContractDataSectionProps> = ({
             control={control}
             render={({ field }) => (
               <DatePicker
-                label="Mês de Referência"
+                label={t('payroll.contract.referenceMonth')}
                 views={['month', 'year']}
                 format="MM/YYYY"
                 value={selectedMonth}
@@ -106,7 +108,7 @@ export const ContractDataSection: React.FC<ContractDataSectionProps> = ({
                     error: !!errors.reference_month,
                     helperText:
                       errors.reference_month?.message ||
-                      'Selecione o mês da folha de pagamento',
+                      t('payroll.contract.referenceMonthHelper'),
                     required: true,
                   },
                 }}
@@ -123,7 +125,7 @@ export const ContractDataSection: React.FC<ContractDataSectionProps> = ({
             control={control}
             render={({ field }) => (
               <DatePicker
-                label="Data de Admissão/Início (Opcional)"
+                label={t('payroll.contract.hiredDate')}
                 format="DD/MM/YYYY"
                 value={selectedDate}
                 onChange={(newValue) => {
@@ -135,8 +137,7 @@ export const ContractDataSection: React.FC<ContractDataSectionProps> = ({
                 slotProps={{
                   textField: {
                     fullWidth: true,
-                    helperText:
-                      'Preencha se o funcionário começou no meio do mês',
+                    helperText: t('payroll.contract.hiredDateHelper'),
                   },
                 }}
               />
@@ -149,17 +150,18 @@ export const ContractDataSection: React.FC<ContractDataSectionProps> = ({
         <Grid size={{ xs: 12 }}>
           <Alert severity="info" sx={{ mt: 1 }}>
             <Typography variant="body2" sx={{ fontWeight: 600 }}>
-              📅 Salário Proporcional Calculado
+              {t('payroll.contract.proportionalTitle')}
             </Typography>
             <Typography variant="body2">
-              Dias trabalhados: <strong>{proportionalInfo.workedDays}</strong>{' '}
-              de <strong>{proportionalInfo.totalDays}</strong> dias
+              {t('payroll.contract.workedDays', {
+                worked: proportionalInfo.workedDays,
+                total: proportionalInfo.totalDays,
+              })}
             </Typography>
             <Typography variant="body2">
-              Valor proporcional:{' '}
-              <strong>
-                {formatCurrency(proportionalInfo.proportionalValue)}
-              </strong>
+              {t('payroll.contract.proportionalValue', {
+                value: formatCurrency(proportionalInfo.proportionalValue),
+              })}
             </Typography>
           </Alert>
         </Grid>
@@ -169,7 +171,7 @@ export const ContractDataSection: React.FC<ContractDataSectionProps> = ({
         <>
           <Grid size={{ xs: 3 }}>
             <TextField
-              label="Valor Mensal do Contrato"
+              label={t('payroll.contract.monthlyValue')}
               value={formatCurrency(selectedProvider.monthly_value)}
               fullWidth
               disabled
@@ -182,7 +184,7 @@ export const ContractDataSection: React.FC<ContractDataSectionProps> = ({
           </Grid>
           <Grid size={{ xs: 3 }}>
             <TextField
-              label="Carga Horária Mensal"
+              label={t('payroll.contract.monthlyHours')}
               value={`${selectedProvider.monthly_hours}h`}
               fullWidth
               disabled
@@ -195,7 +197,7 @@ export const ContractDataSection: React.FC<ContractDataSectionProps> = ({
           </Grid>
           <Grid size={{ xs: 3 }}>
             <TextField
-              label="Percentual de Adiantamento"
+              label={t('payroll.contract.advancePct')}
               value={`${selectedProvider.advance_percentage}%`}
               fullWidth
               disabled

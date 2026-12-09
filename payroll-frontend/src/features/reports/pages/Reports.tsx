@@ -21,6 +21,7 @@ import {
   sendReportEmail,
 } from 'src/features/dashboard/api/dashboardApi'
 import { useToast } from 'src/shared/hooks/useToast'
+import { useI18n } from 'src/i18n'
 import {
   Description as DescriptionIcon,
   Email as EmailIcon,
@@ -33,6 +34,7 @@ const Reports = () => {
   const [isDownloading, setIsDownloading] = useState(false)
   const [isSendingEmail, setIsSendingEmail] = useState(false)
   const toast = useToast()
+  const { t } = useI18n()
 
   const handleDownload = async () => {
     if (!selectedDate) return
@@ -46,18 +48,16 @@ const Reports = () => {
         selectedDate.isAfter(currentMonth, 'month') ||
         selectedDate.isSame(currentMonth, 'month')
       ) {
-        toast.warning(
-          'O mês selecionado ainda não terminou. Relatórios só podem ser gerados para meses encerrados.'
-        )
+        toast.warning(t('reports.toasts.monthNotFinished'))
         return
       }
 
       setIsDownloading(true)
       await downloadMonthlyReport(month)
 
-      toast.success('Relatório baixado com sucesso!')
+      toast.success(t('reports.toasts.downloadSuccess'))
     } catch {
-      toast.error('Erro ao baixar relatório.')
+      toast.error(t('reports.toasts.downloadError'))
     } finally {
       setIsDownloading(false)
     }
@@ -75,18 +75,20 @@ const Reports = () => {
         selectedDate.isAfter(dayjs(), 'month') ||
         selectedDate.isSame(dayjs(), 'month')
       ) {
-        toast.warning(
-          'O mês selecionado ainda não terminou. Relatórios só podem ser gerados para meses encerrados.'
-        )
+        toast.warning(t('reports.toasts.monthNotFinished'))
         return
       }
 
       await sendReportEmail(month, email || undefined)
 
-      toast.success(`Relatório enviado para ${email || 'seu e-mail'}!`)
+      toast.success(
+        t('reports.toasts.emailSuccess', {
+          email: email || t('reports.toasts.emailFallback'),
+        })
+      )
       setEmail('')
     } catch {
-      toast.error('Erro ao enviar e-mail.')
+      toast.error(t('reports.toasts.emailError'))
     } finally {
       setIsSendingEmail(false)
     }
@@ -102,10 +104,10 @@ const Reports = () => {
           gutterBottom
           sx={{ fontWeight: 'bold', color: 'primary.main' }}
         >
-          Relatórios Mensais
+          {t('reports.title')}
         </Typography>
         <Typography variant="subtitle1" color="text.secondary">
-          Gere e exporte relatórios consolidados da folha de pagamento.
+          {t('reports.subtitle')}
         </Typography>
       </Box>
 
@@ -117,8 +119,8 @@ const Reports = () => {
             sx={{ border: '1px solid', borderColor: 'divider', height: '100%' }}
           >
             <CardHeader
-              title="Selecione o Período"
-              subheader="Escolha o mês e ano de referência"
+              title={t('reports.period.title')}
+              subheader={t('reports.period.subtitle')}
               avatar={<DescriptionIcon color="primary" />}
             />
             <Divider />
@@ -128,7 +130,7 @@ const Reports = () => {
                 adapterLocale="pt-br"
               >
                 <DatePicker
-                  label="Mês de Referência"
+                  label={t('reports.period.label')}
                   views={['month', 'year']}
                   format="MM/YYYY"
                   value={selectedDate}
@@ -136,8 +138,7 @@ const Reports = () => {
                   slotProps={{
                     textField: {
                       fullWidth: true,
-                      helperText:
-                        'O relatório incluirá todos os pagamentos do mês selecionado.',
+                      helperText: t('reports.period.helper'),
                     },
                   }}
                 />
@@ -153,8 +154,8 @@ const Reports = () => {
             sx={{ border: '1px solid', borderColor: 'divider', height: '100%' }}
           >
             <CardHeader
-              title="Ações Disponíveis"
-              subheader="Escolha como deseja obter o relatório"
+              title={t('reports.actions.title')}
+              subheader={t('reports.actions.subtitle')}
               avatar={<DownloadIcon color="primary" />}
             />
             <Divider />
@@ -175,10 +176,12 @@ const Reports = () => {
                   disabled={isDownloading || !selectedDate}
                   sx={{ height: 48 }}
                 >
-                  {isDownloading ? 'Gerando Relatório...' : 'Baixar Relatório'}
+                  {isDownloading
+                    ? t('reports.actions.downloading')
+                    : t('reports.actions.download')}
                 </Button>
 
-                <Divider>OU</Divider>
+                <Divider>{t('common.or')}</Divider>
 
                 <Box
                   sx={{
@@ -189,8 +192,8 @@ const Reports = () => {
                   }}
                 >
                   <TextField
-                    label="E-mail Alternativo (opcional)"
-                    placeholder="exemplo@email.com"
+                    label={t('reports.actions.altEmailLabel')}
+                    placeholder={t('reports.actions.altEmailPlaceholder')}
                     fullWidth
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
@@ -215,7 +218,9 @@ const Reports = () => {
                     disabled={isSendingEmail || !selectedDate}
                     sx={{ height: 56, minWidth: 160, whiteSpace: 'nowrap' }}
                   >
-                    {isSendingEmail ? 'Enviando...' : 'Enviar por E-mail'}
+                    {isSendingEmail
+                      ? t('reports.actions.sendingEmail')
+                      : t('reports.actions.sendEmail')}
                   </Button>
                 </Box>
                 <Typography
@@ -223,8 +228,7 @@ const Reports = () => {
                   color="text.secondary"
                   sx={{ display: 'block', mt: -2 }}
                 >
-                  Se o campo de e-mail estiver vazio, o relatório será enviado
-                  para o seu e-mail de cadastro.
+                  {t('reports.actions.emailHint')}
                 </Typography>
               </Box>
             </CardContent>

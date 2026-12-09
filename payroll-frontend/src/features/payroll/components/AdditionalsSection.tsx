@@ -5,6 +5,7 @@ import type { Provider } from 'src/shared/types'
 import { formatCurrency } from 'src/shared/utils/formatters'
 import { NumericField } from 'src/features/payroll/components/NumericField'
 import type { PayrollFormInputs } from 'src/shared/components/dialogs/PayrollFormDialog'
+import { useI18n } from 'src/i18n'
 
 interface CalculationsResult {
   overtimeValue: number
@@ -34,32 +35,33 @@ export const AdditionalsSection: React.FC<AdditionalsSectionProps> = ({
   calculations,
   calendarInfo,
 }) => {
+  const { t } = useI18n()
   if (!selectedProvider) {
     return (
       <Typography color="text.secondary" sx={{ p: 2 }}>
-        Selecione um prestador para visualizar esta seção
+        {t('payroll.selectProviderPrompt')}
       </Typography>
     )
   }
 
   return (
     <Grid container spacing={1.5}>
-      {/* Hora Extra */}
+      {/* Overtime */}
       <Grid size={{ xs: 12 }}>
         <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
-          Hora Extra (50%)
+          {t('payroll.additionals.overtimeTitle')}
         </Typography>
       </Grid>
       <Grid size={{ xs: 4 }}>
         <NumericField
           name="overtime_hours_50"
-          label="Horas Extras"
+          label={t('payroll.additionals.overtime')}
           control={control}
         />
       </Grid>
       <Grid size={{ xs: 4 }}>
         <TextField
-          label="Valor Hora Extra"
+          label={t('payroll.additionals.overtimeRate')}
           value={formatCurrency(calculations.overtimeValue)}
           fullWidth
           disabled
@@ -68,7 +70,7 @@ export const AdditionalsSection: React.FC<AdditionalsSectionProps> = ({
       </Grid>
       <Grid size={{ xs: 4 }}>
         <TextField
-          label="Total Hora Extra"
+          label={t('payroll.additionals.overtimeTotal')}
           value={formatCurrency(calculations.totalOvertime)}
           fullWidth
           disabled
@@ -82,22 +84,22 @@ export const AdditionalsSection: React.FC<AdditionalsSectionProps> = ({
         />
       </Grid>
 
-      {/* Feriados */}
+      {/* Holidays */}
       <Grid size={{ xs: 12 }}>
         <Typography variant="subtitle2" sx={{ mt: 1, mb: 1, fontWeight: 600 }}>
-          Feriados Trabalhados
+          {t('payroll.additionals.holidaysTitle')}
         </Typography>
       </Grid>
       <Grid size={{ xs: 4 }}>
         <NumericField
           name="holiday_hours"
-          label="Horas em Feriado"
+          label={t('payroll.additionals.holidayHours')}
           control={control}
         />
       </Grid>
       <Grid size={{ xs: 4 }}>
         <TextField
-          label="Valor Hora Feriado"
+          label={t('payroll.additionals.holidayRate')}
           value={formatCurrency(calculations.holidayValue)}
           fullWidth
           disabled
@@ -106,7 +108,7 @@ export const AdditionalsSection: React.FC<AdditionalsSectionProps> = ({
       </Grid>
       <Grid size={{ xs: 4 }}>
         <TextField
-          label="Total Feriado"
+          label={t('payroll.additionals.holidayTotal')}
           value={formatCurrency(calculations.totalHoliday)}
           fullWidth
           disabled
@@ -123,12 +125,12 @@ export const AdditionalsSection: React.FC<AdditionalsSectionProps> = ({
       {/* DSR */}
       <Grid size={{ xs: 12 }}>
         <Typography variant="subtitle2" sx={{ mt: 1, mb: 1, fontWeight: 600 }}>
-          DSR Contratual
+          {t('payroll.additionals.dsrTitle')}
         </Typography>
       </Grid>
       <Grid size={{ xs: 4 }}>
         <TextField
-          label="Fórmula DSR"
+          label={t('payroll.additionals.dsrFormula')}
           value={`(HE+Fer)/${calendarInfo.workDays}×${calendarInfo.restDays}`}
           fullWidth
           disabled
@@ -137,7 +139,7 @@ export const AdditionalsSection: React.FC<AdditionalsSectionProps> = ({
       </Grid>
       <Grid size={{ xs: 8 }}>
         <TextField
-          label="Valor DSR (horas extras + feriados)"
+          label={t('payroll.additionals.dsrValue')}
           value={formatCurrency(calculations.dsrValue)}
           fullWidth
           disabled
@@ -151,22 +153,22 @@ export const AdditionalsSection: React.FC<AdditionalsSectionProps> = ({
         />
       </Grid>
 
-      {/* Horas Noturnas */}
+      {/* Night Hours */}
       <Grid size={{ xs: 12 }}>
         <Typography variant="subtitle2" sx={{ mt: 1, mb: 1, fontWeight: 600 }}>
-          Horas Noturnas (20% adicional)
+          {t('payroll.additionals.nightTitle')}
         </Typography>
       </Grid>
       <Grid size={{ xs: 4 }}>
         <NumericField
           name="night_hours"
-          label="Horas Noturnas"
+          label={t('payroll.additionals.nightHours')}
           control={control}
         />
       </Grid>
       <Grid size={{ xs: 4 }}>
         <TextField
-          label="Valor Hora Noturna"
+          label={t('payroll.additionals.nightRate')}
           value={formatCurrency(calculations.nightValue)}
           fullWidth
           disabled
@@ -175,7 +177,7 @@ export const AdditionalsSection: React.FC<AdditionalsSectionProps> = ({
       </Grid>
       <Grid size={{ xs: 4 }}>
         <TextField
-          label="Total Noturno"
+          label={t('payroll.additionals.nightTotal')}
           value={formatCurrency(calculations.totalNight)}
           fullWidth
           disabled

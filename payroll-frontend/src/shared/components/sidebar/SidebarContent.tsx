@@ -21,61 +21,67 @@ import {
   Logout as LogoutIcon,
 } from '@mui/icons-material'
 import { useAuth } from 'src/features/auth/context/AuthContext'
+import { useI18n } from 'src/i18n'
 
 export function SidebarContent() {
   const theme = useTheme()
   const location = useLocation()
   const navigate = useNavigate()
   const { user, logout } = useAuth()
+  const { t } = useI18n()
 
   const menuItems =
     user?.role === 'SUPER_ADMIN'
       ? [
           {
-            text: 'Dashboard',
+            text: t('layout.sidebar.dashboard'),
             icon: <DashboardIcon />,
             path: '/super-admin/dashboard',
           },
           {
-            text: 'Empresas',
+            text: t('layout.sidebar.companies'),
             icon: <BusinessIcon />,
             path: '/super-admin/companies',
           },
           {
-            text: 'Aprovações',
+            text: t('layout.sidebar.approvals'),
             icon: <PeopleIcon />,
             path: '/super-admin/approvals',
           },
           {
-            text: 'Assinaturas',
+            text: t('layout.sidebar.subscriptions'),
             icon: <DescriptionIcon />,
             path: '/super-admin/subscriptions',
           },
           {
-            text: 'Configurações',
+            text: t('layout.sidebar.configs'),
             icon: <SettingsIcon />,
             path: '/super-admin/configs',
           },
         ]
       : [
-          { text: 'Dashboard', icon: <DashboardIcon />, path: '/' },
           {
-            text: 'Colaboradores',
+            text: t('layout.sidebar.dashboard'),
+            icon: <DashboardIcon />,
+            path: '/',
+          },
+          {
+            text: t('layout.sidebar.providers'),
             icon: <PeopleIcon />,
             path: '/admin/providers',
           },
           {
-            text: 'Pagamentos',
+            text: t('layout.sidebar.payrolls'),
             icon: <ReceiptIcon />,
             path: '/admin/payrolls',
           },
           {
-            text: 'Relatórios',
+            text: t('layout.sidebar.reports'),
             icon: <DescriptionIcon />,
             path: '/admin/reports',
           },
           {
-            text: 'Configurações',
+            text: t('layout.sidebar.settings'),
             icon: <SettingsIcon />,
             path: '/admin/settings',
           },
@@ -225,7 +231,7 @@ export function SidebarContent() {
               <LogoutIcon fontSize="small" />
             </ListItemIcon>
             <ListItemText
-              primary="Sair"
+              primary={t('layout.sidebar.logout')}
               slotProps={{ primary: { fontSize: '0.85rem' } }}
             />
           </ListItemButton>

@@ -16,6 +16,7 @@ import {
 import { formatCurrency } from 'src/shared/utils/formatters'
 import { getLastNMonthsFromData } from 'src/shared/utils/dashboardCalculations'
 import type { EnhancedDashboardStats, ChartPeriod } from 'src/shared/types'
+import { useI18n } from 'src/i18n'
 
 interface FinancialChartProps {
   monthlyData: EnhancedDashboardStats['monthly_aggregation']
@@ -32,6 +33,7 @@ export const FinancialChart = ({
   monthlyData,
   loading = false,
 }: FinancialChartProps) => {
+  const { t } = useI18n()
   const theme = useTheme()
   const [period, setPeriod] = useState<3 | 6 | 12>(6)
 
@@ -65,10 +67,10 @@ export const FinancialChart = ({
             {
               name: 'Valor Total',
               type: 'line',
-              yAxisIndex: 2, // 🔑 associação explícita ao Y2
+              yAxisIndex: 2, // Explicit binding to Y2 axis
               data: selectedMonths.map(
                 (m) => (monthlyData[m]?.total_value || 0) / 1000
-              ), // milhares
+              ), // thousands
             },
           ]
         : [
@@ -181,11 +183,9 @@ export const FinancialChart = ({
         }}
       >
         <Box>
-          <Typography variant="h6">
-            📊 Tendências de Folhas de Pagamento
-          </Typography>
+          <Typography variant="h6">{t('dashboard.chart.title')}</Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-            Evolução mensal das folhas por status e valor total
+            {t('dashboard.chart.subtitle')}
           </Typography>
         </Box>
 

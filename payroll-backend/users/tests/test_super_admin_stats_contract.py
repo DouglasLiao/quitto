@@ -19,6 +19,8 @@ composes the response (the API layer), which is the only legitimate place to
 know both domains.
 """
 
+import ast
+import inspect
 from datetime import timedelta
 from decimal import Decimal
 
@@ -26,6 +28,12 @@ import pytest
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
+
+import users.api.views as users_views
+import users.application.commands.user_service as user_service
+import users.application.queries.selectors as users_selectors
+import users.integration as users_integration
+from site_manage.infrastructure.models import Provider
 
 from testing.factories import (
     CompanyFactory,
@@ -246,7 +254,7 @@ def test_creating_a_provider_above_the_limit_returns_400(
     )
 
     assert response.status_code == 400
-    assert "Provider limit reached" in response.data["detail"]
+    assert response.data["error"]["message"] == "error.provider_limit_reached"
 
 
 def test_creating_a_provider_exactly_at_the_limit_is_blocked(
@@ -273,7 +281,7 @@ def test_a_company_without_a_subscription_cannot_create_a_provider():
     )
 
     assert response.status_code == 400
-    assert "Provider limit reached" in response.data["detail"]
+    assert response.data["error"]["message"] == "error.provider_limit_reached"
 
 
 def test_the_created_provider_belongs_to_the_admins_company(
@@ -284,8 +292,6 @@ def test_the_created_provider_belongs_to_the_admins_company(
     )
 
     assert response.status_code == 201
-    from site_manage.infrastructure.models import Provider
-
     assert (
         Provider.objects.get(name="Of The Company").company_id
         == company_with_limit.id
@@ -312,9 +318,6 @@ def test_an_invalid_payload_returns_400_before_the_limit_check(api_customer_admi
 
 def _imported_modules(module):
     """Every module imported by `module`, in any scope."""
-    import ast
-    import inspect
-
     tree = ast.parse(inspect.getsource(module))
     found = set()
 
@@ -329,9 +332,6 @@ def _imported_modules(module):
 
 def _late_imports(module):
     """Imports declared inside functions — the pattern T-11 eliminates."""
-    import ast
-    import inspect
-
     tree = ast.parse(inspect.getsource(module))
     late = []
 
@@ -352,9 +352,7 @@ def test_users_integration_does_not_import_site_manage():
     `users/integration.py` must not depend on `site_manage` again — neither at
     the top, nor (as it used to) inside the function, to escape the cycle.
     """
-    import users.integration as mod
-
-    imported = _imported_modules(mod)
+    imported = _imported_modules(users_integration)
 
     assert not any(m.startswith("site_manage") for m in imported), (
         f"users/integration.py imports site_manage again: {imported}"
@@ -362,9 +360,7 @@ def test_users_integration_does_not_import_site_manage():
 
 
 def test_users_integration_has_no_late_import_at_all():
-    import users.integration as mod
-
-    assert _late_imports(mod) == []
+    assert _late_imports(users_integration) == []
 
 
 def test_the_inner_layers_of_users_do_not_import_site_manage():
@@ -373,11 +369,7 @@ def test_the_inner_layers_of_users_do_not_import_site_manage():
     Only the API layer composes the two domains, and it does so through the
     `integration` interface.
     """
-    import users.application.commands.user_service as user_service
-    import users.application.queries.selectors as selectors
-    import users.integration as integration
-
-    for module in (selectors, user_service, integration):
+    for module in (users_selectors, user_service, users_integration):
         offenders = [
             m for m in _imported_modules(module) if m.startswith("site_manage")
         ]
@@ -387,9 +379,7 @@ def test_the_inner_layers_of_users_do_not_import_site_manage():
 
 
 def test_the_inner_layers_of_users_have_no_late_import():
-    import users.application.queries.selectors as selectors
-
-    assert _late_imports(selectors) == []
+    assert _late_imports(users_selectors) == []
 
 
 def test_the_users_api_composes_through_the_integration_interface():
@@ -399,10 +389,8 @@ def test_the_users_api_composes_through_the_integration_interface():
     the agreed public interface — not through the other app's models or
     selectors.
     """
-    import users.api.views as views
-
     from_site_manage = [
-        m for m in _imported_modules(views) if m.startswith("site_manage")
+        m for m in _imported_modules(users_views) if m.startswith("site_manage")
     ]
 
     assert "site_manage.integration" in from_site_manage

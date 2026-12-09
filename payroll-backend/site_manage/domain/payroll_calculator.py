@@ -11,10 +11,13 @@ IMPORTANT: this system targets PJ contracts, not CLT employment. "Overtime" and
 law backing.
 """
 
+import calendar
 from calendar import monthrange
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Dict
+
+from workalendar.america import Brazil
 
 # ==============================================================================
 # DEFAULT CONSTANTS (legacy / fallbacks)
@@ -144,6 +147,44 @@ def calculate_proportional_salary(
     return proportional_salary, worked_days, total_month_days
 
 
+def calculate_month_days(reference_month: str) -> tuple[int, int]:
+    """
+    Count business days and sundays+holidays in a month using the official
+    Brazilian calendar.
+
+    IMPORTANT: this system is PJ-only. Holidays are taken into account solely to
+    compute the contractual DSR, never for CLT labour obligations.
+
+    Args:
+        reference_month: month as YYYY-MM or MM/YYYY
+
+    Returns:
+        (business_days, sundays_and_holidays)
+    """
+    if "/" in reference_month:
+        month, year = map(int, reference_month.split("/"))
+    else:
+        year, month = map(int, reference_month.split("-"))
+
+    cal = Brazil()
+    _, num_days = calendar.monthrange(year, month)
+
+    business_days = 0
+    sundays = 0
+    holidays = 0
+
+    for day in range(1, num_days + 1):
+        current_date = datetime(year, month, day).date()
+        if current_date.weekday() == 6:
+            sundays += 1
+        elif cal.is_holiday(current_date):
+            holidays += 1
+        else:
+            business_days += 1
+
+    return business_days, sundays + holidays
+
+
 def calculate_worked_days(
     reference_month: str,
     absence_days: int = 0,
@@ -193,11 +234,6 @@ def calculate_worked_days(
         year, month = int(year), int(month)
 
     # Get total business days in month
-    # Import here to avoid a circular dependency
-    from site_manage.application.commands.payroll_service import calculate_month_days
-
-    # calculate_month_days returns (business_days, sundays_and_holidays)
-    # The function takes the reference as a string
     reference_str = (
         f"{month:02d}/{year}" if "/" in reference_month else f"{year}-{month:02d}"
     )

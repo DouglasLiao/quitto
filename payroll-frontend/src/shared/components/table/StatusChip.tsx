@@ -1,4 +1,5 @@
 import { Chip, type ChipProps } from '@mui/material'
+import { useI18n } from 'src/i18n'
 
 /**
  * Status types for different entities in the system
@@ -9,7 +10,7 @@ export type PayrollStatus = 'DRAFT' | 'CLOSED' | 'PAID'
 type AllStatusTypes = PaymentStatus | PayrollStatus
 
 interface StatusConfig {
-  label: string
+  labelKey: string
   color: ChipProps['color']
 }
 
@@ -18,13 +19,13 @@ interface StatusConfig {
  */
 const STATUS_CONFIG: Record<AllStatusTypes, StatusConfig> = {
   // Payment statuses
-  PENDING: { label: 'Pendente', color: 'warning' },
-  PAID: { label: 'Paga', color: 'success' },
-  CANCELLED: { label: 'Cancelada', color: 'error' },
+  PENDING: { labelKey: 'status.PENDING', color: 'warning' },
+  PAID: { labelKey: 'status.PAID', color: 'success' },
+  CANCELLED: { labelKey: 'status.CANCELLED', color: 'error' },
 
   // Payroll statuses
-  DRAFT: { label: 'Rascunho', color: 'warning' },
-  CLOSED: { label: 'Fechada', color: 'info' },
+  DRAFT: { labelKey: 'status.DRAFT', color: 'warning' },
+  CLOSED: { labelKey: 'status.CLOSED', color: 'info' },
 }
 
 interface StatusChipProps {
@@ -33,19 +34,19 @@ interface StatusChipProps {
   size?: 'small' | 'medium'
 }
 
-/**
- * Reusable status chip component with consistent styling across the app
- *
- * @example
- * <StatusChip status="PAID" />
- * <StatusChip status="DRAFT" label="Em edição" />
- */
 export const StatusChip = ({
   status,
   label,
   size = 'small',
 }: StatusChipProps) => {
+  const { t } = useI18n()
   const config = STATUS_CONFIG[status]
 
-  return <Chip label={label || config.label} color={config.color} size={size} />
+  return (
+    <Chip
+      label={label || t(config.labelKey)}
+      color={config.color}
+      size={size}
+    />
+  )
 }

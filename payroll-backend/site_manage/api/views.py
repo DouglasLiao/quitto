@@ -14,9 +14,10 @@ import logging
 from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
 
+from dateutil.relativedelta import relativedelta
 from django.db import transaction
-from django.db.models import Q
-from django.http import HttpResponse
+from django.db.models import Count, Q, Sum
+from django.http import Http404, HttpResponse
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
@@ -24,6 +25,18 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from django.shortcuts import get_object_or_404
+from rest_framework.exceptions import (
+    APIException,
+    NotFound,
+    PermissionDenied,
+    ValidationError,
+)
+from core.messages import ErrorMessages, SuccessMessages
+
+
+class ConflictError(APIException):
+    status_code = status.HTTP_409_CONFLICT
+    default_code = "conflict"
 
 from site_manage.api.serializers import (
     PayrollConfigurationSerializer,
@@ -35,9 +48,11 @@ from site_manage.api.serializers import (
     ProviderSerializer,
 )
 from site_manage.application.commands.email_service import EmailService
+from site_manage.application.commands.excel_service import ExcelService
 from site_manage.application.commands.payroll_config_service import (
     PayrollConfigService,
 )
+from site_manage.application.commands.report_service import ReportService
 from site_manage.application.commands.payroll_service import PayrollService
 from site_manage.application.queries.selectors import (
     dashboard_stats_for_company,
@@ -127,12 +142,7 @@ class ProviderListCreateAPIView(APIView):
                     company_id=company.id
                 ),
             ):
-                return Response(
-                    {
-                        "detail": "Provider limit reached. Upgrade your plan to add more."
-                    },
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
+                raise ValidationError(ErrorMessages.PROVIDER_LIMIT_REACHED)
             serializer.save(company=company)
         else:
             serializer.save()
@@ -163,9 +173,7 @@ class ProviderDetailAPIView(APIView):
     def get(self, request, pk, *args, **kwargs):
         provider = self.get_object(request, pk)
         if not provider:
-            return Response(
-                {"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND
-            )
+            raise NotFound(ErrorMessages.PROVIDER_NOT_FOUND)
 
         serializer = ProviderSerializer(provider)
         return Response(serializer.data, status=status.HTTP_200_OK)
@@ -173,35 +181,27 @@ class ProviderDetailAPIView(APIView):
     def put(self, request, pk, *args, **kwargs):
         provider = self.get_object(request, pk)
         if not provider:
-            return Response(
-                {"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND
-            )
+            raise NotFound(ErrorMessages.PROVIDER_NOT_FOUND)
 
         serializer = ProviderSerializer(provider, data=request.data)
-        if serializer.is_valid():
-            serializer.save()
-            return Response(serializer.data)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data)
 
     def patch(self, request, pk, *args, **kwargs):
         provider = self.get_object(request, pk)
         if not provider:
-            return Response(
-                {"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND
-            )
+            raise NotFound(ErrorMessages.PROVIDER_NOT_FOUND)
 
         serializer = ProviderSerializer(provider, data=request.data, partial=True)
-        if serializer.is_valid():
-            serializer.save()
-            return Response(serializer.data)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data)
 
     def delete(self, request, pk, *args, **kwargs):
         provider = self.get_object(request, pk)
         if not provider:
-            return Response(
-                {"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND
-            )
+            raise NotFound(ErrorMessages.PROVIDER_NOT_FOUND)
 
         provider.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
@@ -222,29 +222,21 @@ class ProviderBulkVTFareAPIView(APIView):
     def post(self, request, *args, **kwargs):
         raw = request.data.get("vt_fare")
         if raw is None or str(raw).strip() == "":
-            return Response(
-                {"vt_fare": ["This field is required."]},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+            raise ValidationError({"vt_fare": [ErrorMessages.VALIDATION_REQUIRED]})
 
         try:
             fare = Decimal(str(raw))
         except (InvalidOperation, TypeError):
-            return Response(
-                {"vt_fare": ["Invalid value."]},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+            raise ValidationError({"vt_fare": [ErrorMessages.VALIDATION_INVALID_VALUE]})
 
         if fare < 0:
-            return Response(
-                {"vt_fare": ["The value cannot be negative."]},
-                status=status.HTTP_400_BAD_REQUEST,
+            raise ValidationError(
+                {"vt_fare": [ErrorMessages.VALIDATION_NEGATIVE_VALUE]}
             )
         # DecimalField(max_digits=5, decimal_places=2): 999.99 at most.
         if fare >= Decimal("1000"):
-            return Response(
-                {"vt_fare": ["The value exceeds the allowed limit (999.99)."]},
-                status=status.HTTP_400_BAD_REQUEST,
+            raise ValidationError(
+                {"vt_fare": [ErrorMessages.PROVIDER_VT_FARE_LIMIT_EXCEEDED]}
             )
 
         with transaction.atomic():
@@ -315,8 +307,6 @@ class PayrollDetailAPIView(APIView):
     permission_classes = [IsAuthenticated, IsCustomerAdminOrReadOnly]
 
     def get_object(self, request, pk):
-        from django.http import Http404
-
         try:
             return payroll_list_for_user(user=request.user).get(pk=pk)
         except Payroll.DoesNotExist:
@@ -353,13 +343,7 @@ class PayrollDetailAPIView(APIView):
     def delete(self, request, pk, *args, **kwargs):
         instance = self.get_object(request, pk)
         if str(instance.status) != "DRAFT":
-            return Response(
-                {
-                    "error": "Only draft (DRAFT) payrolls can be deleted. "
-                    "Closed or paid payrolls preserve the history."
-                },
-                status=status.HTTP_409_CONFLICT,
-            )
+            raise ConflictError(ErrorMessages.PAYROLL_DELETE_ONLY_DRAFT)
         instance.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -374,29 +358,18 @@ class PayrollCalculateAPIView(APIView):
 
     def post(self, request, *args, **kwargs):
         if request.user.role != "CUSTOMER_ADMIN":
-            return Response(
-                {"error": "Only a Customer Admin can create payrolls."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
+            raise PermissionDenied(ErrorMessages.PAYROLL_CREATE_ADMIN_ONLY)
 
         serializer = PayrollCreateSerializer(data=request.data)
-        if not serializer.is_valid():
-            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        serializer.is_valid(raise_exception=True)
 
         provider_id = serializer.validated_data["provider_id"]
         try:
             provider = Provider.objects.get(id=provider_id)
             if provider.company != request.user.company:
-                return Response(
-                    {
-                        "error": "You do not have permission to create a payroll for this provider."
-                    },
-                    status=status.HTTP_403_FORBIDDEN,
-                )
+                raise PermissionDenied(ErrorMessages.PAYROLL_CREATE_PROVIDER_FORBIDDEN)
         except Provider.DoesNotExist:
-            return Response(
-                {"error": "Provider not found."}, status=status.HTTP_404_NOT_FOUND
-            )
+            raise NotFound(ErrorMessages.PROVIDER_NOT_FOUND)
 
         try:
             payroll = PayrollService().create_payroll(
@@ -411,8 +384,8 @@ class PayrollCalculateAPIView(APIView):
                 manual_discounts=serializer.validated_data.get("manual_discounts", 0),
                 notes=serializer.validated_data.get("notes", ""),
             )
-        except ValueError as e:
-            return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        except ValueError:
+            raise ValidationError(ErrorMessages.PAYROLL_OPERATION_FAILED)
 
         return Response(
             PayrollDetailSerializer(payroll).data, status=status.HTTP_201_CREATED
@@ -429,27 +402,20 @@ class PayrollCloseAPIView(APIView):
 
     def post(self, request, pk, *args, **kwargs):
         if request.user.role != "CUSTOMER_ADMIN":
-            return Response(
-                {"error": "Only a Customer Admin can close payrolls."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
+            raise PermissionDenied(ErrorMessages.PAYROLL_CLOSE_ADMIN_ONLY)
 
         try:
             payroll = payroll_list_for_user(user=request.user).get(pk=pk)
         except Payroll.DoesNotExist:
-            return Response(
-                {"error": "Payroll not found."}, status=status.HTTP_404_NOT_FOUND
-            )
+            raise NotFound(ErrorMessages.PAYROLL_NOT_FOUND)
 
         if payroll.provider.company != request.user.company:
-            return Response(
-                {"error": "Permission denied."}, status=status.HTTP_403_FORBIDDEN
-            )
+            raise PermissionDenied(ErrorMessages.PERMISSION_DENIED)
 
         try:
             payroll = PayrollService().close_payroll(payroll_id=payroll.id)
-        except ValueError as e:
-            return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        except ValueError:
+            raise ValidationError(ErrorMessages.PAYROLL_OPERATION_FAILED)
 
         return Response(
             PayrollDetailSerializer(payroll).data, status=status.HTTP_200_OK
@@ -466,22 +432,17 @@ class PayrollMarkPaidAPIView(APIView):
 
     def post(self, request, pk, *args, **kwargs):
         if request.user.role != "CUSTOMER_ADMIN":
-            return Response(
-                {"error": "Only a Customer Admin can mark a payroll as paid."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
+            raise PermissionDenied(ErrorMessages.PAYROLL_PAY_ADMIN_ONLY)
 
         try:
             payroll = payroll_list_for_user(user=request.user).get(pk=pk)
         except Payroll.DoesNotExist:
-            return Response(
-                {"error": "Payroll not found."}, status=status.HTTP_404_NOT_FOUND
-            )
+            raise NotFound(ErrorMessages.PAYROLL_NOT_FOUND)
 
         try:
             payroll = PayrollService().mark_as_paid(payroll_id=payroll.id)
-        except ValueError as e:
-            return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        except ValueError:
+            raise ValidationError(ErrorMessages.PAYROLL_OPERATION_FAILED)
 
         return Response(
             PayrollDetailSerializer(payroll).data, status=status.HTTP_200_OK
@@ -498,22 +459,17 @@ class PayrollReopenAPIView(APIView):
 
     def post(self, request, pk, *args, **kwargs):
         if request.user.role != "CUSTOMER_ADMIN":
-            return Response(
-                {"error": "Only a Customer Admin can reopen a payroll."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
+            raise PermissionDenied(ErrorMessages.PAYROLL_REOPEN_ADMIN_ONLY)
 
         try:
             payroll = payroll_list_for_user(user=request.user).get(pk=pk)
         except Payroll.DoesNotExist:
-            return Response(
-                {"error": "Payroll not found."}, status=status.HTTP_404_NOT_FOUND
-            )
+            raise NotFound(ErrorMessages.PAYROLL_NOT_FOUND)
 
         try:
             payroll = PayrollService().reopen_payroll(payroll_id=payroll.id)
-        except ValueError as e:
-            return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        except ValueError:
+            raise ValidationError(ErrorMessages.PAYROLL_OPERATION_FAILED)
 
         return Response(
             PayrollDetailSerializer(payroll).data, status=status.HTTP_200_OK
@@ -539,34 +495,24 @@ class PayrollTransitionAPIView(APIView):
 
     def post(self, request, pk, *args, **kwargs):
         if request.user.role != "CUSTOMER_ADMIN":
-            return Response(
-                {"error": "Only a Customer Admin can change a payroll's state."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
+            raise PermissionDenied(ErrorMessages.PAYROLL_TRANSITION_ADMIN_ONLY)
 
         method_name = self._ACTIONS.get(request.data.get("action"))
         if method_name is None:
-            return Response(
-                {"error": "Invalid action. Use: close, mark-paid or reopen."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+            raise ValidationError(ErrorMessages.PAYROLL_INVALID_ACTION)
 
         try:
             payroll = payroll_list_for_user(user=request.user).get(pk=pk)
         except Payroll.DoesNotExist:
-            return Response(
-                {"error": "Payroll not found."}, status=status.HTTP_404_NOT_FOUND
-            )
+            raise NotFound(ErrorMessages.PAYROLL_NOT_FOUND)
 
         if payroll.provider.company != request.user.company:
-            return Response(
-                {"error": "Permission denied."}, status=status.HTTP_403_FORBIDDEN
-            )
+            raise PermissionDenied(ErrorMessages.PERMISSION_DENIED)
 
         try:
             payroll = getattr(PayrollService(), method_name)(payroll_id=payroll.id)
-        except ValueError as e:
-            return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        except ValueError:
+            raise ValidationError(ErrorMessages.PAYROLL_OPERATION_FAILED)
 
         return Response(
             PayrollDetailSerializer(payroll).data, status=status.HTTP_200_OK
@@ -582,8 +528,6 @@ class PayrollExportFileAPIView(APIView):
     permission_classes = [IsAuthenticated, IsCustomerAdminOrReadOnly]
 
     def get(self, request, pk, *args, **kwargs):
-        from site_manage.application.commands.excel_service import ExcelService
-
         try:
             payroll = payroll_list_for_user(user=request.user).get(pk=pk)
             excel_service = ExcelService()
@@ -597,17 +541,10 @@ class PayrollExportFileAPIView(APIView):
             response["Content-Disposition"] = f'attachment; filename="{filename}"'
             return response
         except Payroll.DoesNotExist:
-            return Response(
-                {"error": "Payroll not found."}, status=status.HTTP_404_NOT_FOUND
-            )
+            raise NotFound(ErrorMessages.PAYROLL_NOT_FOUND)
         except ValueError as e:
-            # Domain error (a message we wrote ourselves, no internal detail).
-            # The 500 status is preserved on purpose: see the T-08 note in
-            # REFACTORING_PLAN - changing it to 400 belongs to T-12.
             logger.warning("Domain failure exporting payroll %s: %s", pk, e)
-            return Response(
-                {"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR
-            )
+            raise APIException(ErrorMessages.REPORT_GENERATION_FAILED)
 
 
 class PayrollMonthlyReportAPIView(APIView):
@@ -619,19 +556,12 @@ class PayrollMonthlyReportAPIView(APIView):
     permission_classes = [IsAuthenticated, IsCustomerAdminOrReadOnly]
 
     def get(self, request, *args, **kwargs):
-        from site_manage.application.commands.report_service import ReportService
-
         reference_month = request.query_params.get("reference_month")
 
         if not reference_month:
-            return Response(
-                {"error": "The reference_month parameter is required"},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+            raise ValidationError(ErrorMessages.REPORT_REFERENCE_MONTH_REQUIRED)
         if request.user.role != "CUSTOMER_ADMIN":
-            return Response(
-                {"error": "Customer Admin only."}, status=status.HTTP_403_FORBIDDEN
-            )
+            raise PermissionDenied(ErrorMessages.CUSTOMER_ADMIN_ONLY)
 
         try:
             file_content = ReportService().generate_monthly_summary(
@@ -650,9 +580,7 @@ class PayrollMonthlyReportAPIView(APIView):
                 reference_month,
                 e,
             )
-            return Response(
-                {"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR
-            )
+            raise APIException(ErrorMessages.REPORT_GENERATION_FAILED)
 
 
 class PayrollEmailReportAPIView(APIView):
@@ -664,20 +592,13 @@ class PayrollEmailReportAPIView(APIView):
     permission_classes = [IsAuthenticated, IsCustomerAdminOrReadOnly]
 
     def post(self, request, *args, **kwargs):
-        from site_manage.application.commands.report_service import ReportService
-
         reference_month = request.data.get("reference_month")
         email_address = request.data.get("email") or request.user.email
 
         if not reference_month or not email_address:
-            return Response(
-                {"error": "Reference month and email are required."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+            raise ValidationError(ErrorMessages.REPORT_MONTH_AND_EMAIL_REQUIRED)
         if request.user.role != "CUSTOMER_ADMIN":
-            return Response(
-                {"error": "Customer Admin only."}, status=status.HTTP_403_FORBIDDEN
-            )
+            raise PermissionDenied(ErrorMessages.CUSTOMER_ADMIN_ONLY)
 
         try:
             file_content = ReportService().generate_monthly_summary(
@@ -694,11 +615,13 @@ class PayrollEmailReportAPIView(APIView):
                 content_type="text/csv",
             )
             if success:
-                return Response({"message": f"Sent to {email_address}."})
-            return Response(
-                {"error": "Failed to send."},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            )
+                return Response(
+                    {
+                        "message": SuccessMessages.REPORT_EMAIL_SENT,
+                        "email": email_address,
+                    }
+                )
+            raise APIException(ErrorMessages.REPORT_EMAIL_FAILED)
         except ValueError as e:
             logger.warning(
                 "Report delivery refused (company=%s, month=%s): %s",
@@ -706,9 +629,7 @@ class PayrollEmailReportAPIView(APIView):
                 reference_month,
                 e,
             )
-            return Response(
-                {"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR
-            )
+            raise APIException(ErrorMessages.REPORT_GENERATION_FAILED)
 
 
 class PayrollStatsAPIView(APIView):
@@ -751,12 +672,7 @@ class DashboardView(APIView):
         user = request.user
 
         if user.role != "CUSTOMER_ADMIN":
-            return Response(
-                {
-                    "error": "Access denied. Only Customer Admin can access the dashboard."
-                },
-                status=status.HTTP_403_FORBIDDEN,
-            )
+            raise PermissionDenied(ErrorMessages.DASHBOARD_ADMIN_ONLY)
 
         # Parse period filters
         period = request.GET.get("period", "30d")
@@ -768,10 +684,7 @@ class DashboardView(APIView):
                 start = datetime.strptime(start_date, "%Y-%m-%d").date()
                 end = datetime.strptime(end_date, "%Y-%m-%d").date()
             except ValueError:
-                return Response(
-                    {"error": "Invalid date format. Use YYYY-MM-DD"},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
+                raise ValidationError(ErrorMessages.INVALID_DATE_FORMAT)
         else:
             # T-09: `datetime.now()` returns the process' local time, ignoring
             # USE_TZ=True and TIME_ZONE. Close to midnight that shifted the
@@ -785,8 +698,6 @@ class DashboardView(APIView):
         # Work out the months inside the period
         months_in_range = None
         if start:
-            from dateutil.relativedelta import relativedelta
-
             months_in_range = []
             current = start.replace(day=1)
             end_month = end.replace(day=1)
@@ -798,10 +709,6 @@ class DashboardView(APIView):
         stats = dashboard_stats_for_company(company_id=user.company.id)
 
         # Monthly aggregation
-        from decimal import Decimal
-
-        from django.db.models import Count, Sum
-
         company_payrolls = Payroll.objects.filter(provider__company=user.company)
         if months_in_range:
             company_payrolls = company_payrolls.filter(
@@ -989,10 +896,7 @@ class PayrollMathTemplateDetailAPIView(APIView):
     def put(self, request, pk):
         template = self._get_object(pk)
         if getattr(template, "is_default", False):
-            return Response(
-                {"error": "The system default template cannot be changed."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
+            raise PermissionDenied(ErrorMessages.TEMPLATE_DEFAULT_IMMUTABLE)
         serializer = PayrollMathTemplateSerializer(template, data=request.data)
         serializer.is_valid(raise_exception=True)
         serializer.save()
@@ -1001,10 +905,7 @@ class PayrollMathTemplateDetailAPIView(APIView):
     def patch(self, request, pk):
         template = self._get_object(pk)
         if getattr(template, "is_default", False):
-            return Response(
-                {"error": "The system default template cannot be changed."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
+            raise PermissionDenied(ErrorMessages.TEMPLATE_DEFAULT_IMMUTABLE)
         serializer = PayrollMathTemplateSerializer(
             template, data=request.data, partial=True
         )
@@ -1015,10 +916,7 @@ class PayrollMathTemplateDetailAPIView(APIView):
     def delete(self, request, pk):
         template = self._get_object(pk)
         if getattr(template, "is_default", False):
-            return Response(
-                {"error": "The system default template cannot be deleted."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
+            raise PermissionDenied(ErrorMessages.TEMPLATE_DEFAULT_UNDELETABLE)
         template.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -1095,22 +993,17 @@ class PayrollConfigurationApplyTemplateAPIView(APIView):
         template_id = request.data.get("template_id")
 
         if not company_id or not template_id:
-            return Response(
-                {"error": "company_id and template_id are required"},
-                status=status.HTTP_400_BAD_REQUEST,
+            raise ValidationError(
+                ErrorMessages.CONFIG_APPLY_TEMPLATE_PARAMS_REQUIRED
             )
 
         company = company_get_by_id(company_id=company_id)
         template = math_template_get_by_id(template_id=template_id)
 
         if not company:
-            return Response(
-                {"error": "Company not found."}, status=status.HTTP_404_NOT_FOUND
-            )
+            raise NotFound(ErrorMessages.COMPANY_NOT_FOUND)
         if not template:
-            return Response(
-                {"error": "Template not found."}, status=status.HTTP_404_NOT_FOUND
-            )
+            raise NotFound(ErrorMessages.TEMPLATE_NOT_FOUND)
 
         config = PayrollConfigService.apply_template(company=company, template=template)
         return Response(

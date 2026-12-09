@@ -1,14 +1,14 @@
 name: Frontend CI
 
-# Antes disto, nada do frontend rodava em PR — e foi o que permitiu a dívida
-# medida na auditoria (docs/audit/FRONTEND_AUDIT.md): o lint acumulou 398
-# problemas (F-02) e a cobertura era de 1,72%, com `test:coverage` sem provider
-# instalado (F-01). Rodar em Linux também elimina a armadilha de caminho do
-# Windows descrita em F-01 (letra de drive minúscula faz o Vitest reportar zero
-# testes sem explicar por quê).
+# Before this, nothing in the frontend ran on PR — which allowed the debt
+# measured in the audit (docs/audit/FRONTEND_AUDIT.md): lint accumulated 398
+# issues (F-02) and coverage was 1.72%, with `test:coverage` missing its
+# provider (F-01). Running on Linux also avoids the Windows path gotcha
+# described in F-01 (lowercase drive letter causes Vitest to report zero tests
+# without explaining why).
 #
-# Roda os três workspaces do monorepo npm. Nada aqui precisa de segredo:
-# VITE_API_BASE_URL é um valor de build público e o backend não é chamado.
+# Runs all three npm monorepo workspaces. Nothing here needs secrets:
+# VITE_API_BASE_URL is a public build value and the backend is not called.
 
 on:
   push:
@@ -40,8 +40,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # Build de produção falha sem esta variável, de propósito
-  # (payroll-frontend/src/shared/api/client.ts). Valor público de CI.
+  # Production build intentionally fails without this variable
+  # (payroll-frontend/src/shared/api/client.ts). Public CI value.
   VITE_API_BASE_URL: "http://localhost:8000/"
 
 jobs:
@@ -60,15 +60,15 @@ jobs:
           node-version: "24"
           cache: "npm"
 
-      # `npm ci` respeita o package-lock.json e instala os 3 workspaces.
-      # Cypress baixa um binário grande que nenhum passo aqui usa (os testes de
-      # componente exigem navegador; ver "Não coberto" abaixo), então é pulado.
+      # `npm ci` respects package-lock.json and installs all 3 workspaces.
+      # Cypress downloads a large binary that no step here uses (component
+      # tests require a browser; see "Not covered" below), so it is skipped.
       - name: Install
         run: npm ci
         env:
           CYPRESS_INSTALL_BINARY: "0"
 
-      # ── 1. Tipos ──────────────────────────────────────────────────────────
+      # ── 1. Types ──────────────────────────────────────────────────────────
       - name: Typecheck frontend (tsc -b)
         working-directory: payroll-frontend
         run: npx tsc -b
@@ -78,9 +78,9 @@ jobs:
         run: npx tsc -b
 
       # ── 2. Lint ───────────────────────────────────────────────────────────
-      # Bloqueante desde o primeiro dia: ao contrário do backend, aqui a dívida
-      # de lint foi zerada antes de ligar o CI (398 -> 0 erros), então um gate
-      # vermelho significa regressão nova, não herança.
+      # Blocking from day one: unlike the backend, lint debt here was zeroed
+      # before enabling CI (398 -> 0 errors), so a red gate means a new
+      # regression, not legacy debt.
       - name: ESLint frontend
         working-directory: payroll-frontend
         run: npx eslint .
@@ -89,18 +89,18 @@ jobs:
         working-directory: payroll-landing-page
         run: npx eslint .
 
-      # ── 3. Formatação consistente entre os workspaces ────────────────────
+      # ── 3. Consistent formatting across workspaces ────────────────────────
       - name: Prettier (check)
         run: npx prettier --check "payroll-*/src/**/*.{ts,tsx}"
 
-      # ── 4. Testes com gate de cobertura ──────────────────────────────────
-      # Os thresholds vivem em payroll-frontend/vitest.config.ts para que
-      # `npm run test:coverage` local e o CI apliquem exatamente o mesmo gate.
-      - name: Vitest (+ gate de cobertura)
+      # ── 4. Tests with coverage gate ───────────────────────────────────────
+      # Thresholds live in payroll-frontend/vitest.config.ts so local
+      # `npm run test:coverage` and CI apply the exact same gate.
+      - name: Vitest (+ coverage gate)
         working-directory: payroll-frontend
         run: npx vitest run --coverage
 
-      - name: Publicar relatório de cobertura
+      - name: Upload coverage report
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -109,7 +109,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      # ── 5. Build de produção dos dois apps ───────────────────────────────
+      # ── 5. Production build of both apps ──────────────────────────────────
       - name: Build frontend
         working-directory: payroll-frontend
         run: npx vite build
@@ -118,9 +118,9 @@ jobs:
         working-directory: payroll-landing-page
         run: npx vite build
 
-# ── Não coberto por este workflow (deliberado) ──────────────────────────────
-# • Cypress component tests (cypress/component/*.cy.tsx) e Playwright e2e
-#   (e2e/*.spec.ts) exigem navegador e, no caso do e2e, o stack de backend de
-#   pé. Rodá-los aqui exigiria subir docker-compose e tornaria o CI lento e
-#   intermitente. Ficam para um workflow próprio, agendado ou manual.
-# • Os 2 specs Playwright existentes não foram validados na auditoria.
+# ── Not covered by this workflow (intentional) ────────────────────────────────
+# • Cypress component tests (cypress/component/*.cy.tsx) and Playwright e2e
+#   (e2e/*.spec.ts) require a browser and, for e2e, a running backend stack.
+#   Running them here would require spinning up docker-compose and make CI slow
+#   and flaky. They belong in a dedicated, scheduled, or manual workflow.
+# • The 2 existing Playwright specs were not validated during the audit.

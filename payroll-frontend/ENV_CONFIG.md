@@ -1,90 +1,90 @@
 # Environment Variables Configuration
 
-Este projeto utiliza variáveis de ambiente para configuração, permitindo diferentes configurações para desenvolvimento e produção.
+This project uses environment variables for configuration, allowing different settings for development and production.
 
-## Configuração Local (Desenvolvimento)
+## Local Setup (Development)
 
-1. Copie o arquivo de exemplo:
+1. Copy the example file:
 
 ```bash
 cp .env.example .env
 ```
 
-2. O arquivo `.env` já está configurado para desenvolvimento local:
+2. The `.env` file is already configured for local development:
 
 ```env
 VITE_API_BASE_URL=http://localhost:8000
 VITE_APP_ENV=development
 ```
 
-## Configuração de Produção
+## Production Setup
 
-1. Crie um arquivo `.env.production`:
+1. Create a `.env.production` file:
 
 ```bash
 cp .env.production.example .env.production
 ```
 
-2. Atualize com a URL da sua API de produção:
+2. Update it with your production API URL:
 
 ```env
-VITE_API_BASE_URL=https://seudominio.com/api
+VITE_API_BASE_URL=https://yourdomain.com/api
 VITE_APP_ENV=production
 ```
 
-## Variáveis Disponíveis
+## Available Variables
 
 ### `VITE_API_BASE_URL`
 
-- **Descrição**: URL base da API backend
-- **Desenvolvimento**: `http://localhost:8000/api`
-- **Produção**: URL do seu servidor de produção
-- **Obrigatório**: Não (fallback para localhost)
+- **Description**: Backend API base URL
+- **Development**: `http://localhost:8000/api`
+- **Production**: Your production server URL
+- **Required**: No (falls back to localhost)
 
 ### `VITE_APP_ENV`
 
-- **Descrição**: Ambiente da aplicação
-- **Valores**: `development` | `production`
-- **Obrigatório**: Não
+- **Description**: Application environment
+- **Values**: `development` | `production`
+- **Required**: No
 
-## Build para Produção
+## Production Build
 
-Ao fazer build para produção, o Vite automaticamente usará as variáveis do `.env.production`:
+When building for production, Vite will automatically use variables from `.env.production`:
 
 ```bash
 npm run build
 ```
 
-## Segurança
+## Security
 
-⚠️ **IMPORTANTE**:
+**IMPORTANT**:
 
-- Nunca commite arquivos `.env` ou `.env.production` no Git
-- Apenas os arquivos `.example` devem ser commitados
-- Variáveis com prefixo `VITE_` são expostas no código do cliente
-- Não coloque informações sensíveis (senhas, tokens) em variáveis `VITE_*`
+- Never commit `.env` or `.env.production` files to Git
+- Only `.example` files should be committed
+- Variables prefixed with `VITE_` are exposed in client-side code
+- Do not put sensitive information (passwords, tokens) in `VITE_*` variables
 
-## Acesso no Código
+## Accessing in Code
 
 ```typescript
-// Acessar variáveis de ambiente
+// Access environment variables
 const apiUrl = import.meta.env.VITE_API_BASE_URL
 const env = import.meta.env.VITE_APP_ENV
 
-// Verificar modo
+// Check mode
 const isDev = import.meta.env.DEV
 const isProd = import.meta.env.PROD
 ```
 
 ## Troubleshooting
 
-### Variável não está sendo lida
+### Variable is not being read
 
-1. Certifique-se que a variável tem o prefixo `VITE_`
-2. Reinicie o servidor de desenvolvimento após alterar `.env`
-3. Limpe o cache: `rm -rf node_modules/.vite`
+1. Make sure the variable has the `VITE_` prefix
+2. Restart the dev server after changing `.env`
+3. Clear cache: `rm -rf node_modules/.vite`
 
-### Build de produção não usa variáveis corretas
+### Production build does not use correct variables
 
-1. Verifique se `.env.production` existe
-2. Certifique-se que está usando `npm run build` (não `npm run dev`)
+1. Check if `.env.production` exists
+2. Make sure you are running `npm run build` (not `npm run dev`)

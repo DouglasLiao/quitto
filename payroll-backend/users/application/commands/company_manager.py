@@ -7,6 +7,7 @@ from django.db import transaction
 from django.template.loader import render_to_string
 from django.utils import timezone
 
+from app_emails.services import EmailSender
 from site_manage.integration import create_default_payroll_config
 from users.application.commands.user_service import (
     CompanyAlreadyActiveError,
@@ -169,8 +170,6 @@ class CompanyManager:
     @staticmethod
     def notify_registration(*, company: Company, user: User) -> None:
         try:
-            from app_emails.services import EmailSender
-
             sender = EmailSender()
             super_admins = User.objects.filter(role=UserRole.SUPER_ADMIN).values_list(
                 "email", flat=True
@@ -216,8 +215,6 @@ class CompanyManager:
     @staticmethod
     def notify_approval(*, company: Company) -> None:
         try:
-            from app_emails.services import EmailSender
-
             admin_user = company.users.filter(role=UserRole.CUSTOMER_ADMIN).first()
             if admin_user and admin_user.email:
                 EmailSender().send_email(
@@ -245,8 +242,6 @@ class CompanyManager:
     @staticmethod
     def notify_rejection(*, company: Company) -> None:
         try:
-            from app_emails.services import EmailSender
-
             admin_user = company.users.filter(role=UserRole.CUSTOMER_ADMIN).first()
             if admin_user and admin_user.email:
                 EmailSender().send_email(

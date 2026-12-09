@@ -34,15 +34,16 @@ import {
 } from 'src/features/payroll/api/payrollApi'
 import { getProviders } from 'src/features/providers/api/providerApi'
 import { PageContainer, PageHeader } from 'src/shared/components/layout'
+import { useI18n } from 'src/i18n'
 
 /**
- * Quantos prestadores carregar para o seletor do formulário. Entra na chave de
- * cache (queryKeys.providers.full) para não colidir com a lista de 1000 que a
- * tela de Configurações usa.
+ * Number of providers loaded for the form selector. Uses its own cache key
+ * (`queryKeys.providers.full`) so it does not collide with Settings' 1000-item list.
  */
 const PROVIDERS_PAGE_SIZE = 100
 
 const Payrolls = () => {
+  const { t } = useI18n()
   const [openForm, setOpenForm] = useState(false)
   const [openDetail, setOpenDetail] = useState(false)
   const [selectedPayroll, setSelectedPayroll] = useState<number | null>(null)
@@ -83,25 +84,14 @@ const Payrolls = () => {
   })
 
   /**
-   * Invalida folhas (lista + detalhe) de uma vez.
-   *
-   * Substitui o par `setQueryData` + `invalidateQueries` que existia em cada
-   * mutation: o invalidate disparava refetch imediato e descartava a
-   * atualização manual, então as ~30 linhas de update otimista eram trabalho
-   * jogado fora — e a chave `['payrolls', filters, page, rowsPerPage]`
-   * replicava à mão a composição interna de usePaginatedListQuery (F-09).
+   * Invalidate payroll queries (list + detail) together (F-09).
    */
   const invalidatePayrolls = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: queryKeys.payrolls.all })
   }, [queryClient])
 
   /**
-   * Opções compartilhadas pelas transições de status da folha.
-   *
-   * close/markAsPaid/reopen eram três blocos textualmente idênticos de ~35
-   * linhas, variando apenas a mensagem de sucesso (F-09). É uma fábrica de
-   * options — não um hook — para que os três useMutation continuem sendo
-   * chamadas diretas e incondicionais no corpo do componente.
+   * Shared options factory for payroll status transitions (F-09).
    */
   const statusMutationOptions = (
     mutationFn: (id: number) => Promise<PayrollDetail>,
@@ -116,13 +106,13 @@ const Payrolls = () => {
   })
 
   const closeMutation = useMutation(
-    statusMutationOptions(closePayroll, 'Folha fechada com sucesso!')
+    statusMutationOptions(closePayroll, t('payroll.closedSuccess'))
   )
   const markPaidMutation = useMutation(
-    statusMutationOptions(markPayrollAsPaid, 'Folha marcada como paga!')
+    statusMutationOptions(markPayrollAsPaid, t('payroll.paidSuccess'))
   )
   const reopenMutation = useMutation(
-    statusMutationOptions(reopenPayroll, 'Folha reaberta com sucesso!')
+    statusMutationOptions(reopenPayroll, t('payroll.reopenedSuccess'))
   )
 
   const createMutation = useMutation({
@@ -130,10 +120,9 @@ const Payrolls = () => {
     onSuccess: () => {
       invalidatePayrolls()
       setOpenForm(false)
-      toast.success('Folha criada com sucesso!')
+      toast.success(t('payroll.createdSuccess'))
     },
-    // extractApiError mostra a mensagem real do backend em vez de
-    // "Request failed with status code 400" (F-08).
+    // extractApiError surfaces the backend envelope message (F-08).
     onError: (error) => toast.error(extractApiError(error)),
   })
 
@@ -149,7 +138,7 @@ const Payrolls = () => {
       invalidatePayrolls()
       setEditingPayroll(null)
       setOpenForm(false)
-      toast.success('Folha atualizada com sucesso!')
+      toast.success(t('payroll.updatedSuccess'))
     },
     onError: (error) => toast.error(extractApiError(error)),
   })
@@ -176,28 +165,27 @@ const Payrolls = () => {
   const handleDownloadFile = async (id: number) => {
     try {
       await downloadPayrollFile(id)
-      toast.success('Arquivo baixado com sucesso!')
+      toast.success(t('payroll.downloadSuccess'))
     } catch {
-      toast.error('Erro ao baixar arquivo')
+      toast.error(t('payroll.downloadError'))
     }
   }
 
-  // getPayrolls() já declara Promise<PaginatedResponse<Payroll>>, então o
-  // `as any` que existia aqui descartava uma tipagem correta (F-15).
+  // getPayrolls() already declares Promise<PaginatedResponse<Payroll>> (F-15).
   const rawList: Payroll[] = payrollsData?.results ?? []
 
   return (
     <PageContainer>
       <PageHeader
-        title="Folhas de Pagamento"
-        subtitle="Emissão, fechamento e pagamento das folhas"
+        title={t('payroll.title')}
+        subtitle={t('payroll.subtitle')}
         actions={
           <Button
             variant="contained"
             startIcon={<Add />}
             onClick={() => setOpenForm(true)}
           >
-            Nova Folha
+            {t('payroll.newPayroll')}
           </Button>
         }
       />
@@ -220,11 +208,19 @@ const Payrolls = () => {
           loading={isLoading}
           keyExtractor={(p) => p.id}
           columns={[
-            { id: 'provider', label: 'Prestador', accessor: 'provider_name' },
-            { id: 'month', label: 'Mês', accessor: 'reference_month' },
+            {
+              id: 'provider',
+              label: t('payroll.provider'),
+              accessor: 'provider_name',
+            },
+            {
+              id: 'month',
+              label: t('payroll.month'),
+              accessor: 'reference_month',
+            },
             {
               id: 'status',
-              label: 'Status',
+              label: t('common.status'),
               render: (p) => (
                 <StatusChip
                   status={p.status as 'DRAFT' | 'CLOSED' | 'PAID'}
@@ -234,13 +230,13 @@ const Payrolls = () => {
             },
             {
               id: 'base',
-              label: 'Base',
+              label: t('payroll.base'),
               align: 'right',
               render: (p) => formatCurrency(p.base_value),
             },
             {
               id: 'earnings',
-              label: 'Proventos',
+              label: t('payroll.earnings'),
               align: 'right',
               render: (p) => (
                 <Box sx={{ color: 'success.main' }}>
@@ -250,7 +246,7 @@ const Payrolls = () => {
             },
             {
               id: 'discounts',
-              label: 'Descontos',
+              label: t('payroll.discounts'),
               align: 'right',
               render: (p) => (
                 <Box sx={{ color: 'error.main' }}>
@@ -260,7 +256,7 @@ const Payrolls = () => {
             },
             {
               id: 'net',
-              label: 'Líquido',
+              label: t('payroll.net'),
               align: 'right',
               render: (p) => (
                 <Typography fontWeight={700}>
@@ -270,7 +266,7 @@ const Payrolls = () => {
             },
             {
               id: 'actions',
-              label: 'Ações',
+              label: t('common.actions'),
               align: 'right',
               render: (p) => (
                 <Button

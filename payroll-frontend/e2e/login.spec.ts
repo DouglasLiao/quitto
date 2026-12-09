@@ -1,19 +1,19 @@
 /**
- * E2E: fluxo de autenticação.
+ * E2E: authentication flow.
  *
- * Seletores por papel e rótulo acessível (getByRole / getByLabel) em vez de
- * CSS (`input[type="email"]`). Além de serem resilientes a mudança de markup,
- * eles só funcionam se os controles tiverem nome acessível — então o teste
- * passa a falhar quando a acessibilidade regride (F-07/F-17).
+ * Role and accessible-label selectors (getByRole / getByLabel) instead of CSS
+ * (`input[type="email"]`). Besides being resilient to markup changes, they only
+ * work if controls have accessible names — so tests fail when accessibility
+ * regresses (F-07/F-17).
  *
- * ⚠️ Exige o stack de pé (backend + dev server). Não roda no frontend-ci.yml.
+ * Requires the full stack running (backend + dev server). Not run in frontend-ci.yml.
  */
 
 import { test, expect } from '@playwright/test'
 
 const ADMIN = { email: 'admin@techsolutions.com', password: 'password123' }
 
-/** Preenche e envia o formulário de login. */
+/** Fills and submits the login form. */
 async function submitLogin(
   page: import('@playwright/test').Page,
   email: string,
@@ -29,7 +29,7 @@ test.describe('Login Flow', () => {
     await page.goto('/login')
   })
 
-  test('entra com credenciais válidas e sai da tela de login', async ({
+  test('signs in with valid credentials and leaves login screen', async ({
     page,
   }) => {
     await submitLogin(page, ADMIN.email, ADMIN.password)
@@ -44,27 +44,25 @@ test.describe('Login Flow', () => {
     )
   })
 
-  test('recusa credenciais inválidas e permanece no login', async ({
-    page,
-  }) => {
+  test('rejects invalid credentials and stays on login', async ({ page }) => {
     await submitLogin(page, 'wrong@example.com', 'wrongpassword')
 
-    // O backend responde com o envelope de erro e a tela mostra um Alert.
-    // Esperar pelo alert é determinístico; o waitForTimeout(2000) que havia
-    // aqui antes tornava o teste lento e intermitente.
+    // Backend responds with the error envelope and the screen shows an Alert.
+    // Waiting for the alert is deterministic; the previous waitForTimeout(2000)
+    // made the test slow and flaky.
     const alert = page.getByRole('alert')
     await expect(alert).toBeVisible({ timeout: 15_000 })
 
     expect(page.url()).toContain('/login')
   })
 
-  test('sai da sessão pelo menu do usuário', async ({ page }) => {
+  test('signs out via user menu', async ({ page }) => {
     await submitLogin(page, ADMIN.email, ADMIN.password)
     await page.waitForURL((url) => !url.pathname.includes('/login'), {
       timeout: 15_000,
     })
 
-    // O "Sair" vive dentro do menu do avatar no MainLayout.
+    // "Sair" lives inside the avatar menu in MainLayout.
     await page.getByRole('button', { name: /conta|perfil|usuário/i }).click()
     await page.getByRole('menuitem', { name: 'Sair' }).click()
 

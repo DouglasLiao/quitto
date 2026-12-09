@@ -77,38 +77,37 @@ export default defineConfig([
 ## Rodando os testes
 
 ```bash
-npm run test:unit        # Vitest, uma vez
-npm run test:coverage    # com gate de cobertura (thresholds em vitest.config.ts)
-npm run lint             # ESLint (inclui Prettier e jsx-a11y)
+npm run test:unit        # Vitest, single run
+npm run test:coverage    # with coverage gate (thresholds in vitest.config.ts)
+npm run lint             # ESLint (includes Prettier and jsx-a11y)
 npm run build            # tsc -b + vite build
 ```
 
-### ⚠️ Armadilha no Windows: a letra do drive importa
+### Windows Gotcha: Drive Letter Casing Matters
 
-No **Git Bash**, `cd /d/Documentos/.../payroll-frontend` faz o Node resolver o
-diretório como `d:/...` (minúsculo). Com isso o **Vitest 4 reporta zero
-testes**, para todos os arquivos, com a mensagem enganosa:
+In **Git Bash**, `cd /d/Documentos/.../payroll-frontend` makes Node resolve the
+directory as `d:/...` (lowercase). With that, **Vitest 4 reports zero tests**
+for all files, with the misleading message:
 
 ```
-❯ src/.../algum.test.ts (0 test)
+❯ src/.../some.test.ts (0 test)
 Error: No test suite found in file ...
 ```
 
-Não há nada de errado com os testes. Use uma destas formas:
+There is nothing wrong with the tests. Use one of these forms:
 
 ```bash
-cd D:/Documentos/Estudos/quitto/payroll-frontend   # D maiúsculo
+cd D:/Documentos/Estudos/quitto/payroll-frontend   # Uppercase D
 ```
 
 ```powershell
 Set-Location D:\Documentos\Estudos\quitto\payroll-frontend   # PowerShell
 ```
 
-O CI roda em Linux e não é afetado. Este foi o motivo de um diagnóstico errado
-durante a auditoria — ver F-01 em [`docs/audit/FRONTEND_AUDIT.md`](../docs/audit/FRONTEND_AUDIT.md).
+CI runs on Linux and is unaffected. This caused a misdiagnosis during the audit
+— see F-01 in [`docs/audit/FRONTEND_AUDIT.md`](../docs/audit/FRONTEND_AUDIT.md).
 
-### Testes que exigem o stack de pé
+### Tests Requiring the Full Stack
 
-`npm run test:component` (Cypress) e `npm run test:e2e` (Playwright) precisam de
-navegador e, no caso do e2e, do backend rodando. Não entram no
-`frontend-ci.yml`.
+`npm run test:component` (Cypress) and `npm run test:e2e` (Playwright) require a
+browser and, for e2e, a running backend. They are not part of `frontend-ci.yml`.

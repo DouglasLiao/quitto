@@ -5,11 +5,11 @@ import { buildTypography } from './typography'
 import { buildComponents } from './components'
 
 /**
- * Tema único das aplicações (payroll-frontend e payroll-landing-page).
+ * Single shared theme for applications (payroll-frontend and payroll-landing-page).
  *
- * Antes era um único `theme.ts` de 139 linhas com hex repetidos; agora é
- * composto a partir de `tokens/` + palette + typography + components.
- * O resultado para os consumidores é idêntico: `getTheme(mode)`.
+ * Previously a single 139-line `theme.ts` with repeated hex codes; now composed
+ * from `tokens/` + palette + typography + components.
+ * The output for consumers is identical: `getTheme(mode)`.
  */
 export const getTheme = (mode: PaletteMode) =>
   createTheme({

@@ -1,8 +1,8 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-// A fonte que o tema declara (tokens/typography.ts). Self-hosted: sem request
-// a terceiros e funciona offline/no Docker. Antes NENHUMA fonte era carregada e
-// o app caía no sans-serif do SO (F-04).
+// Self-hosted font declared by the theme (tokens/typography.ts): no external
+// requests, works offline and in Docker. Previously no font was loaded and the
+// app fell back to the OS sans-serif font (F-04).
 import '@fontsource/inter/400.css'
 import '@fontsource/inter/500.css'
 import '@fontsource/inter/600.css'

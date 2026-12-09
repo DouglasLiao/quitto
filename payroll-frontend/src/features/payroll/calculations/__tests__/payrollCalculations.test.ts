@@ -1,13 +1,12 @@
 /**
- * Testes para payrollCalculations — o núcleo financeiro do frontend.
+ * Tests for payrollCalculations — the financial core of the frontend.
  *
- * Esta função calcula o valor a pagar exibido no preview ao vivo do
- * PayrollFormDialog. O backend tem a sua própria implementação em
- * `/payrolls/calculate/`; estes testes fixam o comportamento do lado do
- * cliente para que uma divergência futura apareça como falha, e não como
- * número errado na tela.
+ * This function calculates the payable amount shown in the live preview of
+ * PayrollFormDialog. The backend has its own implementation at
+ * `/payrolls/calculate/`; these tests lock down client-side behavior so any
+ * future divergence surfaces as a failure rather than a wrong number on screen.
  *
- * Testa comportamento observável (valores retornados), não implementação.
+ * Tests observable behavior (returned values), not implementation details.
  */
 
 import { describe, it, expect } from 'vitest'
@@ -15,11 +14,11 @@ import { calculatePayroll } from 'src/features/payroll/calculations/payrollCalcu
 import type { Provider } from 'src/shared/types'
 import type { PayrollFormInputs } from 'src/shared/components/dialogs/PayrollFormDialog'
 
-/** Prestador base: R$ 2.200,00 / 220h ⇒ R$ 10,00 por hora. */
+/** Base provider: R$ 2,200.00 / 220h => R$ 10.00 per hour. */
 const makeProvider = (overrides: Partial<Provider> = {}): Provider => ({
   id: 1,
-  name: 'Prestador Teste',
-  role: 'Desenvolvedor',
+  name: 'Test Provider',
+  role: 'Developer',
   monthly_value: '2200.00',
   monthly_hours: 220,
   advance_enabled: false,
@@ -47,27 +46,27 @@ const makeForm = (
     ...overrides,
   }) as PayrollFormInputs
 
-/** Janeiro/2026: 21 dias úteis, 10 de descanso (valores de calendarUtils). */
+/** January/2026: 21 workdays, 10 rest days (values from calendarUtils). */
 const calendar = { workDays: 21, restDays: 10 }
 
 describe('calculatePayroll', () => {
-  describe('valor-hora', () => {
-    it('deriva o valor-hora de monthly_value / monthly_hours', () => {
+  describe('hourly rate', () => {
+    it('derives hourly rate from monthly_value / monthly_hours', () => {
       const r = calculatePayroll(makeProvider(), makeForm(), calendar)
       expect(r.hourlyRate).toBe(10)
     })
 
-    it('aplica os multiplicadores legais sobre o valor-hora', () => {
+    it('applies statutory multipliers over hourly rate', () => {
       const r = calculatePayroll(makeProvider(), makeForm(), calendar)
 
-      expect(r.overtimeValue).toBe(15) // hora extra 50% ⇒ 1,5×
-      expect(r.holidayValue).toBe(20) // feriado ⇒ 2×
-      expect(r.nightValue).toBe(12) // adicional noturno ⇒ 1,2×
+      expect(r.overtimeValue).toBe(15) // 50% overtime => 1.5x
+      expect(r.holidayValue).toBe(20) // holiday => 2x
+      expect(r.nightValue).toBe(12) // night shift => 1.2x
     })
   })
 
-  describe('sem lançamentos', () => {
-    it('paga exatamente o valor mensal quando não há adicionais nem descontos', () => {
+  describe('no entries', () => {
+    it('pays exact monthly value when there are no additionals or discounts', () => {
       const r = calculatePayroll(makeProvider(), makeForm(), calendar)
 
       expect(r.totalAdditionals).toBe(0)
@@ -75,7 +74,7 @@ describe('calculatePayroll', () => {
       expect(r.finalValue).toBe(2200)
     })
 
-    it('retorna tudo zerado quando nenhum prestador está selecionado', () => {
+    it('returns all zeros when no provider is selected', () => {
       const r = calculatePayroll(null, makeForm(), calendar)
 
       expect(r.hourlyRate).toBe(0)
@@ -85,49 +84,49 @@ describe('calculatePayroll', () => {
     })
   })
 
-  describe('adicionais', () => {
-    it('calcula horas extras a 1,5×', () => {
+  describe('additionals', () => {
+    it('calculates overtime at 1.5x', () => {
       const r = calculatePayroll(
         makeProvider(),
         makeForm({ overtime_hours_50: 10 }),
         calendar
       )
-      expect(r.totalOvertime).toBe(150) // 10h × R$ 15
+      expect(r.totalOvertime).toBe(150) // 10h x R$ 15
     })
 
-    it('calcula horas de feriado a 2×', () => {
+    it('calculates holiday hours at 2x', () => {
       const r = calculatePayroll(
         makeProvider(),
         makeForm({ holiday_hours: 5 }),
         calendar
       )
-      expect(r.totalHoliday).toBe(100) // 5h × R$ 20
+      expect(r.totalHoliday).toBe(100) // 5h x R$ 20
     })
 
-    it('calcula adicional noturno a 1,2× e NÃO o inclui no DSR', () => {
+    it('calculates night shift at 1.2x and does NOT include it in DSR', () => {
       const r = calculatePayroll(
         makeProvider(),
         makeForm({ night_hours: 10 }),
         calendar
       )
 
-      expect(r.totalNight).toBe(120) // 10h × R$ 12
-      // DSR incide só sobre extras + feriado, por isso fica zero aqui.
+      expect(r.totalNight).toBe(120) // 10h x R$ 12
+      // DSR applies only to overtime + holiday, so it stays zero here.
       expect(r.dsrValue).toBe(0)
     })
 
-    it('calcula o DSR como (extras + feriado) / dias úteis × dias de descanso', () => {
+    it('calculates DSR as (overtime + holiday) / workDays * restDays', () => {
       const r = calculatePayroll(
         makeProvider(),
         makeForm({ overtime_hours_50: 10, holiday_hours: 5 }),
         calendar
       )
 
-      // (150 + 100) / 21 × 10
+      // (150 + 100) / 21 x 10
       expect(r.dsrValue).toBeCloseTo((250 / 21) * 10, 10)
     })
 
-    it('soma extras, feriado, noturno e DSR em totalAdditionals', () => {
+    it('sums overtime, holiday, night shift, and DSR into totalAdditionals', () => {
       const r = calculatePayroll(
         makeProvider(),
         makeForm({ overtime_hours_50: 10, holiday_hours: 5, night_hours: 10 }),
@@ -141,28 +140,28 @@ describe('calculatePayroll', () => {
     })
   })
 
-  describe('descontos', () => {
-    it('converte atrasos de minutos para horas sobre o valor-hora', () => {
+  describe('discounts', () => {
+    it('converts late minutes to hours against hourly rate', () => {
       const r = calculatePayroll(
         makeProvider(),
         makeForm({ late_minutes: 90 }),
         calendar
       )
-      expect(r.lateDiscount).toBe(15) // 90min = 1,5h × R$ 10
+      expect(r.lateDiscount).toBe(15) // 90min = 1.5h x R$ 10
     })
 
-    it('calcula falta como valor mensal / 30 por dia', () => {
+    it('calculates absence as monthly value / 30 per day', () => {
       const r = calculatePayroll(
         makeProvider(),
         makeForm({ absence_days: 3 }),
         calendar
       )
 
-      // Regra de 30 dias (não dias úteis): 2200 / 30 × 3
+      // 30-day rule (not workdays): 2200 / 30 x 3
       expect(r.absenceDiscount).toBeCloseTo((2200 / 30) * 3, 10)
     })
 
-    it('soma atraso, falta e descontos manuais em totalDiscounts', () => {
+    it('sums late, absence, and manual discounts into totalDiscounts', () => {
       const r = calculatePayroll(
         makeProvider(),
         makeForm({ late_minutes: 60, absence_days: 1, manual_discounts: 50 }),
@@ -173,8 +172,8 @@ describe('calculatePayroll', () => {
     })
   })
 
-  describe('vale-transporte', () => {
-    it('não calcula VT quando vt_enabled é false', () => {
+  describe('transport voucher', () => {
+    it('does not calculate VT when vt_enabled is false', () => {
       const r = calculatePayroll(
         makeProvider({
           vt_enabled: false,
@@ -187,7 +186,7 @@ describe('calculatePayroll', () => {
       expect(r.calculatedVT).toBe(0)
     })
 
-    it('calcula VT como tarifa × viagens × dias úteis', () => {
+    it('calculates VT as fare * trips * workDays', () => {
       const r = calculatePayroll(
         makeProvider({
           vt_enabled: true,
@@ -200,7 +199,7 @@ describe('calculatePayroll', () => {
       expect(r.calculatedVT).toBe(5 * 2 * 21) // R$ 210
     })
 
-    it('desconta as faltas dos dias de VT', () => {
+    it('deducts absence days from VT days', () => {
       const r = calculatePayroll(
         makeProvider({
           vt_enabled: true,
@@ -215,7 +214,7 @@ describe('calculatePayroll', () => {
       expect(r.calculatedVT).toBe(5 * 2 * 18) // R$ 180
     })
 
-    it('nunca gera VT negativo quando as faltas excedem os dias úteis', () => {
+    it('never produces negative VT when absences exceed workDays', () => {
       const r = calculatePayroll(
         makeProvider({
           vt_enabled: true,
@@ -229,7 +228,7 @@ describe('calculatePayroll', () => {
       expect(r.calculatedVT).toBe(0)
     })
 
-    it('mantém o VT fora de totalDiscounts (é pagamento separado)', () => {
+    it('keeps VT outside totalDiscounts (it is a separate payment)', () => {
       const r = calculatePayroll(
         makeProvider({
           vt_enabled: true,
@@ -241,22 +240,22 @@ describe('calculatePayroll', () => {
       )
 
       expect(r.totalDiscounts).toBe(0)
-      // E também não entra no valor final.
+      // And it is not included in finalValue either.
       expect(r.finalValue).toBe(2200)
     })
   })
 
-  describe('adiantamento', () => {
-    it('calcula o adiantamento como percentual do valor mensal', () => {
+  describe('advance', () => {
+    it('calculates advance as a percentage of monthly value', () => {
       const r = calculatePayroll(
         makeProvider({ advance_enabled: true, advance_percentage: '40' }),
         makeForm(),
         calendar
       )
-      expect(r.advanceValue).toBe(880) // 40% de 2200
+      expect(r.advanceValue).toBe(880) // 40% of 2200
     })
 
-    it('subtrai o adiantamento do valor final', () => {
+    it('subtracts advance from final value', () => {
       const r = calculatePayroll(
         makeProvider({ advance_enabled: true, advance_percentage: '40' }),
         makeForm(),
@@ -266,8 +265,8 @@ describe('calculatePayroll', () => {
     })
   })
 
-  describe('valor final', () => {
-    it('compõe mensal − adiantamento + adicionais − descontos', () => {
+  describe('final value', () => {
+    it('computes monthly - advance + additionals - discounts', () => {
       const r = calculatePayroll(
         makeProvider({ advance_enabled: true, advance_percentage: '30' }),
         makeForm({
@@ -286,8 +285,8 @@ describe('calculatePayroll', () => {
       expect(r.finalValue).toBeCloseTo(expected, 10)
     })
 
-    it('trata campos opcionais ausentes como zero', () => {
-      // Um formulário recém-aberto chega com os numéricos undefined.
+    it('treats missing optional fields as zero', () => {
+      // A newly opened form arrives with numeric fields undefined.
       const r = calculatePayroll(
         makeProvider(),
         { provider_id: 1, reference_month: '01/2026' } as PayrollFormInputs,
@@ -300,8 +299,8 @@ describe('calculatePayroll', () => {
     })
   })
 
-  describe('robustez numérica', () => {
-    it('aceita monthly_value com casas decimais', () => {
+  describe('numeric robustness', () => {
+    it('accepts monthly_value with decimal places', () => {
       const r = calculatePayroll(
         makeProvider({ monthly_value: '3333.33', monthly_hours: 220 }),
         makeForm(),
@@ -312,14 +311,13 @@ describe('calculatePayroll', () => {
       expect(r.finalValue).toBeCloseTo(3333.33, 10)
     })
 
-    it('documenta a ausência de guarda para monthly_hours = 0', () => {
-      // Não é alcançável pela UI (monthly_hours não existe no formulário de
-      // prestador e vem do backend), mas o teste registra o contrato atual
-      // para que adicionar a guarda seja uma decisão explícita.
+    it('documents missing guard for monthly_hours = 0', () => {
+      // Not reachable from UI (monthly_hours is not in the provider form and
+      // comes from backend), but the test records the current contract so adding
+      // a guard is an explicit decision.
       //
-      // O resultado real é PIOR que Infinity: o valor-hora vira Infinity e,
-      // nas horas não lançadas, `0 * Infinity` produz NaN — que contamina o
-      // total. O usuário veria "R$ NaN" na tela, não um número grande.
+      // Actual result is WORSE than Infinity: hourlyRate becomes Infinity and,
+      // for unentered hours, `0 * Infinity` yields NaN — contaminating the total.
       const r = calculatePayroll(
         makeProvider({ monthly_hours: 0 }),
         makeForm({ overtime_hours_50: 1 }),
@@ -328,7 +326,7 @@ describe('calculatePayroll', () => {
 
       expect(r.hourlyRate).toBe(Infinity)
       expect(r.totalOvertime).toBe(Infinity)
-      expect(r.totalHoliday).toBeNaN() // 0 × Infinity
+      expect(r.totalHoliday).toBeNaN() // 0 x Infinity
       expect(r.finalValue).toBeNaN()
     })
   })

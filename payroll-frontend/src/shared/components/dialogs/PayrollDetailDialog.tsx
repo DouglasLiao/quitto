@@ -19,6 +19,7 @@ import {
 import type { PayrollDetail } from 'src/shared/types'
 import { formatCurrency } from 'src/shared/utils/formatters'
 import { StatusChip } from 'src/shared/components/table/StatusChip'
+import { useI18n } from 'src/i18n'
 
 interface PayrollDetailDialogProps {
   open: boolean
@@ -47,6 +48,8 @@ export const PayrollDetailDialog = ({
   isMarkingPaid,
   isReopening,
 }: PayrollDetailDialogProps) => {
+  const { t } = useI18n()
+
   if (!payrollDetail) return null
 
   return (
@@ -81,7 +84,7 @@ export const PayrollDetailDialog = ({
                   startIcon={<FileDownload />}
                   onClick={() => onDownloadFile(payrollDetail.id)}
                 >
-                  Download da Folha
+                  {t('payroll.detail.download')}
                 </Button>
 
                 {/* DRAFT status: Can edit or close payroll */}
@@ -93,7 +96,7 @@ export const PayrollDetailDialog = ({
                       startIcon={<Edit />}
                       onClick={() => onEdit(payrollDetail)}
                     >
-                      Editar
+                      {t('common.edit')}
                     </Button>
                     <Button
                       variant="contained"
@@ -102,7 +105,7 @@ export const PayrollDetailDialog = ({
                       onClick={() => onClosePayroll(payrollDetail.id)}
                       disabled={isClosing}
                     >
-                      Fechar Folha
+                      {t('payroll.detail.close')}
                     </Button>
                   </>
                 )}
@@ -117,7 +120,7 @@ export const PayrollDetailDialog = ({
                       onClick={() => onReopen(payrollDetail.id)}
                       disabled={isReopening}
                     >
-                      Reabrir
+                      {t('payroll.detail.reopen')}
                     </Button>
                     <Button
                       variant="contained"
@@ -126,7 +129,7 @@ export const PayrollDetailDialog = ({
                       onClick={() => onMarkPaid(payrollDetail.id)}
                       disabled={isMarkingPaid}
                     >
-                      Marcar como Paga
+                      {t('payroll.detail.markPaid')}
                     </Button>
                   </>
                 )}
@@ -140,7 +143,7 @@ export const PayrollDetailDialog = ({
             <Card>
               <CardContent>
                 <Typography variant="h6" gutterBottom color="success.main">
-                  💰 Proventos
+                  {t('payroll.detail.earningsTitle')}
                 </Typography>
                 <Box
                   sx={{
@@ -151,38 +154,48 @@ export const PayrollDetailDialog = ({
                   }}
                 >
                   <div>
-                    <Typography variant="body2">Saldo base:</Typography>
+                    <Typography variant="body2">
+                      {t('payroll.detail.baseBalance')}
+                    </Typography>
                     <Typography>
                       {formatCurrency(payrollDetail.remaining_value)}
                     </Typography>
                   </div>
                   <div>
-                    <Typography variant="body2">Horas extras:</Typography>
+                    <Typography variant="body2">
+                      {t('payroll.detail.overtime')}
+                    </Typography>
                     <Typography>
                       {formatCurrency(payrollDetail.overtime_amount)}
                     </Typography>
                   </div>
                   <div>
-                    <Typography variant="body2">Feriados:</Typography>
+                    <Typography variant="body2">
+                      {t('payroll.detail.holidays')}
+                    </Typography>
                     <Typography>
                       {formatCurrency(payrollDetail.holiday_amount)}
                     </Typography>
                   </div>
                   <div>
-                    <Typography variant="body2">DSR:</Typography>
+                    <Typography variant="body2">
+                      {t('payroll.detail.dsr')}
+                    </Typography>
                     <Typography>
                       {formatCurrency(payrollDetail.dsr_amount)}
                     </Typography>
                   </div>
                   <div>
-                    <Typography variant="body2">Adicional noturno:</Typography>
+                    <Typography variant="body2">
+                      {t('payroll.detail.nightShift')}
+                    </Typography>
                     <Typography>
                       {formatCurrency(payrollDetail.night_shift_amount)}
                     </Typography>
                   </div>
                   <div>
                     <Typography variant="subtitle1" fontWeight={700}>
-                      Total:
+                      {t('common.total')}:
                     </Typography>
                     <Typography fontWeight={700} color="success.main">
                       {formatCurrency(payrollDetail.total_earnings)}
@@ -197,7 +210,7 @@ export const PayrollDetailDialog = ({
             <Card>
               <CardContent>
                 <Typography variant="h6" gutterBottom color="error.main">
-                  Descontos
+                  {t('payroll.detail.discountsTitle')}
                 </Typography>
                 <Box
                   sx={{
@@ -208,38 +221,48 @@ export const PayrollDetailDialog = ({
                   }}
                 >
                   <div>
-                    <Typography variant="body2">Adiantamento:</Typography>
+                    <Typography variant="body2">
+                      {t('payroll.detail.advance')}
+                    </Typography>
                     <Typography>
                       {formatCurrency(payrollDetail.advance_value)}
                     </Typography>
                   </div>
                   <div>
-                    <Typography variant="body2">Atrasos:</Typography>
+                    <Typography variant="body2">
+                      {t('payroll.detail.late')}
+                    </Typography>
                     <Typography>
                       {formatCurrency(payrollDetail.late_discount)}
                     </Typography>
                   </div>
                   <div>
-                    <Typography variant="body2">Faltas:</Typography>
+                    <Typography variant="body2">
+                      {t('payroll.detail.absences')}
+                    </Typography>
                     <Typography>
                       {formatCurrency(payrollDetail.absence_discount)}
                     </Typography>
                   </div>
                   <div>
-                    <Typography variant="body2">DSR s/ faltas:</Typography>
+                    <Typography variant="body2">
+                      {t('payroll.detail.dsrOnAbsences')}
+                    </Typography>
                     <Typography>
                       {formatCurrency(payrollDetail.dsr_on_absences)}
                     </Typography>
                   </div>
                   <div>
-                    <Typography variant="body2">Vale transporte:</Typography>
+                    <Typography variant="body2">
+                      {t('payroll.detail.vt')}
+                    </Typography>
                     <Typography>
                       {formatCurrency(payrollDetail.vt_discount)}
                     </Typography>
                   </div>
                   <div>
                     <Typography variant="subtitle1" fontWeight={700}>
-                      Total:
+                      {t('common.total')}:
                     </Typography>
                     <Typography fontWeight={700} color="error.main">
                       {formatCurrency(payrollDetail.total_discounts)}
@@ -266,7 +289,7 @@ export const PayrollDetailDialog = ({
                   }}
                 >
                   <Typography variant="h5" color="inherit">
-                    Valor Líquido
+                    {t('payroll.detail.netValue')}
                   </Typography>
                   <Typography variant="h3" fontWeight={700} color="inherit">
                     {formatCurrency(payrollDetail.net_value)}

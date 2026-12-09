@@ -9,125 +9,123 @@ import {
 } from 'src/shared/components/feedback'
 
 /**
- * Primeiros testes de componente do projeto — até aqui a suíte cobria apenas
- * funções puras. Estas primitivas são consumidas por 14 páginas, então uma
- * regressão aqui aparece em toda a aplicação de uma vez.
+ * First component tests in the project — previously the suite only covered pure
+ * functions. These primitives are consumed by 14 pages, so a regression here
+ * affects the entire application at once.
  *
- * As asserções usam papéis acessíveis (`getByRole`) em vez de classes ou
- * estrutura de DOM: é o que o usuário de leitor de tela percebe, e não quebra
- * quando o MUI muda a árvore interna de um componente.
+ * Assertions use accessible roles (`getByRole`) instead of classes or DOM
+ * structure: this matches what screen reader users perceive and does not break
+ * when MUI changes internal component trees.
  */
 describe('PageHeader', () => {
-  it('expõe o título como o único h1 da página', () => {
-    render(<PageHeader title="Folhas de Pagamento" />)
+  it('exposes the title as the only h1 on the page', () => {
+    render(<PageHeader title="Payrolls" />)
 
-    // `variant="h4"` renderiza <h4> por padrão; a casca força o nível 1 para
-    // que a hierarquia de títulos não comece no meio.
+    // `variant="h4"` renders <h4> by default; the shell forces level 1 so
+    // heading hierarchy does not start in the middle.
     const heading = screen.getByRole('heading', { level: 1 })
-    expect(heading).toHaveTextContent('Folhas de Pagamento')
+    expect(heading).toHaveTextContent('Payrolls')
   })
 
-  it('renderiza o subtítulo quando informado', () => {
-    render(<PageHeader title="Relatórios" subtitle="Consolidados do mês" />)
+  it('renders subtitle when provided', () => {
+    render(<PageHeader title="Reports" subtitle="Monthly consolidated" />)
 
-    expect(screen.getByText('Consolidados do mês')).toBeInTheDocument()
+    expect(screen.getByText('Monthly consolidated')).toBeInTheDocument()
   })
 
-  it('não renderiza subtítulo quando ausente', () => {
-    const { container } = render(<PageHeader title="Configurações" />)
+  it('does not render subtitle when omitted', () => {
+    const { container } = render(<PageHeader title="Settings" />)
 
-    // Só o título deve existir como texto do cabeçalho.
-    expect(container.textContent).toBe('Configurações')
+    // Only the title should exist as header text.
+    expect(container.textContent).toBe('Settings')
   })
 
-  it('renderiza as ações recebidas', () => {
+  it('renders provided actions', () => {
     render(
       <PageHeader
-        title="Colaboradores"
-        actions={<button type="button">Adicionar</button>}
+        title="Providers"
+        actions={<button type="button">Add</button>}
       />
     )
 
-    expect(
-      screen.getByRole('button', { name: 'Adicionar' })
-    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add' })).toBeInTheDocument()
   })
 
-  it('mostra "Voltar" só quando onBack é passado, e dispara o handler', async () => {
+  it('shows "Voltar" only when onBack is passed, and fires handler', async () => {
     const onBack = vi.fn()
-    const { rerender } = render(<PageHeader title="Assinatura" />)
+    const { rerender } = render(<PageHeader title="Subscription" />)
 
     expect(screen.queryByRole('button', { name: /voltar/i })).toBeNull()
 
-    rerender(<PageHeader title="Assinatura" onBack={onBack} />)
+    rerender(<PageHeader title="Subscription" onBack={onBack} />)
     await userEvent.click(screen.getByRole('button', { name: /voltar/i }))
 
     expect(onBack).toHaveBeenCalledTimes(1)
   })
 
-  it('aceita um rótulo customizado no botão voltar', () => {
+  it('accepts a custom label on the back button', () => {
     render(
       <PageHeader
-        title="Assinatura"
+        title="Subscription"
         onBack={() => {}}
-        backLabel="Voltar para Empresas"
+        backLabel="Back to Companies"
       />
     )
 
     expect(
-      screen.getByRole('button', { name: 'Voltar para Empresas' })
+      screen.getByRole('button', { name: 'Back to Companies' })
     ).toBeInTheDocument()
   })
 })
 
 describe('PageContainer', () => {
-  it('renderiza o conteúdo recebido', () => {
+  it('renders provided content', () => {
     render(
       <PageContainer>
-        <p>conteúdo da página</p>
+        <p>page content</p>
       </PageContainer>
     )
 
-    expect(screen.getByText('conteúdo da página')).toBeInTheDocument()
+    expect(screen.getByText('page content')).toBeInTheDocument()
   })
 })
 
 describe('LoadingState', () => {
-  it('anuncia o carregamento via role="status"', () => {
+  it('announces loading via role="status"', () => {
     render(<LoadingState />)
 
     expect(screen.getByRole('status')).toBeInTheDocument()
   })
 
-  it('nomeia a barra de progresso com o rótulo informado (WCAG 4.1.2)', () => {
-    render(<LoadingState label="Carregando folhas de pagamento" />)
+  it('labels progressbar with provided label (WCAG 4.1.2)', () => {
+    render(<LoadingState label="Loading payrolls" />)
 
     expect(
       screen.getByRole('progressbar', {
-        name: 'Carregando folhas de pagamento',
+        name: 'Loading payrolls',
       })
     ).toBeInTheDocument()
   })
 })
 
 describe('ErrorState', () => {
-  it('usa role="alert" para que o erro seja anunciado', () => {
-    render(<ErrorState message="Empresa não encontrada." />)
+  it('uses role="alert" so error is announced', () => {
+    render(<ErrorState message="Company not found." />)
 
     const alert = screen.getByRole('alert')
-    expect(alert).toHaveTextContent('Empresa não encontrada.')
+    expect(alert).toHaveTextContent('Company not found.')
     expect(alert).toHaveTextContent('Não foi possível carregar')
   })
 
-  it('omite "Tentar novamente" quando não há onRetry', () => {
-    render(<ErrorState message="Falhou." />)
+  it('omits retry button when onRetry is absent', () => {
+    render(<ErrorState message="Failed." />)
 
     expect(screen.queryByRole('button')).toBeNull()
   })
 
-  it('chama onRetry no clique', async () => {
+  it('calls onRetry on click', async () => {
     const onRetry = vi.fn()
-    render(<ErrorState message="Falhou." onRetry={onRetry} />)
+    render(<ErrorState message="Failed." onRetry={onRetry} />)
 
     await userEvent.click(
       screen.getByRole('button', { name: /tentar novamente/i })
@@ -138,19 +136,19 @@ describe('ErrorState', () => {
 })
 
 describe('EmptyState', () => {
-  it('mostra título, descrição e ação', () => {
+  it('shows title, description, and action', () => {
     render(
       <EmptyState
-        title="Nenhuma folha encontrada"
-        description="Ajuste os filtros."
-        action={<button type="button">Nova folha</button>}
+        title="No payrolls found"
+        description="Adjust filters."
+        action={<button type="button">New payroll</button>}
       />
     )
 
-    expect(screen.getByText('Nenhuma folha encontrada')).toBeInTheDocument()
-    expect(screen.getByText('Ajuste os filtros.')).toBeInTheDocument()
+    expect(screen.getByText('No payrolls found')).toBeInTheDocument()
+    expect(screen.getByText('Adjust filters.')).toBeInTheDocument()
     expect(
-      screen.getByRole('button', { name: 'Nova folha' })
+      screen.getByRole('button', { name: 'New payroll' })
     ).toBeInTheDocument()
   })
 })

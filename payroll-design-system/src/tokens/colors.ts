@@ -1,16 +1,16 @@
 /**
- * Design tokens — cores primitivas.
+ * Design tokens — primitive colors.
  *
- * Fonte única dos valores crus. Nada fora de `tokens/` e `theme/` deve
- * referenciar um hex: as aplicações consomem apenas os papéis semânticos do
- * tema (`primary.main`, `text.secondary`, `divider`, ...).
+ * Single source of truth for raw values. Nothing outside `tokens/` and `theme/`
+ * should reference a hex literal: apps consume only semantic theme roles
+ * (`primary.main`, `text.secondary`, `divider`, ...).
  *
- * Antes da refatoração o mesmo par de hex aparecia 8 vezes dentro de
- * `theme.ts` (uma vez por variant de tipografia) — ver F-04 em
+ * Before refactoring, the same pair of hexes appeared 8 times inside
+ * `theme.ts` (once per typography variant) — see F-04 in
  * docs/audit/FRONTEND_AUDIT.md.
  *
- * A escala é a do Tailwind Slate + Indigo, que é a origem dos valores que já
- * estavam no projeto. Preservada exatamente para não mudar a identidade.
+ * The scale is Tailwind Slate + Indigo, matching the original values in the
+ * project. Preserved verbatim to avoid changing brand identity.
  */
 
 export const slate = {

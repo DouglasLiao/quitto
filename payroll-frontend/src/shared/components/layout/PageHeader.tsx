@@ -3,39 +3,33 @@ import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import type { ReactNode } from 'react'
+import { useI18n } from 'src/i18n'
 
 export interface PageHeaderProps {
   title: string
-  /** Linha de apoio sob o título. */
+  /** Supporting line below the title. */
   subtitle?: string
-  /** Ações alinhadas à direita do título: botões, seletores, filtros. */
+  /** Actions aligned to the right of the title: buttons, selectors, filters. */
   actions?: ReactNode
-  /**
-   * Em páginas de detalhe, exibe "Voltar" acima do título. Sem isso, cada
-   * página de detalhe montava seu próprio botão em um layout diferente.
-   */
+  /** On detail pages, displays a back button above the title. */
   onBack?: () => void
   backLabel?: string
 }
 
 /**
- * Cabeçalho padrão de página: título, subtítulo opcional e área de ações.
- *
- * **`component="h1"`:** `variant="h4"` renderiza `<h4>` por padrão, de modo que
- * nenhuma página tinha um `<h1>` — a hierarquia de títulos começava no nível 4.
- * Aqui o nível semântico é fixado em `h1` (um por página) sem alterar o
- * tamanho visual, que continua vindo do variant `h4` do tema.
- *
- * O peso também vem do tema (`h4` = semibold). As páginas divergiam: cinco
- * passavam `fontWeight="bold"`, quatro não passavam nada.
+ * Standard page header: title, optional subtitle, and actions area.
+ * Uses `component="h1"` with `variant="h4"` to keep semantic heading hierarchy.
  */
 export function PageHeader({
   title,
   subtitle,
   actions,
   onBack,
-  backLabel = 'Voltar',
+  backLabel,
 }: PageHeaderProps) {
+  const { t } = useI18n()
+  const resolvedBackLabel = backLabel ?? t('common.back')
+
   return (
     <Box sx={{ mb: 3 }}>
       {onBack && (
@@ -44,7 +38,7 @@ export function PageHeader({
           onClick={onBack}
           sx={{ mb: 1, ml: -1 }}
         >
-          {backLabel}
+          {resolvedBackLabel}
         </Button>
       )}
       <Box

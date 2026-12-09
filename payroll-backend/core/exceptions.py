@@ -21,6 +21,8 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import exception_handler as drf_exception_handler
 
+from core.messages import ErrorMessages
+
 logger = logging.getLogger(__name__)
 
 # Maps the HTTP status DRF resolved to a stable machine code.
@@ -35,15 +37,15 @@ _STATUS_CODE = {
 }
 
 _DEFAULT_MESSAGE = {
-    "validation_error": "Invalid data.",
-    "not_authenticated": "Authentication required.",
-    "permission_denied": "You do not have permission to perform this action.",
-    "not_found": "Resource not found.",
-    "method_not_allowed": "Method not allowed.",
-    "conflict": "Conflict with the resource's current state.",
-    "throttled": "Too many requests. Please try again later.",
-    "server_error": "Internal error. Please try again.",
-    "error": "An error occurred.",
+    "validation_error": ErrorMessages.VALIDATION_ERROR,
+    "not_authenticated": ErrorMessages.NOT_AUTHENTICATED,
+    "permission_denied": ErrorMessages.PERMISSION_DENIED,
+    "not_found": ErrorMessages.NOT_FOUND,
+    "method_not_allowed": ErrorMessages.METHOD_NOT_ALLOWED,
+    "conflict": ErrorMessages.CONFLICT,
+    "throttled": ErrorMessages.THROTTLED,
+    "server_error": ErrorMessages.SERVER_ERROR,
+    "error": ErrorMessages.GENERIC,
 }
 
 
@@ -99,10 +101,8 @@ def custom_exception_handler(exc, context):
         message = nfe[0] if nfe else _DEFAULT_MESSAGE.get(code, _DEFAULT_MESSAGE["error"])
 
     # Throttled responses expose the wait time via Retry-After.
-    if code == "throttled" and getattr(response, "headers", None):
-        retry_after = response.headers.get("Retry-After")
-        if retry_after:
-            message = f"{_DEFAULT_MESSAGE['throttled']} ({retry_after}s)"
+    if code == "throttled":
+        message = _DEFAULT_MESSAGE["throttled"]
 
     response.data = {
         "error": {

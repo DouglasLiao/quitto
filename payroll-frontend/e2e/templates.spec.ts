@@ -1,21 +1,20 @@
 /**
- * E2E: gerenciador de templates de cálculo (SUPER_ADMIN).
+ * E2E: calculation templates manager (SUPER_ADMIN).
  *
- * ⚠️ Este spec estava quebrado antes de qualquer refatoração, por três
- * motivos independentes — todos corrigidos aqui:
+ * This spec was previously broken for three independent reasons — all fixed here:
  *
- *  1. Navegava para `/templates`, rota que NÃO EXISTE. A real é
- *     `/super-admin/configs` (App.tsx). A rota inexistente caía no catch-all
- *     `<Navigate to="/" replace />`.
- *  2. Preenchia `input[name="email"]` / `input[name="password"]`, mas os
- *     campos do LoginPage não têm atributo `name` — o seletor não casava com
- *     nada e o teste falhava na primeira linha.
- *  3. Esperava `**\/companies` após o login, enquanto o SUPER_ADMIN cai em
+ *  1. Navigated to `/templates`, which DOES NOT EXIST. The actual route is
+ *     `/super-admin/configs` (App.tsx). The nonexistent route fell into the
+ *     catch-all `<Navigate to="/" replace />`.
+ *  2. Filled `input[name="email"]` / `input[name="password"]`, but LoginPage
+ *     fields have no `name` attribute — the selector matched nothing and failed
+ *     on the first line.
+ *  3. Expected `**\/companies` after login, whereas SUPER_ADMIN lands on
  *     `/super-admin/dashboard`.
  *
- * ⚠️ NÃO FOI POSSÍVEL EXECUTAR: exige backend + dev server de pé e um usuário
- * SUPER_ADMIN semeado. As credenciais abaixo continuam sendo as do spec
- * original e podem não existir na base. Validar antes de confiar neste teste.
+ * NOT RUN HERE: requires backend + dev server running and a seeded SUPER_ADMIN
+ * user. The credentials below remain from the original spec and may not exist
+ * in the database. Validate before relying on this test.
  */
 
 import { test, expect } from '@playwright/test'
@@ -33,7 +32,7 @@ test.describe('Math Templates Manager E2E', () => {
     await page.goto('/super-admin/configs')
   })
 
-  test('mostra o template padrão com badge e ações restritas', async ({
+  test('shows default template with badge and restricted actions', async ({
     page,
   }) => {
     const defaultBadge = page.getByText('Padrão', { exact: true }).first()
@@ -41,8 +40,8 @@ test.describe('Math Templates Manager E2E', () => {
 
     const defaultRow = page.getByRole('row').filter({ has: defaultBadge })
 
-    // Os botões agora têm nome acessível (aria-label), então o teste descreve
-    // a intenção em vez de depender de `button[title=...]`.
+    // Buttons now have accessible names (aria-label), so the test describes
+    // intent instead of relying on `button[title=...]`.
     const viewBtn = defaultRow.getByRole('button', { name: /^Visualizar/ })
     await expect(viewBtn).toBeVisible()
     await expect(viewBtn).toBeEnabled()

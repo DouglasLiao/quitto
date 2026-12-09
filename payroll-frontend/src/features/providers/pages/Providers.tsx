@@ -19,8 +19,10 @@ import type { Provider } from 'src/shared/types'
 import { queryKeys } from 'src/shared/api/queryKeys'
 import { extractApiError } from 'src/shared/api/apiError'
 import { PageContainer, PageHeader } from 'src/shared/components/layout'
+import { useI18n } from 'src/i18n'
 
 const Providers = () => {
+  const { t } = useI18n()
   const [open, setOpen] = useState(false)
   const [editingProvider, setEditingProvider] = useState<Provider | null>(null)
   const [searchTerm, setSearchTerm] = useState('')
@@ -52,11 +54,9 @@ const Providers = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.providers.all })
       handleCloseDialog()
-      toast.success('Colaborador criado com sucesso')
+      toast.success(t('providers.createdSuccess'))
     },
-    // extractApiError lê o envelope unificado do backend; o encadeamento
-    // manual de fallbacks que existia aqui não cobria `error.field_errors`
-    // e perdia a mensagem real em erros de validação (F-08).
+    // extractApiError reads the unified backend envelope including field_errors (F-08).
     onError: (error) => toast.error(extractApiError(error)),
   })
 
@@ -66,7 +66,7 @@ const Providers = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.providers.all })
       handleCloseDialog()
-      toast.success('Colaborador atualizado com sucesso')
+      toast.success(t('providers.updatedSuccess'))
     },
     onError: (error) => toast.error(extractApiError(error)),
   })
@@ -75,10 +75,9 @@ const Providers = () => {
     mutationFn: deleteProvider,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.providers.all })
-      toast.success('Colaborador removido')
+      toast.success(t('providers.deletedSuccess'))
     },
-    // Antes não havia onError: uma remoção recusada pelo backend falhava em
-    // silêncio e o usuário via a linha continuar na tabela sem explicação.
+    // Surface backend rejection errors to the user.
     onError: (error) => toast.error(extractApiError(error)),
   })
 
@@ -95,9 +94,9 @@ const Providers = () => {
 
   const handleDelete = async (id: number) => {
     const ok = await confirm({
-      title: 'Remover colaborador',
-      message: 'Tem certeza que deseja remover este colaborador?',
-      confirmLabel: 'Remover',
+      title: t('providers.deleteTitle'),
+      message: t('providers.deleteMessage'),
+      confirmLabel: t('providers.deleteConfirm'),
       severity: 'error',
     })
     if (ok) deleteMutation.mutate(id)
@@ -130,8 +129,8 @@ const Providers = () => {
     <PageContainer>
       {confirmDialog}
       <PageHeader
-        title="Colaboradores"
-        subtitle="Cadastro dos prestadores e seus dados de pagamento"
+        title={t('providers.title')}
+        subtitle={t('providers.subtitle')}
         actions={
           <>
             <SearchField
@@ -139,8 +138,8 @@ const Providers = () => {
                 setSearchTerm(val)
                 resetPage()
               }}
-              placeholder="Buscar por nome ou cargo..."
-              ariaLabel="Buscar colaborador por nome ou cargo"
+              placeholder={t('providers.searchPlaceholder')}
+              ariaLabel={t('providers.searchAria')}
               width={300}
             />
             <Button
@@ -148,7 +147,7 @@ const Providers = () => {
               startIcon={<Add />}
               onClick={handleOpenCreateDialog}
             >
-              Adicionar Colaborador
+              {t('providers.addButton')}
             </Button>
           </>
         }
@@ -166,32 +165,32 @@ const Providers = () => {
           onRowsPerPageChange={handleRowsPerPageChange}
           columns={
             [
-              { id: 'name', label: 'Nome', accessor: 'name' },
-              { id: 'role', label: 'Cargo', accessor: 'role' },
+              { id: 'name', label: t('providers.colName'), accessor: 'name' },
+              { id: 'role', label: t('providers.colRole'), accessor: 'role' },
               {
                 id: 'salary',
-                label: 'Salário Base',
+                label: t('providers.colSalary'),
                 render: (p) => `R$ ${p.monthly_value || '0.00'}`,
               },
               {
                 id: 'method',
-                label: 'Forma de Pagamento',
+                label: t('providers.colPaymentMethod'),
                 accessor: 'payment_method',
               },
               {
                 id: 'vt',
-                label: 'Número de vales por dia',
+                label: t('providers.colVtTrips'),
                 render: (p) => (p.vt_enabled ? `${p.vt_trips_per_day}` : '-'),
               },
               {
                 id: 'actions',
-                label: 'Ações',
+                label: t('common.actions'),
                 align: 'right',
                 render: (p) => (
                   <>
                     <IconButton
                       size="small"
-                      aria-label={`Editar ${p.name}`}
+                      aria-label={t('providers.editAria', { name: p.name })}
                       onClick={() => handleEdit(p)}
                     >
                       <Edit />
@@ -199,7 +198,7 @@ const Providers = () => {
                     <IconButton
                       size="small"
                       color="error"
-                      aria-label={`Excluir ${p.name}`}
+                      aria-label={t('providers.deleteAria', { name: p.name })}
                       onClick={() => handleDelete(p.id)}
                     >
                       <Delete />

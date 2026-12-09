@@ -100,18 +100,18 @@ export default function LandingPage() {
           </Typography>
         </Box>
         <Box sx={{ display: { xs: 'none', md: 'flex' }, gap: 4 }}>
-          {['Recursos', 'Como Funciona', 'Auditoria'].map((item) => (
+          {['Features', 'How It Works', 'Audit'].map((item) => (
             <Typography
               key={item}
               component="a"
               href={
-                item === 'Como Funciona'
+                item === 'How It Works'
                   ? '#fluxo'
-                  : item === 'Recursos'
+                  : item === 'Features'
                     ? '#recursos'
                     : '#'
               }
-              onClick={item === 'Auditoria' ? handleComingSoon : undefined}
+              onClick={item === 'Audit' ? handleComingSoon : undefined}
               sx={{
                 color: textSecondary,
                 textDecoration: 'none',
@@ -136,7 +136,7 @@ export default function LandingPage() {
               '&:hover': { color: accentLight },
             }}
           >
-            Entrar
+            Sign In
           </Button>
           <Button
             variant="contained"
@@ -156,7 +156,7 @@ export default function LandingPage() {
               transition: 'all 0.3s',
             }}
           >
-            Comece Agora
+            Get Started
           </Button>
         </Box>
       </Box>
@@ -225,7 +225,7 @@ export default function LandingPage() {
               letterSpacing: -2,
             }}
           >
-            A evolução da{' '}
+            The evolution of{' '}
             <Box
               component="span"
               sx={{
@@ -234,7 +234,7 @@ export default function LandingPage() {
                 WebkitTextFillColor: 'transparent',
               }}
             >
-              folha de pagamento PJ
+              contractor payroll
             </Box>
             .
           </Typography>
@@ -247,8 +247,8 @@ export default function LandingPage() {
               mx: 'auto',
             }}
           >
-            Automatize o cálculo de pró-rata, vale transporte, horas extras e
-            gerencie todas as suas rotinas mensais B2B sem planilhas.
+            Automate pro-rata calculations, transport vouchers, and overtime,
+            and manage all your monthly B2B routines without spreadsheets.
           </Typography>
           <Box
             sx={{
@@ -279,7 +279,7 @@ export default function LandingPage() {
                 transition: 'all 0.3s',
               }}
             >
-              Solicitar Acesso
+              Request Access
             </Button>
             <Button
               variant="outlined"
@@ -304,7 +304,7 @@ export default function LandingPage() {
                 },
               }}
             >
-              Ver como funciona
+              See how it works
             </Button>
           </Box>
 
@@ -320,9 +320,9 @@ export default function LandingPage() {
             }}
           >
             {[
-              { value: '100%', label: 'Automatizado' },
-              { value: 'Zero', label: 'Erros de Cálculo' },
-              { value: 'Multi', label: 'Empresas em 1 conta' },
+              { value: '100%', label: 'Automated' },
+              { value: 'Zero', label: 'Calculation Errors' },
+              { value: 'Multi', label: 'Companies in 1 account' },
             ].map((stat) => (
               <Box
                 key={stat.label}
@@ -448,11 +448,11 @@ export default function LandingPage() {
               letterSpacing: -1,
             }}
           >
-            Criado para escalar a sua operação
+            Built to scale your operation
           </Typography>
           <Typography sx={{ color: textSecondary, fontSize: '1.125rem' }}>
-            Tudo o que você precisa em uma única plataforma financeira e de
-            gestão de talentos B2B.
+            Everything you need in a single B2B financial and talent management
+            platform.
           </Typography>
         </Box>
 
@@ -460,23 +460,23 @@ export default function LandingPage() {
           {[
             {
               icon: <BoltIcon fontSize="large" />,
-              title: 'Motor de Cálculo Inteligente',
-              desc: 'Calcula instantaneamente pró-rata para admissões/demissões, horas extras e feriados locais baseado no Workalendar.',
+              title: 'Smart Calculation Engine',
+              desc: 'Instantly calculates pro-rata for hires/terminations, overtime, and local holidays based on Workalendar.',
             },
             {
               icon: <BusinessIcon fontSize="large" />,
-              title: 'Multi-Tenancy Avançado',
-              desc: 'Gerencie todos os CNPJs da sua holding ou agência através de uma única conta com permissões granulares.',
+              title: 'Advanced Multi-Tenancy',
+              desc: 'Manage all your holding or agency entities through a single account with granular permissions.',
             },
             {
               icon: <NoteAltIcon fontSize="large" />,
-              title: 'Templates de Folha (Math Templates)',
-              desc: 'Evite trabalhos repetitivos. Crie templates de cálculos e aplique a todos os seus colaboradores em massa.',
+              title: 'Payroll Templates (Math Templates)',
+              desc: 'Avoid repetitive work. Create calculation templates and bulk-apply them to all your providers.',
             },
             {
               icon: <EmailIcon fontSize="large" />,
-              title: 'Disparo de Comprovantes',
-              desc: 'Ao aprovar os pagamentos, o sistema gera Recibos em PDF e notifica cada prestador por e-mail automaticamente.',
+              title: 'Receipt Dispatch',
+              desc: 'When approving payments, the system generates PDF receipts and notifies each provider by email automatically.',
             },
           ].map((feat, index) => (
             <Grid size={{ xs: 12, md: 6 }} key={index}>
@@ -543,31 +543,31 @@ export default function LandingPage() {
                 variant="h2"
                 sx={{ fontSize: '2.5rem', fontWeight: 700, mb: 2 }}
               >
-                Fluxo Transparente e Lógico
+                Transparent and Logical Flow
               </Typography>
               <Typography
                 sx={{ color: textSecondary, mb: 6, fontSize: '1.1rem' }}
               >
-                A tecnologia cuidando da burocracia. Do onboarding do fornecedor
-                à liquidação do pagamento.
+                Technology handling the bureaucracy. From provider onboarding to
+                payment settlement.
               </Typography>
 
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                 {[
                   {
                     num: 1,
-                    title: 'Setup de Contrato',
-                    desc: 'Defina honorários, se ele recebe Vale Transporte, dias úteis no mês (Comercial vs Fixo de 30) e método de recebimento.',
+                    title: 'Contract Setup',
+                    desc: 'Define fees, transport voucher eligibility, monthly business days rule (Commercial vs Fixed 30), and payment method.',
                   },
                   {
                     num: 2,
-                    title: 'Aplicação de Variáveis',
-                    desc: 'Lance horas extras, descontos ou faltas. Os cálculos são processados on-the-fly pelo backend.',
+                    title: 'Variables Entry',
+                    desc: 'Enter overtime, discounts, or absences. Calculations are processed on the fly by the backend.',
                   },
                   {
                     num: 3,
-                    title: 'Auditoria IA e Pagamento',
-                    desc: 'Nosso agente audita os totais antes de você fechar a folha. Sem surpresas.',
+                    title: 'AI Audit and Payment',
+                    desc: 'Our agent audits totals before you close payroll. No surprises.',
                   },
                 ].map((step) => (
                   <Box key={step.num} sx={{ display: 'flex', gap: 3 }}>
@@ -622,7 +622,7 @@ export default function LandingPage() {
                     fontSize: '0.85rem',
                   }}
                 >
-                  Contrato
+                  Contract
                 </Box>
                 <Box
                   sx={{
@@ -645,7 +645,7 @@ export default function LandingPage() {
                     boxShadow: `0 0 20px ${alpha(accent, 0.4)}`,
                   }}
                 >
-                  Cálculo
+                  Calculation
                 </Box>
                 <Box
                   sx={{
@@ -667,7 +667,7 @@ export default function LandingPage() {
                     fontSize: '0.85rem',
                   }}
                 >
-                  Pagamento
+                  Payment
                 </Box>
               </Box>
             </Grid>
@@ -696,13 +696,13 @@ export default function LandingPage() {
             variant="h2"
             sx={{ fontSize: '3rem', fontWeight: 700, mb: 3, letterSpacing: -1 }}
           >
-            Pronto para revolucionar o seu financeiro?
+            Ready to transform your finances?
           </Typography>
           <Typography
             sx={{ color: textSecondary, fontSize: '1.125rem', mb: 5 }}
           >
-            Junte-se a dezenas de empresas inovadoras que já eliminaram as
-            planilhas da sua rotina mensal.
+            Join dozens of innovative companies that have already eliminated
+            spreadsheets from their monthly routine.
           </Typography>
           <Button
             variant="contained"
@@ -724,7 +724,7 @@ export default function LandingPage() {
               },
             }}
           >
-            Criar Minha Conta
+            Create My Account
           </Button>
         </Container>
       </Box>
@@ -765,11 +765,11 @@ export default function LandingPage() {
               <Typography
                 sx={{ color: textSecondary, fontSize: '0.9rem', maxWidth: 300 }}
               >
-                O futuro da gestão de pagamentos corporativos.
+                The future of corporate payments management.
               </Typography>
             </Grid>
             <Grid size={{ xs: 12, md: 3 }}>
-              <Typography sx={{ fontWeight: 600, mb: 2 }}>Produto</Typography>
+              <Typography sx={{ fontWeight: 600, mb: 2 }}>Product</Typography>
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
                 {['Features', 'Pricing', 'Changelog'].map((link) => (
                   <Typography
@@ -838,7 +838,7 @@ export default function LandingPage() {
           variant="filled"
           sx={{ width: '100%', borderRadius: 2 }}
         >
-          Página em construção! Em breve novidades.
+          Page under construction! Updates coming soon.
         </Alert>
       </Snackbar>
     </Box>

@@ -95,20 +95,12 @@ const MainLayout = () => {
           {/* User Info Menu */}
           {user && (
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-              {/*
-                Era um <Box onClick>: uma div clicável, invisível para o
-                teclado (sem foco, sem Enter/Espaço) e anunciada sem papel
-                nem nome por leitores de tela. O jsx-a11y não detecta porque
-                não reconhece o Box do MUI como elemento do DOM.
-
-                `component="button"` mantém o layout e devolve o
-                comportamento nativo de botão.
-              */}
+              {/* Native button preserves layout and keyboard/screen-reader accessibility. */}
               <Box
                 component="button"
                 type="button"
                 onClick={(e) => setAnchorEl(e.currentTarget)}
-                aria-label={`Conta de ${user.first_name || user.username}`}
+                aria-label={`Account for ${user.first_name || user.username}`}
                 aria-haspopup="menu"
                 aria-controls={anchorEl ? 'account-menu' : undefined}
                 aria-expanded={Boolean(anchorEl)}
@@ -119,7 +111,7 @@ const MainLayout = () => {
                   cursor: 'pointer',
                   p: 0.5,
                   borderRadius: 1,
-                  // Zera o estilo nativo do <button> para preservar a aparência.
+                  // Reset native <button> styles to preserve appearance.
                   border: 'none',
                   background: 'none',
                   font: 'inherit',

@@ -2,18 +2,14 @@ import { useMemo } from 'react'
 import { useSnackbar, type OptionsObject } from 'notistack'
 
 /**
- * Atalhos tipados para o notistack.
+ * Typed shortcuts for notistack.
  *
- * O retorno é memoizado de propósito. Antes disto o hook devolvia um objeto
- * literal novo a cada render, o que quebrava a memoização de quem o colocava
- * em array de dependências — em particular o `useCallback` de
- * `resetInactivityTimer` no AuthContext, cujo `useEffect` passava a re-rodar a
- * cada render, reinstalando 4 listeners de `document` e **reiniciando a
- * contagem de inatividade**. Com isso o timeout de sessão deixava de ser
- * determinístico (ver F-10 em docs/audit/FRONTEND_AUDIT.md).
+ * The return value is intentionally memoized. Previously this hook returned a
+ * new object literal on every render, breaking memoization for callers that put
+ * it in dependency arrays — notably `resetInactivityTimer` in AuthContext (F-10).
  *
- * `enqueueSnackbar` é estável no notistack v3 (o provider guarda o valor de
- * contexto no state), então este useMemo nunca invalida na prática.
+ * `enqueueSnackbar` is stable in notistack v3, so this useMemo never invalidates
+ * in practice.
  */
 export const useToast = () => {
   const { enqueueSnackbar } = useSnackbar()

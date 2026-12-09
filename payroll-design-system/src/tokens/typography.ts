@@ -1,34 +1,35 @@
 /**
- * Design tokens — tipografia.
+ * Design tokens — typography.
  *
- * ⚠️ DECISÃO QUE PRECISA DE CONFIRMAÇÃO DO DONO DO PRODUTO.
+ * DECISION REQUIRING PRODUCT OWNER CONFIRMATION.
  *
- * Antes da refatoração a identidade tipográfica não existia na prática
- * (F-04 em docs/audit/FRONTEND_AUDIT.md):
+ * Before refactoring, typographic identity did not exist in practice
+ * (F-04 in docs/audit/FRONTEND_AUDIT.md):
  *
- *   • o tema declarava `'Inter', 'Public Sans', 'Roboto', sans-serif`, mas
- *     NENHUMA dessas fontes era carregada em `payroll-frontend` — sem <link>,
- *     sem @font-face, sem @fontsource. O navegador caía no sans-serif do SO,
- *     então o app parecia diferente em Windows, macOS e Linux;
- *   • `payroll-landing-page` baixava 5 pesos de **Outfit**, uma fonte que o
- *     tema nunca referenciava — download puro, sem efeito.
+ *   • the theme declared `'Inter', 'Public Sans', 'Roboto', sans-serif`, but
+ *     NONE of those fonts were loaded in `payroll-frontend` — no <link>, no
+ *     @font-face, no @fontsource. The browser fell back to the OS sans-serif,
+ *     so the app looked different on Windows, macOS, and Linux;
+ *   • `payroll-landing-page` downloaded 5 weights of **Outfit**, a font the
+ *     theme never referenced — pure download with no effect.
  *
- * Ou seja: nem Inter nem Outfit renderizavam. Não havia "identidade atual" a
- * preservar, então escolher uma era inevitável.
+ * Thus neither Inter nor Outfit was actually rendering. There was no "current
+ * identity" to preserve, so choosing one was unavoidable.
  *
- * **Escolhi Inter**, porque é o que o design system declara — e o design
- * system é a fonte de verdade. Agora ela é de fato carregada (@fontsource/inter,
- * self-hosted: sem request a terceiros, funciona offline e no Docker).
+ * **Inter was chosen** because it is what the design system declares — and the
+ * design system is the source of truth. Now it is actually loaded
+ * (@fontsource/inter, self-hosted: no third-party requests, works offline and
+ * in Docker).
  *
- * **Para trocar para Outfit** (ou qualquer outra), mude SÓ a constante abaixo e
- * o import de @fontsource no entrypoint de cada app. Nenhum componente
- * referencia família de fonte diretamente.
+ * **To switch to Outfit** (or any other), change ONLY the constant below and
+ * the @fontsource import in each app's entrypoint. No component references a
+ * font family directly.
  */
 
 export const fontFamily =
   "'Inter', 'Public Sans', 'Roboto', 'Helvetica', 'Arial', sans-serif"
 
-/** Pesos usados pelo tema; devem existir nos arquivos @fontsource importados. */
+/** Weights used by the theme; must exist in the imported @fontsource files. */
 export const fontWeight = {
   regular: 400,
   medium: 500,
@@ -37,8 +38,8 @@ export const fontWeight = {
 } as const
 
 /**
- * Escala tipográfica (rem). Os valores são os que já estavam em `theme.ts` —
- * preservados para não alterar o layout existente.
+ * Typographic scale (rem). Values match `theme.ts` — preserved to avoid
+ * altering existing layout.
  */
 export const fontSize = {
   h1: '2.5rem',

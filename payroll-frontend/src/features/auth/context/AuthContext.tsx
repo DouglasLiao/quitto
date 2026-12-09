@@ -11,6 +11,7 @@ import { useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { authApi, type User } from 'src/features/auth/api/authApi'
 import { useToast } from 'src/shared/hooks/useToast'
+import { translateMessage } from 'src/i18n'
 
 interface AuthContextType {
   user: User | null
@@ -54,7 +55,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     }
   }, [navigate, queryClient])
 
-  // Resetar timer de inatividade
+  // Reset inactivity timer
   const resetInactivityTimer = useCallback(() => {
     lastActivityRef.current = Date.now()
 
@@ -63,22 +64,20 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     }
 
     inactivityTimerRef.current = setTimeout(() => {
-      // Logout automático por inatividade
-      toast.warning('Sessão expirada por inatividade')
+      // Auto logout on inactivity
+      toast.warning(translateMessage('auth.sessionExpired'))
       logout()
     }, inactivityTimeout * 1000)
   }, [inactivityTimeout, logout, toast])
 
-  // Monitorar atividade do usuário
+  // Monitor user activity
   useEffect(() => {
     if (!user) return
 
     const events = ['mousedown', 'keydown', 'scroll', 'touchstart']
 
-    // `scroll` dispara dezenas de vezes por gesto, e cada chamada fazia um
-    // clearTimeout + setTimeout. Reagendar o timer no máximo uma vez por
-    // segundo é indistinguível para o usuário (a janela de inatividade é de
-    // minutos) e elimina o churn.
+    // `scroll` fires dozens of times per gesture; throttling to at most once per
+    // second is imperceptible (timeout is in minutes) and avoids timer churn.
     const THROTTLE_MS = 1000
     let lastReset = 0
 
@@ -93,7 +92,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       document.addEventListener(event, handleActivity, { passive: true })
     })
 
-    // Iniciar timer
+    // Start timer
     lastReset = Date.now()
     resetInactivityTimer()
 
@@ -107,7 +106,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     }
   }, [user, resetInactivityTimer])
 
-  // Carregar usuário ao montar (verifica cookies)
+  // Load user on mount (verifies cookies)
   useEffect(() => {
     const loadUser = async () => {
       try {
@@ -115,7 +114,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         setUser(userData)
         setInactivityTimeout(userData.inactivity_timeout || 300)
       } catch {
-        // Sem sessão ativa
+        // No active session
       } finally {
         setIsLoading(false)
       }
@@ -125,7 +124,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   }, [])
 
   const login = useCallback(async (username: string, password: string) => {
-    // Limpar flag de redirecionamento
+    // Clear redirect flag
     sessionStorage.removeItem('auth_redirect')
     const data = await authApi.login(username, password)
     setUser(data.user)

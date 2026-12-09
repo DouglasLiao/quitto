@@ -1,4 +1,8 @@
+import re
+
 from rest_framework import serializers
+
+from core.messages import ErrorMessages
 
 from site_manage.infrastructure.models import (
     Payment,
@@ -355,11 +359,9 @@ class PayrollCreateSerializer(serializers.Serializer):
 
     def validate_reference_month(self, value):
         """Validate the reference month format."""
-        import re
-
         if not re.match(r"^\d{2}/\d{4}$", value):
             raise serializers.ValidationError(
-                "Invalid format. Use MM/YYYY (e.g. 01/2026)"
+                ErrorMessages.INVALID_REFERENCE_MONTH_FORMAT
             )
         return value
 
@@ -373,12 +375,14 @@ class PayrollCreateSerializer(serializers.Serializer):
             "absence_hours",
         ]:
             if data.get(field, 0) < 0:
-                raise serializers.ValidationError({field: "Cannot be negative"})
+                raise serializers.ValidationError(
+                    {field: ErrorMessages.VALIDATION_NEGATIVE_VALUE}
+                )
 
         # Validate late minutes
         if data.get("late_minutes", 0) < 0:
             raise serializers.ValidationError(
-                {"late_minutes": "Cannot be negative"}
+                {"late_minutes": ErrorMessages.VALIDATION_NEGATIVE_VALUE}
             )
 
         return data

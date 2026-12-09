@@ -130,15 +130,15 @@ export const CashFlowChart = ({
   return (
     <Card sx={{ p: 3 }}>
       <Typography variant="h6" gutterBottom>
-        💸 Análise de Fluxo de Caixa
+        Cash Flow Analysis
       </Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-        Comparação entre receitas e despesas ao longo do tempo
+        Comparison between income and expenses over time
       </Typography>
 
       {hasNegativeMonths && (
         <Alert severity="warning" sx={{ mb: 2 }}>
-          Atenção: Detectado saldo negativo em alguns períodos
+          Warning: Negative balance detected in some periods
         </Alert>
       )}
 

@@ -8,6 +8,7 @@ documented intent, the test marks a `DIVERGENCE` and pins the **current**
 behaviour - changing it alters money paid, and that is a business decision.
 """
 
+import calendar
 from datetime import date
 from decimal import Decimal
 
@@ -88,8 +89,6 @@ def test_month_days_counts_business_and_non_business_days(ref, expected):
 
 def test_month_days_total_matches_the_calendar_month():
     """Invariant: business + (sundays+holidays) = days in the month."""
-    import calendar
-
     for month in range(1, 13):
         uteis, nao_uteis = calculate_month_days(f"{month:02d}/2026")
         assert uteis + nao_uteis == calendar.monthrange(2026, month)[1]

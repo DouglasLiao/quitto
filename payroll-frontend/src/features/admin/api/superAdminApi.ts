@@ -76,24 +76,15 @@ export const rejectCompany = async (id: number) => {
 }
 
 /**
- * Exclui uma empresa.
+ * Delete a company.
  *
- * ⚠️ **DEFEITO PRÉ-EXISTENTE PRESERVADO — NÃO É UM BUG DESTA REFATORAÇÃO.**
+ * PRE-EXISTING DEFECT PRESERVED — NOT A BUG FROM THIS REFACTORING.
  *
- * O caminho abaixo (`/companies/`) não existe: as rotas de empresa foram
- * movidas para `/users/companies/` no backend — ver o docstring de
- * `site_manage/api/urls.py` ("companies... have moved to users/urls.py") e
- * `users/api/urls.py`, onde `CompanyDetailAPIView` atende DELETE em
- * `/users/companies/<pk>/`. Ou seja: hoje o botão "Excluir" da tela de
- * Empresas sempre falha com 404 e nenhuma empresa é removida.
- *
- * Esta chamada foi apenas movida da página para cá (padronização da camada de
- * API), com o caminho **idêntico** ao original, para não alterar
- * comportamento. A correção é trocar o caminho por
- * `/users/companies/${id}/` — o endpoint existe e funciona.
- *
- * Não foi aplicada porque habilitaria, de imediato, uma operação destrutiva
- * que hoje nunca ocorre. Requer decisão explícita do responsável.
+ * The path below (`/companies/`) does not exist: company routes were moved to
+ * `/users/companies/` on the backend (`CompanyDetailAPIView` handles DELETE at
+ * `/users/companies/<pk>/`). As a result, clicking Delete currently returns 404.
+ * Changing this requires explicit owner approval because it enables a destructive
+ * operation that currently never succeeds.
  */
 export const deleteCompany = async (id: number) => {
   await api.delete(`/companies/${id}/`)

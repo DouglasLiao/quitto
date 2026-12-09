@@ -1,39 +1,35 @@
 import Alert from '@mui/material/Alert'
 import AlertTitle from '@mui/material/AlertTitle'
 import Button from '@mui/material/Button'
+import { useI18n } from 'src/i18n'
 
 export interface ErrorStateProps {
-  /** Mensagem já tratada — use `extractApiError` na origem. */
+  /** Already-processed message — use `extractApiError` at the source. */
   message: string
   title?: string
-  /** Quando informado, exibe "Tentar novamente" (normalmente o `refetch`). */
+  /** When provided, renders retry button (typically `refetch`). */
   onRetry?: () => void
 }
 
 /**
- * Estado de erro de uma página ou seção.
- *
- * Substitui o `<Typography color="error">` solto que as páginas usavam: um
- * parágrafo vermelho não tem semântica de erro para leitores de tela, enquanto
- * `Alert severity="error"` carrega `role="alert"` e é anunciado.
+ * Error state for a page or section.
  */
-export function ErrorState({
-  message,
-  title = 'Não foi possível carregar',
-  onRetry,
-}: ErrorStateProps) {
+export function ErrorState({ message, title, onRetry }: ErrorStateProps) {
+  const { t } = useI18n()
+  const resolvedTitle = title ?? t('common.errorLoadTitle')
+
   return (
     <Alert
       severity="error"
       action={
         onRetry && (
           <Button color="inherit" size="small" onClick={onRetry}>
-            Tentar novamente
+            {t('common.retry')}
           </Button>
         )
       }
     >
-      <AlertTitle>{title}</AlertTitle>
+      <AlertTitle>{resolvedTitle}</AlertTitle>
       {message}
     </Alert>
   )

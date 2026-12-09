@@ -12,8 +12,10 @@ import { queryKeys } from 'src/shared/api/queryKeys'
 import { extractApiError } from 'src/shared/api/apiError'
 import { PageContainer, PageHeader } from 'src/shared/components/layout'
 import { ErrorState, LoadingState } from 'src/shared/components/feedback'
+import { useI18n } from 'src/i18n'
 
 const Overview = () => {
+  const { t } = useI18n()
   const {
     data: stats,
     isLoading,
@@ -25,13 +27,13 @@ const Overview = () => {
   })
 
   if (isLoading) {
-    return <LoadingState label="Carregando estatísticas gerais" />
+    return <LoadingState label={t('admin.overview.loading')} />
   }
 
   if (error) {
     return (
       <ErrorState
-        message={extractApiError(error, 'Erro ao carregar estatísticas.')}
+        message={extractApiError(error, t('admin.overview.error'))}
         onRetry={refetch}
       />
     )
@@ -39,25 +41,25 @@ const Overview = () => {
 
   const statCards = [
     {
-      title: 'Empresas',
+      title: t('admin.overview.companies'),
       value: stats?.total_companies || 0,
       icon: <Business sx={{ fontSize: 40, color: 'primary.main' }} />,
       color: 'primary.light',
     },
     {
-      title: 'Prestadores',
+      title: t('admin.overview.providers'),
       value: stats?.total_providers || 0,
       icon: <People sx={{ fontSize: 40, color: 'info.main' }} />,
       color: 'info.light',
     },
     {
-      title: 'Assinaturas Ativas',
+      title: t('admin.overview.activeSubscriptions'),
       value: stats?.active_subscriptions || 0,
       icon: <Receipt sx={{ fontSize: 40, color: 'success.main' }} />,
       color: 'success.light',
     },
     {
-      title: 'MRR (Previsto)',
+      title: t('admin.overview.mrr'),
       value: new Intl.NumberFormat('pt-BR', {
         style: 'currency',
         currency: 'BRL',
@@ -66,7 +68,7 @@ const Overview = () => {
       color: 'warning.light',
     },
     {
-      title: 'Aprovações Pendentes',
+      title: t('admin.overview.pendingApprovals'),
       value: stats?.pending_approvals || 0,
       icon: <Description sx={{ fontSize: 40, color: 'error.main' }} />,
       color: 'error.light',
@@ -76,8 +78,8 @@ const Overview = () => {
   return (
     <PageContainer>
       <PageHeader
-        title="Visão Geral"
-        subtitle="Super Admin — indicadores consolidados da plataforma"
+        title={t('admin.overview.title')}
+        subtitle={t('admin.overview.subtitle')}
       />
 
       <Grid container spacing={3}>

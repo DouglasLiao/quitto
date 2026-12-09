@@ -5,6 +5,7 @@ This module uses openpyxl to build formatted Excel files holding the payroll's
 full breakdown.
 """
 
+import unicodedata
 from io import BytesIO
 
 from openpyxl import Workbook
@@ -433,8 +434,6 @@ class ExcelService:
             The file name, free of spaces and special characters
         """
         # Normalise the provider name (strip accents and spaces)
-        import unicodedata
-
         provider_name = payroll.provider.name.lower()
         provider_name = unicodedata.normalize("NFKD", provider_name)
         provider_name = provider_name.encode("ascii", "ignore").decode("ascii")

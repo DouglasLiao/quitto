@@ -12,11 +12,13 @@ import { authApi } from 'src/features/auth/api/authApi'
 import { useMutation } from '@tanstack/react-query'
 import { useAuth } from 'src/features/auth/context/AuthContext'
 import { extractApiError, getFieldErrors } from 'src/shared/api/apiError'
+import { useI18n } from 'src/i18n'
 import AuthCard from 'src/shared/components/auth/AuthCard'
 import GradientButton from 'src/shared/components/auth/GradientButton'
 
 const RegisterPage = () => {
   const { logout } = useAuth()
+  const { t } = useI18n()
   const [formData, setFormData] = useState({
     email: '',
     username: '',
@@ -54,7 +56,7 @@ const RegisterPage = () => {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     if (formData.password !== formData.password_confirm) {
-      alert('As senhas não coincidem')
+      alert(t('error.auth_passwords_mismatch'))
       return
     }
     registerMutation.mutate(formData)
@@ -73,14 +75,14 @@ const RegisterPage = () => {
             variant="h4"
             sx={{ mb: 1, fontWeight: 700, textAlign: 'center' }}
           >
-            Criar Conta
+            {t('auth.register.title')}
           </Typography>
           <Typography
             variant="body2"
             color="text.secondary"
             sx={{ mb: 3, textAlign: 'center' }}
           >
-            Preencha os dados abaixo para começar
+            {t('auth.register.subtitle')}
           </Typography>
 
           {registerMutation.isError && (
@@ -92,7 +94,7 @@ const RegisterPage = () => {
           <Box component="form" onSubmit={handleSubmit} sx={{ width: '100%' }}>
             <TextField
               fullWidth
-              label="Email"
+              label={t('auth.register.email')}
               name="email"
               type="email"
               value={formData.email}
@@ -107,12 +109,12 @@ const RegisterPage = () => {
               variant="subtitle2"
               sx={{ mb: 1, mt: 2, fontWeight: 'bold' }}
             >
-              Dados da Empresa
+              {t('auth.register.companyDetails')}
             </Typography>
 
             <TextField
               fullWidth
-              label="Nome da Empresa"
+              label={t('auth.register.companyName')}
               name="company_name"
               value={formData.company_name}
               onChange={handleChange}
@@ -123,7 +125,7 @@ const RegisterPage = () => {
             <Box sx={{ display: 'flex', gap: 2, mb: 2 }}>
               <TextField
                 fullWidth
-                label="CNPJ"
+                label={t('auth.register.cnpj')}
                 name="company_cnpj"
                 value={formData.company_cnpj}
                 onChange={handleChange}
@@ -131,7 +133,7 @@ const RegisterPage = () => {
               />
               <TextField
                 fullWidth
-                label="Telefone"
+                label={t('auth.register.phone')}
                 name="company_phone"
                 value={formData.company_phone}
                 onChange={handleChange}
@@ -142,12 +144,12 @@ const RegisterPage = () => {
               variant="subtitle2"
               sx={{ mb: 1, mt: 2, fontWeight: 'bold' }}
             >
-              Dados do Usuário Master
+              {t('auth.register.masterUser')}
             </Typography>
 
             <TextField
               fullWidth
-              label="Nome de usuário"
+              label={t('auth.register.username')}
               name="username"
               value={formData.username}
               onChange={handleChange}
@@ -158,14 +160,14 @@ const RegisterPage = () => {
             <Box sx={{ display: 'flex', gap: 2, mb: 2 }}>
               <TextField
                 fullWidth
-                label="Nome"
+                label={t('auth.register.firstName')}
                 name="first_name"
                 value={formData.first_name}
                 onChange={handleChange}
               />
               <TextField
                 fullWidth
-                label="Sobrenome"
+                label={t('auth.register.lastName')}
                 name="last_name"
                 value={formData.last_name}
                 onChange={handleChange}
@@ -174,19 +176,19 @@ const RegisterPage = () => {
 
             <TextField
               fullWidth
-              label="Senha"
+              label={t('auth.register.password')}
               name="password"
               type="password"
               value={formData.password}
               onChange={handleChange}
               required
               sx={{ mb: 2 }}
-              helperText="Mínimo 8 caracteres"
+              helperText={t('auth.register.passwordHelper')}
             />
 
             <TextField
               fullWidth
-              label="Confirmar Senha"
+              label={t('auth.register.confirmPassword')}
               name="password_confirm"
               type="password"
               value={formData.password_confirm}
@@ -206,15 +208,15 @@ const RegisterPage = () => {
               {registerMutation.isPending ? (
                 <CircularProgress size={24} color="inherit" />
               ) : (
-                'Criar Conta'
+                t('auth.register.title')
               )}
             </GradientButton>
 
             <Box sx={{ textAlign: 'center', mt: 2 }}>
               <Typography variant="body2" color="text.secondary">
-                Já tem uma conta?{' '}
+                {t('auth.register.hasAccount')}{' '}
                 <MuiLink component={Link} to="/login" sx={{ fontWeight: 600 }}>
-                  Fazer Login
+                  {t('auth.register.loginLink')}
                 </MuiLink>
               </Typography>
             </Box>
@@ -228,16 +230,16 @@ const RegisterPage = () => {
             variant="h5"
             sx={{ mb: 2, fontWeight: 700, color: 'success.main' }}
           >
-            Cadastro realizado com sucesso!
+            {t('auth.register.successTitle')}
           </Typography>
           <Typography variant="body1" color="text.secondary" sx={{ mb: 3 }}>
-            Seu cadastro foi recebido com sucesso!
+            {t('auth.register.successReceived')}
             <br />
             <br />
-            Aguarde a aprovação do administrador para liberar sua licença{' '}
-            <strong>Trial de 90 dias</strong>.
+            {t('auth.register.successPending')}{' '}
+            <strong>{t('auth.register.trialLicense')}</strong>.
             <br />
-            Você receberá um email assim que seu acesso for liberado.
+            {t('auth.register.successEmailHint')}
           </Typography>
           <GradientButton
             variant="contained"
@@ -245,7 +247,7 @@ const RegisterPage = () => {
             onClick={() => logout()}
             sx={{ py: 1.5, fontSize: '1rem', fontWeight: 600 }}
           >
-            Voltar para o início
+            {t('auth.register.backToHome')}
           </GradientButton>
         </Box>
       )}

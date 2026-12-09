@@ -14,14 +14,12 @@ export interface Provider {
   id: number
   name: string
   /**
-   * CPF (11 dígitos) ou CNPJ (14 dígitos), sem formatação.
-   * Nullable no backend (infrastructure/models.py: null=True, blank=True), por
-   * isso opcional aqui. Antes faltava no tipo e os consumidores usavam
-   * `(provider as any).document` (F-15).
+   * Unformatted CPF (11 digits) or CNPJ (14 digits).
+   * Nullable on the backend (`null=True, blank=True`), so optional here (F-15).
    */
   document?: string | null
   role: string
-  salary_base?: string // Mantido por compatibilidade
+  salary_base?: string // Kept for compatibility
   monthly_value: string
   monthly_hours: number
   advance_enabled: boolean
@@ -68,7 +66,7 @@ export interface Payroll {
   provider_name: string
   reference_month: string
 
-  // Salário proporcional
+  // Proportional salary
   hired_date?: string | null
   worked_days: number
   proportional_base_value: string
@@ -76,13 +74,13 @@ export interface Payroll {
   status: PayrollStatus
   status_display: string
 
-  // Valores base
+  // Base values
   base_value: string
   hourly_rate: string
   advance_value: string
   remaining_value: string
 
-  // Horas e Faltas
+  // Hours and Absences
   overtime_hours_50: string
   holiday_hours: string
   night_hours: string
@@ -91,30 +89,30 @@ export interface Payroll {
   /** @deprecated Use absence_days instead */
   absence_hours: string
 
-  // Descontos variáveis
+  // Variable discounts
   manual_discounts: string
-  vt_value: string // Calculado automaticamente
+  vt_value: string // Calculated automatically
   /** @deprecated VT discount is now included in total_discounts */
   vt_discount: string
 
-  // Valores calculados - Proventos
+  // Calculated values - Earnings
   overtime_amount: string
   holiday_amount: string
   dsr_amount: string
   night_shift_amount: string
   total_earnings: string
 
-  // Valores calculados - Descontos
+  // Calculated values - Discounts
   late_discount: string
   absence_discount: string
   dsr_on_absences: string
   total_discounts: string
 
-  // Totais
+  // Totals
   gross_value: string
   net_value: string
 
-  // Metadados
+  // Metadata
   notes?: string
   closed_at?: string
   paid_at?: string
@@ -138,12 +136,12 @@ export interface PayrollDetail extends Omit<Payroll, 'provider'> {
 export interface PayrollCreateData {
   provider_id: number
   reference_month: string
-  hired_date?: string | null // NOVO: data de admissão (formato YYYY-MM-DD)
+  hired_date?: string | null // NEW: hired date (YYYY-MM-DD format)
   overtime_hours_50?: number
   holiday_hours?: number
   night_hours?: number
   late_minutes?: number
-  absence_days?: number // NOVO: dias de falta
+  absence_days?: number // NEW: absence days
   absence_hours?: number // Deprecated
   manual_discounts?: number
   advance_already_paid?: number

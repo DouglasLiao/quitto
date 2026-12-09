@@ -25,7 +25,7 @@ interface GenericTableProps<T> {
   data: T[] | undefined
   columns: Column<T>[]
   keyExtractor: (item: T) => string | number
-  /** Texto do estado vazio, na voz do domínio: "Nenhuma folha encontrada". */
+  /** Empty state message, e.g. "No payrolls found". */
   emptyMessage?: string
   loading?: boolean
   // Pagination props

@@ -1,3 +1,4 @@
+from django.utils import timezone
 from rest_framework import serializers
 
 from users.models import Company, Subscription, User
@@ -99,8 +100,6 @@ class SubscriptionSerializer(serializers.ModelSerializer):
             return "Inativa"
 
         # Check expiry
-        from django.utils import timezone
-
         if obj.end_date and obj.end_date < timezone.now().date():
             return "Expirada"
 

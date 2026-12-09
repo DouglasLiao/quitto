@@ -102,8 +102,8 @@ class TestPayrollConfigurationIntegration(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
         self.assertEqual(
-            response.data["error"],
-            "The system default template cannot be changed.",
+            response.data["error"]["message"],
+            "error.template_default_immutable",
         )
 
     def test_cannot_delete_default_template(self):
@@ -119,6 +119,6 @@ class TestPayrollConfigurationIntegration(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
         self.assertEqual(
-            response.data["error"],
-            "The system default template cannot be deleted.",
+            response.data["error"]["message"],
+            "error.template_default_undeletable",
         )

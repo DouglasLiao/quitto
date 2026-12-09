@@ -30,8 +30,10 @@ import type { Provider } from 'src/shared/types'
 import { queryKeys } from 'src/shared/api/queryKeys'
 import { PageContainer, PageHeader } from 'src/shared/components/layout'
 import { LoadingState } from 'src/shared/components/feedback'
+import { useI18n } from 'src/i18n'
 
 const Settings = () => {
+  const { t } = useI18n()
   const toast = useToast()
   const queryClient = useQueryClient()
   const [confirmDialogOpen, setConfirmDialogOpen] = useState(false)
@@ -44,17 +46,9 @@ const Settings = () => {
   })
 
   /**
-   * Tarifa de VT: valor do servidor, sobreposto pela edição do usuário.
-   *
-   * Antes isto era um useEffect que chamava setVtFare dentro de um
-   * `setTimeout(..., 0)` — e o comentário no código admitia que o timeout
-   * existia só para silenciar o aviso de setState síncrono do React (F-12).
-   * O workaround também tinha uma corrida: o guard `hasInitializedRef` era
-   * marcado DENTRO do timeout, então duas respostas em sequência agendavam
-   * dois timeouts antes de ele valer.
-   *
-   * Derivar durante o render elimina o efeito, o ref e o timeout: o estado
-   * local guarda apenas a edição (null = "ainda não editado").
+   * Transport voucher fare: server value overridden by user edit.
+   * Deriving during render avoids effect/timeout races; local state stores
+   * only the user's unsaved edit (null = not edited yet) (F-12).
    */
   const [editedVtFare, setEditedVtFare] = useState<string | null>(null)
   const serverVtFare = providersData?.results?.find(
@@ -75,14 +69,15 @@ const Settings = () => {
     mutationFn: (fare: string) => bulkUpdateVTFare(fare),
     onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.providers.all })
-      // Devolve a autoridade ao servidor: a partir daqui o campo mostra o que
-      // foi realmente persistido, e não a última tecla digitada.
+      // Hand authority back to the server so the input reflects the persisted value.
       setEditedVtFare(null)
-      toast.success(`Tarifa atualizada para ${result.updated} colaborador(es)!`)
+      toast.success(t('settings.vt.updatedSuccess', { count: result.updated }))
       setConfirmDialogOpen(false)
     },
     onError: (error) => {
-      toast.error(`Erro ao atualizar tarifa: ${extractApiError(error)}`)
+      toast.error(
+        t('settings.vt.updateError', { error: extractApiError(error) })
+      )
     },
   })
 
@@ -91,7 +86,7 @@ const Settings = () => {
   }
 
   if (isLoading) {
-    return <LoadingState label="Carregando configurações" />
+    return <LoadingState label={t('settings.loading')} />
   }
 
   const providersWithVT =
@@ -100,8 +95,8 @@ const Settings = () => {
   return (
     <PageContainer maxWidth="lg">
       <PageHeader
-        title="Configurações"
-        subtitle="Parâmetros aplicados ao cálculo das folhas"
+        title={t('settings.title')}
+        subtitle={t('settings.subtitle')}
       />
 
       {/* VT Configuration Section */}
@@ -111,30 +106,31 @@ const Settings = () => {
             variant="h6"
             sx={{ display: 'flex', alignItems: 'center', gap: 1 }}
           >
-            Vale Transporte
+            {t('settings.vt.title')}
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            Configure a tarifa do vale transporte para todos os colaboradores
+            {t('settings.vt.subtitle')}
           </Typography>
         </Box>
 
         <Alert severity="info" icon={<InfoIcon />} sx={{ mb: 3 }}>
           <Typography variant="body2">
-            <strong>Atenção:</strong> Esta ação atualizará a tarifa de VT para
-            TODOS os {providersWithVT.length} colaboradores que recebem Vale
-            Transporte.
+            <strong>{t('settings.vt.warningPrefix')}</strong>{' '}
+            {t('settings.vt.warningBody', { count: providersWithVT.length })}
           </Typography>
         </Alert>
 
         <Grid container spacing={3}>
           <Grid size={{ xs: 12, md: 6 }}>
             <TextField
-              label="Tarifa da Passagem (R$)"
+              label={t('settings.vt.fareLabel')}
               value={vtFare}
               onChange={(e) => setEditedVtFare(e.target.value)}
               fullWidth
               placeholder="4.60"
-              helperText={`Será aplicado a ${providersWithVT.length} colaborador(es) com VT`}
+              helperText={t('settings.vt.fareHelper', {
+                count: providersWithVT.length,
+              })}
               type="number"
               slotProps={{ htmlInput: { step: '0.01', min: '0' } }}
             />
@@ -154,14 +150,16 @@ const Settings = () => {
                 color="text.secondary"
                 display="block"
               >
-                Exemplo de cálculo mensal:
+                {t('settings.vt.exampleTitle')}
               </Typography>
               <Typography variant="h6" color="primary.main">
-                4 viagens x R$ {vtFare} x 22 dias = R${' '}
-                {(4 * parseFloat(vtFare || '0') * 22).toFixed(2)}
+                {t('settings.vt.exampleFormula', {
+                  fare: vtFare,
+                  total: (4 * parseFloat(vtFare || '0') * 22).toFixed(2),
+                })}
               </Typography>
               <Typography variant="caption" color="text.secondary">
-                (2 ônibus, ida e volta, mês completo)
+                {t('settings.vt.exampleNote')}
               </Typography>
             </Paper>
           </Grid>
@@ -174,7 +172,7 @@ const Settings = () => {
             onClick={handleSaveClick}
             disabled={providersWithVT.length === 0}
           >
-            Atualizar Tarifa para Todos
+            {t('settings.vt.updateAll')}
           </Button>
         </Box>
       </Card>
@@ -188,23 +186,28 @@ const Settings = () => {
         <DialogTitle id="vt-confirm-dialog-title">
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             <WarningIcon color="warning" />
-            Confirmar Atualização em Massa
+            {t('settings.vt.dialogTitle')}
           </Box>
         </DialogTitle>
         <DialogContent>
           <Alert severity="warning" sx={{ mb: 2 }}>
-            Você está prestes a atualizar a tarifa de VT para{' '}
-            <strong>{affectedProviders.length} colaboradores</strong>.
+            {t('settings.vt.dialogWarning', {
+              count: affectedProviders.length,
+            })}
           </Alert>
           <Typography variant="body2">
-            Colaboradores que serão afetados:
+            {t('settings.vt.affectedLabel')}
           </Typography>
           <Box sx={{ mt: 1, maxHeight: 200, overflow: 'auto' }}>
             <ul>
               {affectedProviders.map((p) => (
                 <li key={p.id}>
                   <Typography variant="body2">
-                    {p.name} - Atual: R$ {p.vt_fare} → Novo: R$ {vtFare}
+                    {t('settings.vt.affectedItem', {
+                      name: p.name,
+                      current: p.vt_fare ?? '',
+                      next: vtFare,
+                    })}
                   </Typography>
                 </li>
               ))}
@@ -216,7 +219,7 @@ const Settings = () => {
             onClick={() => setConfirmDialogOpen(false)}
             disabled={bulkMutation.isPending}
           >
-            Cancelar
+            {t('common.cancel')}
           </Button>
           <Button
             variant="contained"
@@ -229,7 +232,7 @@ const Settings = () => {
               ) : undefined
             }
           >
-            Confirmar Atualização
+            {t('settings.vt.confirmUpdate')}
           </Button>
         </DialogActions>
       </Dialog>
@@ -237,35 +240,35 @@ const Settings = () => {
       {/* Future Features Section */}
       <Card sx={{ p: 3 }}>
         <Typography variant="h6" sx={{ mb: 2 }}>
-          Recursos Futuros
+          {t('settings.future.title')}
         </Typography>
         <Alert severity="info" sx={{ mb: 2 }}>
           <Typography variant="body2">
-            <strong>Web Scraping Automático:</strong> Em desenvolvimento
+            <strong>{t('settings.future.scrapingTitle')}</strong>{' '}
+            {t('settings.future.inDev')}
           </Typography>
           <Typography variant="caption" display="block" sx={{ mt: 1 }}>
-            Futuramente, o sistema buscará automaticamente o valor atualizado da
-            tarifa diretamente dos sites oficiais de transporte público.
+            {t('settings.future.scrapingDesc')}
           </Typography>
         </Alert>
 
         <Typography variant="body2" color="text.secondary">
-          Outras melhorias planejadas:
+          {t('settings.future.planned')}
         </Typography>
         <ul style={{ margin: '8px 0', paddingLeft: '20px' }}>
           <li>
             <Typography variant="body2" color="text.secondary">
-              Atualização automática de tarifas por região
+              {t('settings.future.item1')}
             </Typography>
           </li>
           <li>
             <Typography variant="body2" color="text.secondary">
-              Histórico de alterações de tarifas
+              {t('settings.future.item2')}
             </Typography>
           </li>
           <li>
             <Typography variant="body2" color="text.secondary">
-              Notificações quando houver mudança de tarifa
+              {t('settings.future.item3')}
             </Typography>
           </li>
         </ul>

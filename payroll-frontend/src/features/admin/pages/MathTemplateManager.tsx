@@ -39,8 +39,10 @@ import type {
 import { queryKeys } from 'src/shared/api/queryKeys'
 import { extractApiError } from 'src/shared/api/apiError'
 import { PageContainer, PageHeader } from 'src/shared/components/layout'
+import { useI18n } from 'src/i18n'
 
 const MathTemplateManager = () => {
+  const { t } = useI18n()
   const [openDialog, setOpenDialog] = useState(false)
   const [selectedTemplate, setSelectedTemplate] =
     useState<PayrollMathTemplate | null>(null)
@@ -105,12 +107,12 @@ const MathTemplateManager = () => {
   const createMutation = useMutation({
     mutationFn: createMathTemplate,
     onSuccess: () => {
-      toast.success('Template criado com sucesso!')
+      toast.success(t('admin.templates.createdSuccess'))
       queryClient.invalidateQueries({ queryKey: queryKeys.mathTemplates.all })
       setOpenDialog(false)
     },
     onError: (error) =>
-      toast.error(extractApiError(error, 'Erro ao criar template.')),
+      toast.error(extractApiError(error, t('admin.templates.createError'))),
   })
 
   // Update Mutation
@@ -118,23 +120,23 @@ const MathTemplateManager = () => {
     mutationFn: (data: Partial<PayrollMathTemplate>) =>
       updateMathTemplate(selectedTemplate!.id, data),
     onSuccess: () => {
-      toast.success('Template atualizado!')
+      toast.success(t('admin.templates.updatedSuccess'))
       queryClient.invalidateQueries({ queryKey: queryKeys.mathTemplates.all })
       setOpenDialog(false)
     },
     onError: (error) =>
-      toast.error(extractApiError(error, 'Erro ao atualizar template.')),
+      toast.error(extractApiError(error, t('admin.templates.updateError'))),
   })
 
   // Delete Mutation
   const deleteMutation = useMutation({
     mutationFn: deleteMathTemplate,
     onSuccess: () => {
-      toast.success('Template removido!')
+      toast.success(t('admin.templates.deletedSuccess'))
       queryClient.invalidateQueries({ queryKey: queryKeys.mathTemplates.all })
     },
     onError: (error) =>
-      toast.error(extractApiError(error, 'Erro ao remover template.')),
+      toast.error(extractApiError(error, t('admin.templates.deleteError'))),
   })
 
   const handleSubmit = () => {
@@ -147,9 +149,9 @@ const MathTemplateManager = () => {
 
   const handleDelete = async (id: number) => {
     const ok = await confirm({
-      title: 'Excluir template',
-      message: 'Excluir este template?',
-      confirmLabel: 'Excluir',
+      title: t('admin.templates.deleteTitle'),
+      message: t('admin.templates.deleteMessage'),
+      confirmLabel: t('common.delete'),
       severity: 'error',
     })
     if (ok) deleteMutation.mutate(id)
@@ -159,15 +161,15 @@ const MathTemplateManager = () => {
     <PageContainer>
       {confirmDialog}
       <PageHeader
-        title="Templates de Cálculo"
-        subtitle="Percentuais padrão aplicáveis às folhas das empresas"
+        title={t('admin.templates.title')}
+        subtitle={t('admin.templates.subtitle')}
         actions={
           <Button
             variant="contained"
             startIcon={<AddIcon />}
             onClick={handleOpenCreate}
           >
-            Novo Template
+            {t('admin.templates.newTemplate')}
           </Button>
         }
       />
@@ -175,20 +177,20 @@ const MathTemplateManager = () => {
       <GenericTable<PayrollMathTemplate>
         data={templates}
         loading={isLoading}
-        keyExtractor={(t) => t.id}
-        emptyMessage="Nenhum template encontrado."
+        keyExtractor={(tmpl) => tmpl.id}
+        emptyMessage={t('admin.templates.empty')}
         columns={[
           {
             id: 'name',
-            label: 'Nome',
-            render: (t) => (
+            label: t('providers.colName'),
+            render: (tmpl) => (
               <>
                 <Typography
                   variant="subtitle2"
                   sx={{ display: 'flex', alignItems: 'center' }}
                 >
-                  {t.name}
-                  {t.is_default && (
+                  {tmpl.name}
+                  {tmpl.is_default && (
                     <Box
                       component="span"
                       sx={{
@@ -203,35 +205,35 @@ const MathTemplateManager = () => {
                         textTransform: 'uppercase',
                       }}
                     >
-                      Padrão
+                      {t('admin.templates.defaultBadge')}
                     </Box>
                   )}
                 </Typography>
                 <Typography variant="caption" color="text.secondary">
-                  {t.description}
+                  {tmpl.description}
                 </Typography>
               </>
             ),
           },
           {
             id: 'overtime_percentage',
-            label: 'Extras (%)',
-            render: (t) => `${t.overtime_percentage}%`,
+            label: t('admin.templates.colOvertime'),
+            render: (tmpl) => `${tmpl.overtime_percentage}%`,
           },
           {
             id: 'holiday_percentage',
-            label: 'Feriado (%)',
-            render: (t) => `${t.holiday_percentage}%`,
+            label: t('admin.templates.colHoliday'),
+            render: (tmpl) => `${tmpl.holiday_percentage}%`,
           },
           {
             id: 'night_shift_percentage',
-            label: 'Noturno (%)',
-            render: (t) => `${t.night_shift_percentage}%`,
+            label: t('admin.templates.colNight'),
+            render: (tmpl) => `${tmpl.night_shift_percentage}%`,
           },
           {
             id: 'advance_percentage',
-            label: 'Adiant. (%)',
-            render: (t) => `${t.advance_percentage}%`,
+            label: t('admin.templates.colAdvance'),
+            render: (tmpl) => `${tmpl.advance_percentage}%`,
           },
           {
             id: 'transport_voucher_type',
@@ -240,30 +242,36 @@ const MathTemplateManager = () => {
           },
           {
             id: 'actions',
-            label: 'Ações',
+            label: t('common.actions'),
             align: 'right',
-            render: (t) => (
+            render: (tmpl) => (
               <>
                 <IconButton
                   size="small"
                   aria-label={`${
-                    t.is_default ? 'Visualizar' : 'Editar'
-                  } template ${t.name}`}
-                  onClick={() => handleOpenEdit(t)}
-                  title={t.is_default ? 'Visualizar' : 'Editar'}
+                    tmpl.is_default
+                      ? t('admin.templates.view')
+                      : t('common.edit')
+                  } template ${tmpl.name}`}
+                  onClick={() => handleOpenEdit(tmpl)}
+                  title={
+                    tmpl.is_default
+                      ? t('admin.templates.view')
+                      : t('common.edit')
+                  }
                 >
-                  {t.is_default ? <VisibilityIcon /> : <EditIcon />}
+                  {tmpl.is_default ? <VisibilityIcon /> : <EditIcon />}
                 </IconButton>
                 <IconButton
                   size="small"
                   color="error"
-                  aria-label={`Excluir template ${t.name}`}
-                  onClick={() => handleDelete(t.id)}
-                  disabled={t.is_default}
+                  aria-label={`${t('common.delete')} template ${tmpl.name}`}
+                  onClick={() => handleDelete(tmpl.id)}
+                  disabled={tmpl.is_default}
                   title={
-                    t.is_default
-                      ? 'Template padrão não pode ser excluído'
-                      : 'Excluir'
+                    tmpl.is_default
+                      ? t('admin.templates.cannotDeleteDefault')
+                      : t('common.delete')
                   }
                 >
                   <DeleteIcon />
@@ -284,16 +292,16 @@ const MathTemplateManager = () => {
       >
         <DialogTitle id="math-template-dialog-title">
           {selectedTemplate?.is_default
-            ? 'Visualizar Template Padrão'
+            ? t('admin.templates.viewDefaultTitle')
             : selectedTemplate
-              ? 'Editar Template'
-              : 'Novo Template'}
+              ? t('admin.templates.editTitle')
+              : t('admin.templates.newTemplate')}
         </DialogTitle>
         <DialogContent dividers>
           <Grid container spacing={2} sx={{ pt: 1 }}>
             <Grid size={{ xs: 12, md: 6 }}>
               <TextField
-                label="Nome do Template"
+                label={t('admin.templates.nameLabel')}
                 fullWidth
                 disabled={!!selectedTemplate?.is_default}
                 value={formData.name}
@@ -304,7 +312,7 @@ const MathTemplateManager = () => {
             </Grid>
             <Grid size={{ xs: 12, md: 6 }}>
               <TextField
-                label="Descrição"
+                label={t('admin.templates.description')}
                 fullWidth
                 multiline
                 rows={2}
@@ -317,7 +325,7 @@ const MathTemplateManager = () => {
             </Grid>
             <Grid size={{ xs: 6 }}>
               <TextField
-                label="Hora Extra (%)"
+                label={t('admin.templates.overtimeLabel')}
                 type="number"
                 fullWidth
                 disabled={!!selectedTemplate?.is_default}
@@ -332,7 +340,7 @@ const MathTemplateManager = () => {
             </Grid>
             <Grid size={{ xs: 6 }}>
               <TextField
-                label="Feriado (%)"
+                label={t('admin.templates.holidayLabel')}
                 type="number"
                 fullWidth
                 disabled={!!selectedTemplate?.is_default}
@@ -347,7 +355,7 @@ const MathTemplateManager = () => {
             </Grid>
             <Grid size={{ xs: 6 }}>
               <TextField
-                label="Adicional Noturno (%)"
+                label={t('admin.templates.nightShift')}
                 type="number"
                 fullWidth
                 disabled={!!selectedTemplate?.is_default}
@@ -362,7 +370,7 @@ const MathTemplateManager = () => {
             </Grid>
             <Grid size={{ xs: 6 }}>
               <TextField
-                label="Adiantamento Padrão (%)"
+                label={t('admin.templates.defaultAdvance')}
                 type="number"
                 fullWidth
                 disabled={!!selectedTemplate?.is_default}
@@ -377,10 +385,10 @@ const MathTemplateManager = () => {
             </Grid>
             <Grid size={{ xs: 6 }}>
               <FormControl fullWidth>
-                <InputLabel>Tipo de Vale Transporte</InputLabel>
+                <InputLabel>{t('admin.companyConfig.vtType')}</InputLabel>
                 <Select
                   value={formData.transport_voucher_type}
-                  label="Tipo de Vale Transporte"
+                  label={t('admin.companyConfig.vtType')}
                   disabled={!!selectedTemplate?.is_default}
                   onChange={(e) =>
                     setFormData({
@@ -390,22 +398,26 @@ const MathTemplateManager = () => {
                     })
                   }
                 >
-                  <CustomMenuItem value="FIXED">Fixo</CustomMenuItem>
+                  <CustomMenuItem value="FIXED">
+                    {t('admin.templates.vtFixed')}
+                  </CustomMenuItem>
                   <CustomMenuItem value="DYNAMIC_PER_DAY">
-                    Dinâmico (por dia)
+                    {t('admin.templates.vtDynamicDay')}
                   </CustomMenuItem>
                   <CustomMenuItem value="DYNAMIC_PER_TRIP">
-                    Dinâmico (por viagem)
+                    {t('admin.templates.vtDynamicTrip')}
                   </CustomMenuItem>
                 </Select>
               </FormControl>
             </Grid>
             <Grid size={{ xs: 6 }}>
               <FormControl fullWidth>
-                <InputLabel>Regra Dias Úteis</InputLabel>
+                <InputLabel>
+                  {t('admin.companyConfig.businessDaysRule')}
+                </InputLabel>
                 <Select
                   value={formData.business_days_rule}
-                  label="Regra Dias Úteis"
+                  label={t('admin.companyConfig.businessDaysRule')}
                   disabled={!!selectedTemplate?.is_default}
                   onChange={(e) =>
                     setFormData({
@@ -415,10 +427,10 @@ const MathTemplateManager = () => {
                   }
                 >
                   <CustomMenuItem value="FIXED_30">
-                    Comercial (30 dias)
+                    {t('admin.templates.ruleFixed30')}
                   </CustomMenuItem>
                   <CustomMenuItem value="WORKALENDAR">
-                    Calendário Real
+                    {t('admin.templates.ruleWorkalendar')}
                   </CustomMenuItem>
                 </Select>
               </FormControl>
@@ -427,11 +439,13 @@ const MathTemplateManager = () => {
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setOpenDialog(false)}>
-            {selectedTemplate?.is_default ? 'Fechar' : 'Cancelar'}
+            {selectedTemplate?.is_default
+              ? t('common.close')
+              : t('common.cancel')}
           </Button>
           {!selectedTemplate?.is_default && (
             <Button variant="contained" onClick={handleSubmit}>
-              Salvar
+              {t('common.save')}
             </Button>
           )}
         </DialogActions>

@@ -12,10 +12,12 @@ import { authApi } from 'src/features/auth/api/authApi'
 import { useMutation } from '@tanstack/react-query'
 import { AxiosError } from 'axios'
 import { extractApiError, type ApiErrorEnvelope } from 'src/shared/api/apiError'
+import { useI18n } from 'src/i18n'
 import AuthCard from 'src/shared/components/auth/AuthCard'
 import GradientButton from 'src/shared/components/auth/GradientButton'
 
 const ResetPasswordPage = () => {
+  const { t } = useI18n()
   const theme = useTheme()
   const [searchParams] = useSearchParams()
   const token = searchParams.get('token')
@@ -39,7 +41,7 @@ const ResetPasswordPage = () => {
     e.preventDefault()
     if (!token) return
     if (passwords.new !== passwords.confirm) {
-      alert('As senhas não conferem')
+      alert(t('error.auth_passwords_mismatch'))
       return
     }
     resetMutation.mutate(passwords)
@@ -49,8 +51,7 @@ const ResetPasswordPage = () => {
     return (
       <AuthCard>
         <Alert severity="error" sx={{ mb: 3 }}>
-          Link inválido ou expirado. Verifique o email recebido ou solicite um
-          novo link.
+          {t('auth.resetPassword.invalidLink')}
         </Alert>
         <GradientButton
           component={Link}
@@ -60,7 +61,7 @@ const ResetPasswordPage = () => {
           size="large"
           sx={{ py: 1.5, fontSize: '1rem', fontWeight: 600 }}
         >
-          Voltar para Login
+          {t('auth.forgotPassword.backToLogin')}
         </GradientButton>
       </AuthCard>
     )
@@ -73,13 +74,13 @@ const ResetPasswordPage = () => {
         variant="h4"
         sx={{ mb: 1, fontWeight: 700, textAlign: 'center' }}
       >
-        Nova Senha
+        {t('auth.resetPassword.newPassword')}
       </Typography>
 
       {success ? (
         <Box sx={{ width: '100%', textAlign: 'center' }}>
           <Alert severity="success" sx={{ mb: 3, mt: 2 }}>
-            Sua senha foi redefinida com sucesso!
+            {t('auth.resetPassword.successAlert')}
           </Alert>
           <GradientButton
             component={Link}
@@ -89,7 +90,7 @@ const ResetPasswordPage = () => {
             size="large"
             sx={{ py: 1.5, fontSize: '1rem', fontWeight: 600 }}
           >
-            Acessar minha conta
+            {t('auth.resetPassword.accessAccount')}
           </GradientButton>
         </Box>
       ) : (
@@ -103,7 +104,7 @@ const ResetPasswordPage = () => {
             color="text.secondary"
             sx={{ mb: 3, textAlign: 'center' }}
           >
-            Crie uma senha forte com no mínimo 8 caracteres.
+            {t('auth.resetPassword.subtitle')}
           </Typography>
 
           {resetMutation.isError && (
@@ -117,7 +118,7 @@ const ResetPasswordPage = () => {
             required
             fullWidth
             name="password"
-            label="Nova Senha"
+            label={t('auth.resetPassword.newPassword')}
             type="password"
             id="password"
             value={passwords.new}
@@ -147,7 +148,7 @@ const ResetPasswordPage = () => {
             required
             fullWidth
             name="confirmPassword"
-            label="Confirmar Nova Senha"
+            label={t('auth.resetPassword.confirmNewPassword')}
             type="password"
             id="confirmPassword"
             value={passwords.confirm}
@@ -180,7 +181,9 @@ const ResetPasswordPage = () => {
             disabled={resetMutation.isPending}
             sx={{ py: 1.5, fontSize: '1rem', fontWeight: 600 }}
           >
-            {resetMutation.isPending ? 'Salvando...' : 'Definir Nova Senha'}
+            {resetMutation.isPending
+              ? t('common.saving')
+              : t('auth.resetPassword.setPassword')}
           </GradientButton>
         </Box>
       )}

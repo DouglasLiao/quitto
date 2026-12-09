@@ -8,6 +8,7 @@ import {
 import { formatCurrency } from 'src/shared/utils/formatters'
 import { getTrendColor, getTrendIndicator } from 'src/shared/utils/chartHelpers'
 import type { EnhancedDashboardStats } from 'src/shared/types'
+import { useI18n } from 'src/i18n'
 
 interface FinancialSummaryCardProps {
   stats?: EnhancedDashboardStats['stats']
@@ -23,15 +24,16 @@ export const FinancialSummaryCard = ({
   trends,
   loading = false,
 }: FinancialSummaryCardProps) => {
+  const { t } = useI18n()
   const theme = useTheme()
 
   if (loading || !stats || !trends) {
     return (
       <Card sx={{ p: 3, height: '100%' }}>
         <Typography variant="h6" gutterBottom>
-          💰 Resumo Financeiro
+          {t('dashboard.financialSummary')}
         </Typography>
-        <Typography color="text.secondary">Carregando...</Typography>
+        <Typography color="text.secondary">{t('common.loading')}</Typography>
       </Card>
     )
   }
@@ -52,13 +54,13 @@ export const FinancialSummaryCard = ({
     <Card sx={{ p: 3, height: '100%' }}>
       <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
         <AccountBalance sx={{ mr: 1, color: 'primary.main' }} />
-        <Typography variant="h6">Resumo Financeiro</Typography>
+        <Typography variant="h6">{t('dashboard.financialSummary')}</Typography>
       </Box>
 
       {/* Total Value */}
       <Box sx={{ mb: 3 }}>
         <Typography variant="caption" color="text.secondary">
-          Valor Total de Folhas
+          {t('dashboard.metrics.totalValue')}
         </Typography>
         <Typography variant="h4" fontWeight="bold" color="primary.main">
           {formatCurrency(stats.financial.total_value)}
@@ -70,7 +72,7 @@ export const FinancialSummaryCard = ({
       {/* Average Payroll */}
       <Box sx={{ mb: 2 }}>
         <Typography variant="caption" color="text.secondary">
-          Média por Folha
+          {t('dashboard.metrics.avgPerPayroll')}
         </Typography>
         <Typography variant="h6" fontWeight="600">
           {formatCurrency(stats.financial.average_payroll)}
@@ -80,7 +82,7 @@ export const FinancialSummaryCard = ({
       {/* Growth Rate */}
       <Box sx={{ mb: 2 }}>
         <Typography variant="caption" color="text.secondary">
-          Crescimento Mensal
+          {t('dashboard.summary.monthlyGrowth')}
         </Typography>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
           {getTrendIcon()}
@@ -89,7 +91,7 @@ export const FinancialSummaryCard = ({
           </Typography>
         </Box>
         <Typography variant="caption" color="text.secondary">
-          vs. mês anterior
+          {t('dashboard.summary.vsLastMonth')}
         </Typography>
       </Box>
 
@@ -98,7 +100,7 @@ export const FinancialSummaryCard = ({
       {/* Cash Flow */}
       <Box sx={{ mb: 2 }}>
         <Typography variant="caption" color="text.secondary">
-          Fluxo de Caixa
+          {t('dashboard.summary.cashFlow')}
         </Typography>
         <Typography
           variant="h6"
@@ -113,31 +115,9 @@ export const FinancialSummaryCard = ({
           {formatCurrency(cashFlow)}
         </Typography>
         <Typography variant="caption" color="text.secondary">
-          Pago - Pendente
+          {t('dashboard.summary.paidMinusPending')}
         </Typography>
       </Box>
-
-      {/* Period Comparison */}
-      {/* <Box>
-        <Typography variant="caption" color="text.secondary">
-          Variação vs Período Anterior
-        </Typography>
-        <Typography
-          variant="h6"
-          fontWeight="600"
-          // color={
-          //   trends?.period_vs_previous?.value_change >= 0
-          //     ? 'success.main'
-          //     : 'error.main'
-          // }
-        >
-          {trends.period_vs_previous.value_change >= 0 ? '+' : ''}
-          {trends.period_vs_previous.value_change.toFixed(1)}%
-        </Typography>
-        <Typography variant="caption" color="text.secondary">
-          em valor total
-        </Typography>
-      </Box> */}
     </Card>
   )
 }

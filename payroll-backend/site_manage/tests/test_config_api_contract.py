@@ -226,7 +226,7 @@ def test_the_default_template_cannot_be_changed_with_put(api):
     )
 
     assert response.status_code == 403
-    assert response.data["error"] == "The system default template cannot be changed."
+    assert response.data["error"]["message"] == "error.template_default_immutable"
 
 
 def test_the_default_template_cannot_be_changed_with_patch(api):
@@ -249,7 +249,7 @@ def test_the_default_template_cannot_be_deleted(api):
     response = api.delete(reverse("math-template-detail", args=[default.id]))
 
     assert response.status_code == 403
-    assert response.data["error"] == "The system default template cannot be deleted."
+    assert response.data["error"]["message"] == "error.template_default_undeletable"
     assert PayrollMathTemplate.objects.filter(pk=default.id).exists()
 
 
@@ -418,7 +418,7 @@ def test_apply_template_requires_both_ids(api, payload):
     )
 
     assert response.status_code == 400
-    assert response.data["error"] == "company_id and template_id are required"
+    assert response.data["error"]["message"] == "error.config_apply_template_params_required"
 
 
 def test_apply_template_with_a_missing_company_returns_404(api, template):
@@ -429,7 +429,7 @@ def test_apply_template_with_a_missing_company_returns_404(api, template):
     )
 
     assert response.status_code == 404
-    assert response.data["error"] == "Company not found."
+    assert response.data["error"]["message"] == "error.company_not_found"
 
 
 def test_apply_template_with_a_missing_template_returns_404(api, company):
@@ -440,7 +440,7 @@ def test_apply_template_with_a_missing_template_returns_404(api, company):
     )
 
     assert response.status_code == 404
-    assert response.data["error"] == "Template not found."
+    assert response.data["error"]["message"] == "error.template_not_found"
 
 
 # ==============================================================================

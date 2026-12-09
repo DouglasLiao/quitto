@@ -37,6 +37,7 @@
     "react-apexcharts": "^1.9.0",
     "react-dom": "^19.2.0",
     "react-hook-form": "^7.70.0",
+    "react-intl": "^12.2.3",
     "react-router-dom": "^7.11.0",
     "zod": "^4.3.5"
   },

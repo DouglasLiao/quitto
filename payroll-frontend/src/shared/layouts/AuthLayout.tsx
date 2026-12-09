@@ -4,28 +4,20 @@ import { ThemeProvider } from '@mui/material/styles'
 import { getTheme } from '@payroll/design-system'
 
 /**
- * Tema fixo claro das telas de autenticação.
+ * Fixed light theme for authentication screens.
  *
- * Criado uma única vez no módulo, e não dentro do componente: `createTheme`
- * em cada render produziria um objeto novo a cada vez, invalidando a
- * memoização do emotion e re-renderizando toda a árvore sob o provider.
+ * Created once at module scope instead of inside the component so Emotion
+ * memoization is not invalidated on every render.
  */
 const authTheme = getTheme('light')
 
 /**
- * Casca das rotas públicas de autenticação (login, registro, recuperação de
- * senha), montada como rota sem `path` — uma *layout route* do react-router.
+ * Shell for public authentication routes (login, register, password recovery),
+ * mounted as a pathless layout route in react-router so ThemeProvider and
+ * CssBaseline persist across navigation between those screens.
  *
- * **O que isto substitui:** `App.tsx` repetia
- * `<ThemeProvider theme={loginTheme}><CssBaseline /><Página /></ThemeProvider>`
- * em quatro rotas. Além da duplicação, cada rota montava seu próprio
- * `ThemeProvider`, de modo que navegar entre login e registro desmontava e
- * remontava o provider e o `CssBaseline`. Com a layout route o provider é
- * montado uma vez e persiste na navegação entre as quatro telas.
- *
- * Estas telas ignoram de propósito o tema claro/escuro do usuário
- * (`ThemeContextProvider`): são anteriores ao login, quando a preferência
- * ainda não foi carregada.
+ * These screens intentionally ignore the user's light/dark theme preference
+ * (`ThemeContextProvider`) because they render before login.
  */
 export default function AuthLayout() {
   return (

@@ -14,9 +14,11 @@ import BusinessIcon from '@mui/icons-material/Business'
 import NoteAltIcon from '@mui/icons-material/NoteAlt'
 import EmailIcon from '@mui/icons-material/Email'
 import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline'
+import { useI18n } from 'src/i18n'
 
 export default function LandingPage() {
   const navigate = useNavigate()
+  const { t } = useI18n()
 
   return (
     <Box
@@ -63,8 +65,8 @@ export default function LandingPage() {
 
         <Box sx={{ display: { xs: 'none', md: 'flex' }, gap: 4 }}>
           {[
-            { label: 'Recursos', href: '#recursos' },
-            { label: 'Como Funciona', href: '#fluxo' },
+            { label: t('pages.landing.navFeatures'), href: '#recursos' },
+            { label: t('pages.landing.navFlow'), href: '#fluxo' },
           ].map((item) => (
             <Typography
               key={item.label}
@@ -89,14 +91,14 @@ export default function LandingPage() {
             onClick={() => navigate('/login')}
             sx={{ color: 'text.primary', fontWeight: 500 }}
           >
-            Entrar
+            {t('pages.landing.login')}
           </Button>
           <Button
             variant="contained"
             onClick={() => navigate('/register')}
             sx={{ fontWeight: 600, px: 2.5 }}
           >
-            Solicitar Acesso
+            {t('pages.landing.requestAccess')}
           </Button>
         </Box>
       </Box>
@@ -124,9 +126,9 @@ export default function LandingPage() {
               color: 'text.primary',
             }}
           >
-            Folha de Pagamento PJ{' '}
+            {t('pages.landing.heroTitlePrefix')}{' '}
             <Box component="span" sx={{ color: 'primary.main' }}>
-              automatizada e sem erros
+              {t('pages.landing.heroTitleHighlight')}
             </Box>
           </Typography>
           <Typography
@@ -139,8 +141,7 @@ export default function LandingPage() {
               lineHeight: 1.7,
             }}
           >
-            Calcule pró-rata, vale transporte e horas extras com precisão.
-            Gerencie múltiplas empresas e prestadores em uma única plataforma.
+            {t('pages.landing.heroSubtitle')}
           </Typography>
 
           <Box
@@ -157,7 +158,7 @@ export default function LandingPage() {
               onClick={() => navigate('/register')}
               sx={{ fontWeight: 600, px: 4, py: 1.25 }}
             >
-              Solicitar Acesso Gratuito
+              {t('pages.landing.ctaFreeAccess')}
             </Button>
             <Button
               variant="outlined"
@@ -169,7 +170,7 @@ export default function LandingPage() {
               }}
               sx={{ fontWeight: 600, px: 4, py: 1.25 }}
             >
-              Ver como funciona
+              {t('pages.landing.ctaHowItWorks')}
             </Button>
           </Box>
 
@@ -186,9 +187,18 @@ export default function LandingPage() {
             }}
           >
             {[
-              { value: '100%', label: 'Automatizado' },
-              { value: 'Zero', label: 'Erros de Cálculo' },
-              { value: 'Multi', label: 'Empresas em 1 conta' },
+              {
+                value: t('pages.landing.stat1Value'),
+                label: t('pages.landing.stat1Label'),
+              },
+              {
+                value: t('pages.landing.stat2Value'),
+                label: t('pages.landing.stat2Label'),
+              },
+              {
+                value: t('pages.landing.stat3Value'),
+                label: t('pages.landing.stat3Label'),
+              },
             ].map((stat) => (
               <Box key={stat.label} sx={{ textAlign: 'center' }}>
                 <Typography
@@ -232,7 +242,7 @@ export default function LandingPage() {
             <Box
               component="img"
               src="/dashboard-preview.png"
-              alt="Preview do dashboard de folha de pagamento"
+              alt={t('pages.landing.dashboardPreviewAlt')}
               sx={{ width: '100%', display: 'block' }}
             />
           </Box>
@@ -253,10 +263,10 @@ export default function LandingPage() {
               mb: 1.5,
             }}
           >
-            Criado para escalar a sua operação
+            {t('pages.landing.featuresTitle')}
           </Typography>
           <Typography sx={{ color: 'text.secondary', fontSize: '1rem' }}>
-            Tudo que você precisa em uma plataforma de gestão financeira B2B.
+            {t('pages.landing.featuresSubtitle')}
           </Typography>
         </Box>
 
@@ -264,23 +274,23 @@ export default function LandingPage() {
           {[
             {
               icon: <BoltIcon />,
-              title: 'Motor de Cálculo Inteligente',
-              desc: 'Calcula automaticamente pró-rata para admissões e demissões, horas extras e feriados locais via Workalendar.',
+              title: t('pages.landing.feature1Title'),
+              desc: t('pages.landing.feature1Desc'),
             },
             {
               icon: <BusinessIcon />,
-              title: 'Multi-Tenancy',
-              desc: 'Administre todos os CNPJs da sua empresa por meio de uma conta única com controle de permissões granular.',
+              title: t('pages.landing.feature2Title'),
+              desc: t('pages.landing.feature2Desc'),
             },
             {
               icon: <NoteAltIcon />,
-              title: 'Math Templates',
-              desc: 'Crie templates de cálculo reutilizáveis e aplique-os em massa a todos os colaboradores de uma empresa.',
+              title: t('pages.landing.feature3Title'),
+              desc: t('pages.landing.feature3Desc'),
             },
             {
               icon: <EmailIcon />,
-              title: 'Disparo de Comprovantes',
-              desc: 'Ao aprovar os pagamentos, o sistema gera recibos em PDF e notifica cada prestador automaticamente por e-mail.',
+              title: t('pages.landing.feature4Title'),
+              desc: t('pages.landing.feature4Desc'),
             },
           ].map((feat) => (
             <Grid size={{ xs: 12, sm: 6 }} key={feat.title}>
@@ -345,31 +355,30 @@ export default function LandingPage() {
                 variant="h2"
                 sx={{ fontSize: '2rem', fontWeight: 700, mb: 1.5 }}
               >
-                Fluxo claro e previsível
+                {t('pages.landing.flowTitle')}
               </Typography>
               <Typography
                 sx={{ color: 'text.secondary', mb: 5, fontSize: '1rem' }}
               >
-                Do cadastro do prestador ao pagamento aprovado, cada etapa
-                rastreada e auditável.
+                {t('pages.landing.flowSubtitle')}
               </Typography>
 
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3.5 }}>
                 {[
                   {
                     num: 1,
-                    title: 'Setup de Contrato',
-                    desc: 'Defina honorários, vale transporte, regra de dias úteis e método de recebimento.',
+                    title: t('pages.landing.step1Title'),
+                    desc: t('pages.landing.step1Desc'),
                   },
                   {
                     num: 2,
-                    title: 'Lançamento de Variáveis',
-                    desc: 'Adicione horas extras, descontos ou faltas. Os cálculos são processados em tempo real.',
+                    title: t('pages.landing.step2Title'),
+                    desc: t('pages.landing.step2Desc'),
                   },
                   {
                     num: 3,
-                    title: 'Aprovação e Pagamento',
-                    desc: 'Revise os totais, aprove a folha e os comprovantes são enviados automaticamente.',
+                    title: t('pages.landing.step3Title'),
+                    desc: t('pages.landing.step3Desc'),
                   },
                 ].map((step) => (
                   <Box
@@ -418,14 +427,26 @@ export default function LandingPage() {
                   variant="subtitle2"
                   sx={{ mb: 3, color: 'text.secondary', fontWeight: 600 }}
                 >
-                  Resumo da Folha — Fevereiro 2026
+                  {t('pages.landing.previewTitle')}
                 </Typography>
 
                 {[
-                  { label: 'Honorário Base', value: 'R$ 5.000,00' },
-                  { label: 'Vale Transporte', value: 'R$ 220,00' },
-                  { label: 'Horas Extras (8h)', value: 'R$ 375,00' },
-                  { label: 'Desconto — Falta', value: '— R$ 166,67' },
+                  {
+                    label: t('pages.landing.previewRow1Label'),
+                    value: t('pages.landing.previewRow1Value'),
+                  },
+                  {
+                    label: t('pages.landing.previewRow2Label'),
+                    value: t('pages.landing.previewRow2Value'),
+                  },
+                  {
+                    label: t('pages.landing.previewRow3Label'),
+                    value: t('pages.landing.previewRow3Value'),
+                  },
+                  {
+                    label: t('pages.landing.previewRow4Label'),
+                    value: t('pages.landing.previewRow4Value'),
+                  },
                 ].map((row) => (
                   <Box
                     key={row.label}
@@ -457,7 +478,7 @@ export default function LandingPage() {
                   }}
                 >
                   <Typography sx={{ fontWeight: 700 }}>
-                    Total Líquido
+                    {t('pages.landing.previewTotalLabel')}
                   </Typography>
                   <Typography
                     sx={{
@@ -466,7 +487,7 @@ export default function LandingPage() {
                       fontSize: '1.1rem',
                     }}
                   >
-                    R$ 5.428,33
+                    {t('pages.landing.previewTotalValue')}
                   </Typography>
                 </Box>
 
@@ -487,7 +508,7 @@ export default function LandingPage() {
                   <Typography
                     sx={{ fontSize: '0.85rem', color: 'text.secondary' }}
                   >
-                    Folha auditada e aprovada para pagamento.
+                    {t('pages.landing.previewBadge')}
                   </Typography>
                 </Box>
               </Card>
@@ -514,7 +535,7 @@ export default function LandingPage() {
             mb: 2,
           }}
         >
-          Pronto para eliminar as planilhas?
+          {t('pages.landing.ctaTitle')}
         </Typography>
         <Typography
           sx={{
@@ -524,8 +545,7 @@ export default function LandingPage() {
             lineHeight: 1.7,
           }}
         >
-          Solicite acesso e comece a automatizar a sua folha de pagamento PJ em
-          minutos.
+          {t('pages.landing.ctaSubtitle')}
         </Typography>
         <Button
           variant="contained"
@@ -533,7 +553,7 @@ export default function LandingPage() {
           onClick={() => navigate('/register')}
           sx={{ fontWeight: 600, px: 5, py: 1.5 }}
         >
-          Criar Minha Conta
+          {t('pages.landing.ctaButton')}
         </Button>
       </Container>
 
@@ -572,8 +592,8 @@ export default function LandingPage() {
 
             <Box sx={{ display: 'flex', gap: 4 }}>
               {[
-                { label: 'Recursos', href: '#recursos' },
-                { label: 'Como Funciona', href: '#fluxo' },
+                { label: t('pages.landing.navFeatures'), href: '#recursos' },
+                { label: t('pages.landing.navFlow'), href: '#fluxo' },
               ].map((link) => (
                 <Typography
                   key={link.label}
@@ -595,7 +615,7 @@ export default function LandingPage() {
               variant="body2"
               sx={{ color: 'text.secondary', fontSize: '0.8rem' }}
             >
-              &copy; 2026 Payroll System. Todos os direitos reservados.
+              {t('pages.landing.copyright')}
             </Typography>
           </Box>
         </Container>

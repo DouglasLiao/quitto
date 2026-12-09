@@ -1,27 +1,28 @@
 import { useEffect, useRef, useState } from 'react'
 import { TextField, InputAdornment } from '@mui/material'
 import { Search as SearchIcon } from '@mui/icons-material'
+import { useI18n } from 'src/i18n'
 
 interface SearchFieldProps {
   /**
-   * Valor inicial do campo. O componente é NÃO-CONTROLADO: mudanças
-   * posteriores nesta prop são ignoradas de propósito, para que o campo nunca
-   * sobrescreva o que o usuário está digitando.
+   * Initial field value. The component is UNCONTROLLED: subsequent changes to
+   * this prop are intentionally ignored so the field never overwrites what
+   * the user is typing.
    *
-   * Antes a prop se chamava `value` e era sincronizada por um useEffect com
-   * `// eslint-disable-next-line react-hooks/set-state-in-effect` — o
-   * componente tentava ser controlado e não-controlado ao mesmo tempo, e a
-   * supressão escondia essa ambiguidade (F-12). Se um dia for preciso um
-   * campo de verdade controlado, o caminho é usar `<TextField>` direto.
+   * Previously this prop was named `value` and synced via a useEffect with
+   * `// eslint-disable-next-line react-hooks/set-state-in-effect` — the
+   * component tried to be both controlled and uncontrolled, and the suppression
+   * hid that ambiguity (F-12). If a truly controlled field is ever needed,
+   * use `<TextField>` directly.
    */
   defaultValue?: string
   onChange?: (value: string) => void
-  /** Chamado após `debounceDelay` sem digitação. Não dispara no mount. */
+  /** Called after `debounceDelay` without typing. Does not fire on mount. */
   onSearch?: (value: string) => void
   placeholder?: string
   width?: string | number
   debounceDelay?: number
-  /** Nome acessível do campo, lido por leitores de tela. */
+  /** Accessible name of the field, read by screen readers. */
   ariaLabel?: string
 }
 
@@ -29,17 +30,20 @@ export function SearchField({
   defaultValue = '',
   onChange,
   onSearch,
-  placeholder = 'Buscar...',
+  placeholder,
   width = '100%',
   debounceDelay = 500,
-  ariaLabel = 'Buscar',
+  ariaLabel,
 }: SearchFieldProps) {
+  const { t } = useI18n()
+  const resolvedPlaceholder = placeholder ?? `${t('common.search')}...`
+  const resolvedAriaLabel = ariaLabel ?? t('common.search')
   const [value, setValue] = useState(defaultValue)
   const isFirstRender = useRef(true)
 
-  // `onSearch` fica num ref para ficar fora das dependências do efeito: se o
-  // pai passar uma função inline (o caso comum), incluí-la nas deps reiniciava
-  // o timer de debounce a cada render do pai.
+  // Keep `onSearch` in a ref to exclude it from effect dependencies: if the
+  // parent passes an inline function (common), including it in deps would reset
+  // the debounce timer on every parent render.
   const onSearchRef = useRef(onSearch)
   useEffect(() => {
     onSearchRef.current = onSearch
@@ -67,12 +71,12 @@ export function SearchField({
     <TextField
       value={value}
       onChange={handleChange}
-      placeholder={placeholder}
+      placeholder={resolvedPlaceholder}
       size="small"
       sx={{ width }}
       slotProps={{
         input: {
-          'aria-label': ariaLabel,
+          'aria-label': resolvedAriaLabel,
           startAdornment: (
             <InputAdornment position="start">
               <SearchIcon color="action" />

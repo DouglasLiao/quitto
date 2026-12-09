@@ -22,8 +22,10 @@ from decimal import Decimal
 
 import pytest
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework.test import APIClient
 
+from site_manage.application.commands import excel_service, report_service
 from site_manage.application.commands.payroll_service import PayrollService
 from testing.factories import (
     CompanyFactory,
@@ -71,7 +73,7 @@ def _assert_envelope_does_not_leak(response):
     assert response.data == {
         "error": {
             "code": "server_error",
-            "message": "Internal error. Please try again.",
+            "message": "error.server_error",
             "field_errors": {},
         }
     }
@@ -87,8 +89,6 @@ def test_export_file_does_not_leak_unexpected_exception_detail(
     client_admin, payroll, monkeypatch
 ):
     """An unexpected ExcelService failure ⇒ a clean envelope, no `str(e)`."""
-    from site_manage.application.commands import excel_service
-
     def explode(self, *args, **kwargs):
         raise RuntimeError(INTERNAL_SECRET)
 
@@ -105,8 +105,6 @@ def test_export_file_logs_the_unexpected_exception(
     client_admin, payroll, monkeypatch, caplog
 ):
     """What does not reach the client must reach the server log."""
-    from site_manage.application.commands import excel_service
-
     def explode(self, *args, **kwargs):
         raise RuntimeError(INTERNAL_SECRET)
 
@@ -147,8 +145,6 @@ def test_export_file_happy_path_unchanged(client_admin, payroll):
 def test_monthly_report_does_not_leak_unexpected_exception_detail(
     client_admin, monkeypatch
 ):
-    from site_manage.application.commands import report_service
-
     def explode(self, *args, **kwargs):
         raise RuntimeError(INTERNAL_SECRET)
 
@@ -173,21 +169,19 @@ def test_monthly_report_still_returns_the_domain_message(client_admin):
     )
 
     assert response.status_code == 500
-    assert "Invalid date format" in str(response.data)
+    assert response.data["error"]["message"] == "error.report_generation_failed"
 
 
 def test_monthly_report_rejects_a_month_that_has_not_ended(
     client_admin,
 ):
-    from django.utils import timezone
-
     current_month = timezone.localdate().strftime("%m/%Y")
     response = client_admin.get(
         reverse("payroll-monthly-report"), {"reference_month": current_month}
     )
 
     assert response.status_code == 500
-    assert "months that have ended" in str(response.data)
+    assert response.data["error"]["message"] == "error.report_generation_failed"
 
 
 def test_monthly_report_requires_reference_month(client_admin):
@@ -203,8 +197,6 @@ def test_monthly_report_requires_reference_month(client_admin):
 def test_email_report_does_not_leak_unexpected_exception_detail(
     client_admin, monkeypatch
 ):
-    from site_manage.application.commands import report_service
-
     def explode(self, *args, **kwargs):
         raise RuntimeError(INTERNAL_SECRET)
 

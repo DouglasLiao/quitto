@@ -13,7 +13,7 @@ interface PendingConfirm extends ConfirmDialogOptions {
  * Usage:
  *   const { confirm, confirmDialog } = useConfirmDialog()
  *   ...
- *   if (await confirm({ message: 'Remover?' })) mutation.mutate(id)
+ *   if (await confirm({ message: 'Remove?' })) mutation.mutate(id)
  *   ...
  *   return (<>{confirmDialog}{...}</>)
  */

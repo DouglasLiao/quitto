@@ -24,7 +24,7 @@ interface StatCardProps {
  *
  * @example
  * <StatCard
- *   title="Total de Folhas"
+ *   title="Total Payrolls"
  *   value={42}
  *   icon={<ReceiptIcon />}
  *   loading={isLoading}

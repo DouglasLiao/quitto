@@ -28,8 +28,10 @@ import { queryKeys } from 'src/shared/api/queryKeys'
 import { extractApiError } from 'src/shared/api/apiError'
 import { PageContainer, PageHeader } from 'src/shared/components/layout'
 import { ErrorState, LoadingState } from 'src/shared/components/feedback'
+import { useI18n } from 'src/i18n'
 
 const CompanySubscription = () => {
+  const { t } = useI18n()
   const { id } = useParams()
   const navigate = useNavigate()
   const toast = useToast()
@@ -83,39 +85,39 @@ const CompanySubscription = () => {
         data.end_date || undefined
       ),
     onSuccess: () => {
-      toast.success('Assinatura atualizada com sucesso!')
+      toast.success(t('admin.subscription.updatedSuccess'))
       queryClient.invalidateQueries({
         queryKey: queryKeys.subscriptions.detail(companyId),
       })
     },
     onError: (error) => {
-      toast.error(extractApiError(error, 'Erro ao atualizar assinatura.'))
+      toast.error(extractApiError(error, t('admin.subscription.updateError')))
     },
   })
 
   const handleSave = () => {
     if (!subscription) {
-      toast.warning('Assinatura inexistente. Feature de criação pendente.')
+      toast.warning(t('admin.subscription.notFoundPending'))
       return
     }
     renewMutation.mutate(formData)
   }
 
   if (isLoadingCompany || isLoadingSub) {
-    return <LoadingState label="Carregando assinatura da empresa" />
+    return <LoadingState label={t('admin.subscription.loading')} />
   }
 
   if (!company) {
-    return <ErrorState message="Empresa não encontrada." />
+    return <ErrorState message={t('error.company_not_found')} />
   }
 
   return (
     <PageContainer>
       <PageHeader
-        title="Assinatura"
+        title={t('admin.subscription.title')}
         subtitle={company.name}
         onBack={() => navigate('/super-admin/companies')}
-        backLabel="Voltar para Empresas"
+        backLabel={t('admin.companyConfig.backToCompanies')}
       />
 
       <Grid container spacing={3}>
@@ -123,12 +125,12 @@ const CompanySubscription = () => {
           <Card variant="outlined">
             <CardContent>
               <Typography variant="h6" gutterBottom>
-                Status Atual
+                {t('admin.subscription.currentStatus')}
               </Typography>
 
               {!subscription ? (
                 <Alert severity="warning">
-                  Nenhuma assinatura ativa encontrada.
+                  {t('admin.subscription.noneFound')}
                 </Alert>
               ) : (
                 <Box
@@ -142,7 +144,9 @@ const CompanySubscription = () => {
                   <Box
                     sx={{ display: 'flex', justifyContent: 'space-between' }}
                   >
-                    <Typography color="textSecondary">Plano:</Typography>
+                    <Typography color="textSecondary">
+                      {t('admin.subscription.planLabel')}
+                    </Typography>
                     <Chip
                       label={subscription.plan_type_display}
                       color="primary"
@@ -163,29 +167,35 @@ const CompanySubscription = () => {
                   <Box
                     sx={{ display: 'flex', justifyContent: 'space-between' }}
                   >
-                    <Typography color="textSecondary">Prestadores:</Typography>
+                    <Typography color="textSecondary">
+                      {t('admin.subscription.providersLabel')}
+                    </Typography>
                     <Typography fontWeight="bold">
                       {subscription.max_providers === null
-                        ? 'Ilimitado'
+                        ? t('admin.subscriptions.unlimited')
                         : subscription.max_providers}
                     </Typography>
                   </Box>
                   <Box
                     sx={{ display: 'flex', justifyContent: 'space-between' }}
                   >
-                    <Typography color="textSecondary">Vencimento:</Typography>
+                    <Typography color="textSecondary">
+                      {t('admin.subscription.dueDateLabel')}
+                    </Typography>
                     <Typography fontWeight="bold">
                       {subscription.end_date
                         ? new Date(subscription.end_date).toLocaleDateString(
                             'pt-BR'
                           )
-                        : 'Vitalício'}
+                        : t('admin.subscriptions.lifetime')}
                     </Typography>
                   </Box>
                   <Box
                     sx={{ display: 'flex', justifyContent: 'space-between' }}
                   >
-                    <Typography color="textSecondary">Valor Mensal:</Typography>
+                    <Typography color="textSecondary">
+                      {t('admin.subscription.monthlyValueLabel')}
+                    </Typography>
                     <Typography fontWeight="bold" color="success.main">
                       {new Intl.NumberFormat('pt-BR', {
                         style: 'currency',
@@ -202,41 +212,41 @@ const CompanySubscription = () => {
         <Grid size={{ xs: 12, md: 6 }}>
           <Paper sx={{ p: 3 }}>
             <Typography variant="h6" gutterBottom>
-              Gerenciar Assinatura
+              {t('admin.subscription.manageTitle')}
             </Typography>
             <Typography variant="body2" color="textSecondary" paragraph>
-              Atualize o plano ou renove a assinatura.
+              {t('admin.subscription.manageSubtitle')}
             </Typography>
 
             <Grid container spacing={3}>
               <Grid size={{ xs: 12 }}>
                 <FormControl fullWidth>
-                  <InputLabel>Plano</InputLabel>
+                  <InputLabel>{t('admin.subscriptions.colPlan')}</InputLabel>
                   <Select
                     value={formData.plan_type}
-                    label="Plano"
+                    label={t('admin.subscriptions.colPlan')}
                     onChange={(e) =>
                       setFormData({ ...formData, plan_type: e.target.value })
                     }
                   >
                     <CustomMenuItem value="BASIC">
-                      Basic (Até 5 prestadores)
+                      {t('admin.subscription.planBasic')}
                     </CustomMenuItem>
                     <CustomMenuItem value="PRO">
-                      Pro (Até 20 prestadores)
+                      {t('admin.subscription.planPro')}
                     </CustomMenuItem>
                     <CustomMenuItem value="ENTERPRISE">
-                      Enterprise (Até 50 prestadores)
+                      {t('admin.subscription.planEnterprise')}
                     </CustomMenuItem>
                     <CustomMenuItem value="UNLIMITED">
-                      Unlimited (Ilimitado)
+                      {t('admin.subscription.planUnlimited')}
                     </CustomMenuItem>
                   </Select>
                 </FormControl>
               </Grid>
               <Grid size={{ xs: 12 }}>
                 <TextField
-                  label="Nova Data de Vencimento"
+                  label={t('admin.subscription.newEndDate')}
                   type="date"
                   fullWidth
                   slotProps={{ inputLabel: { shrink: true } }}
@@ -244,7 +254,7 @@ const CompanySubscription = () => {
                   onChange={(e) =>
                     setFormData({ ...formData, end_date: e.target.value })
                   }
-                  helperText="Deixe em branco para manter a atual ou definir como vitalício (se suportado)"
+                  helperText={t('admin.subscription.newEndDateHelper')}
                 />
               </Grid>
               <Grid size={{ xs: 12 }}>
@@ -255,7 +265,7 @@ const CompanySubscription = () => {
                   onClick={handleSave}
                   disabled={!subscription || renewMutation.isPending}
                 >
-                  Atualizar Assinatura
+                  {t('admin.subscription.updateButton')}
                 </Button>
               </Grid>
             </Grid>

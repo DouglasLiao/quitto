@@ -18,9 +18,11 @@ import { usePaginatedListQuery } from 'src/shared/hooks/usePaginatedListQuery'
 import { queryKeys } from 'src/shared/api/queryKeys'
 import { extractApiError } from 'src/shared/api/apiError'
 import { PageContainer, PageHeader } from 'src/shared/components/layout'
+import { useI18n } from 'src/i18n'
 
 const Approvals = () => {
   const toast = useToast()
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   const { confirm, confirmDialog } = useConfirmDialog()
   const [search, setSearch] = useState('')
@@ -49,20 +51,20 @@ const Approvals = () => {
   const approveMutation = useMutation({
     mutationFn: approveCompany,
     onSuccess: () => {
-      toast.success('Empresa aprovada com sucesso!')
+      toast.success(t('admin.approvals.approvedSuccess'))
       queryClient.invalidateQueries({ queryKey: queryKeys.companies.all })
       queryClient.invalidateQueries({ queryKey: queryKeys.superAdmin.all })
     },
     onError: (error) => {
-      toast.error(extractApiError(error, 'Erro ao aprovar empresa.'))
+      toast.error(extractApiError(error, t('admin.approvals.approveError')))
     },
   })
 
   const handleApprove = async (id: number) => {
     const ok = await confirm({
-      title: 'Aprovar empresa',
-      message: 'Deseja aprovar esta empresa e ativar sua assinatura?',
-      confirmLabel: 'Aprovar',
+      title: t('admin.approvals.approveTitle'),
+      message: t('admin.approvals.approveMessage'),
+      confirmLabel: t('admin.approvals.approveConfirm'),
       severity: 'info',
     })
     if (ok) approveMutation.mutate(id)
@@ -71,21 +73,20 @@ const Approvals = () => {
   const rejectMutation = useMutation({
     mutationFn: rejectCompany,
     onSuccess: () => {
-      toast.success('Empresa rejeitada com sucesso!')
+      toast.success(t('admin.approvals.rejectedSuccess'))
       queryClient.invalidateQueries({ queryKey: queryKeys.companies.all })
       queryClient.invalidateQueries({ queryKey: queryKeys.superAdmin.all })
     },
     onError: (error) => {
-      toast.error(extractApiError(error, 'Erro ao rejeitar empresa.'))
+      toast.error(extractApiError(error, t('admin.approvals.rejectError')))
     },
   })
 
   const handleReject = async (id: number) => {
     const ok = await confirm({
-      title: 'Rejeitar empresa',
-      message:
-        'Tem certeza que deseja REJEITAR esta empresa? Os dados serão excluídos permanentemente.',
-      confirmLabel: 'Rejeitar',
+      title: t('admin.approvals.rejectTitle'),
+      message: t('admin.approvals.rejectMessage'),
+      confirmLabel: t('admin.approvals.rejectConfirm'),
       severity: 'error',
     })
     if (ok) rejectMutation.mutate(id)
@@ -95,16 +96,16 @@ const Approvals = () => {
     <PageContainer>
       {confirmDialog}
       <PageHeader
-        title="Aprovações Pendentes"
-        subtitle="Empresas que se cadastraram e aguardam liberação."
+        title={t('admin.approvals.title')}
+        subtitle={t('admin.approvals.subtitle')}
         actions={
           <SearchField
             onSearch={(value) => {
               setSearch(value)
               resetPage()
             }}
-            placeholder="Buscar empresa..."
-            ariaLabel="Buscar empresa aguardando aprovação"
+            placeholder={t('admin.approvals.searchPlaceholder')}
+            ariaLabel={t('admin.approvals.searchAria')}
             width={300}
           />
         }
@@ -122,7 +123,7 @@ const Approvals = () => {
         columns={[
           {
             id: 'name',
-            label: 'Empresa',
+            label: t('admin.approvals.colCompany'),
             render: (company) => (
               <Box>
                 <Typography variant="subtitle2">{company.name}</Typography>
@@ -135,18 +136,18 @@ const Approvals = () => {
           { id: 'cnpj', label: 'CNPJ', accessor: 'cnpj' },
           {
             id: 'phone',
-            label: 'Telefone',
+            label: t('admin.approvals.colPhone'),
             render: (company) => company.phone || '-',
           },
           {
             id: 'created_at',
-            label: 'Data Cadastro',
+            label: t('admin.approvals.colCreatedAt'),
             render: (company) =>
               new Date(company.created_at).toLocaleDateString('pt-BR'),
           },
           {
             id: 'actions',
-            label: 'Ações',
+            label: t('common.actions'),
             align: 'right',
             render: (company) => (
               <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>

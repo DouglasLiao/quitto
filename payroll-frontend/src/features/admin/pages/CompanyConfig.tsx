@@ -36,8 +36,10 @@ import { queryKeys } from 'src/shared/api/queryKeys'
 import { extractApiError } from 'src/shared/api/apiError'
 import { PageContainer, PageHeader } from 'src/shared/components/layout'
 import { ErrorState, LoadingState } from 'src/shared/components/feedback'
+import { useI18n } from 'src/i18n'
 
 const CompanyConfig = () => {
+  const { t } = useI18n()
   const { id } = useParams()
   const navigate = useNavigate()
   const toast = useToast()
@@ -133,13 +135,13 @@ const CompanyConfig = () => {
     mutationFn: (data: Partial<PayrollConfiguration>) =>
       updatePayrollConfig(config!.id, data),
     onSuccess: () => {
-      toast.success('Configuração atualizada com sucesso!')
+      toast.success(t('admin.companyConfig.updatedSuccess'))
       queryClient.invalidateQueries({
         queryKey: queryKeys.companies.payrollConfig(companyId),
       })
     },
     onError: (error) => {
-      toast.error(extractApiError(error, 'Erro ao atualizar configuração.'))
+      toast.error(extractApiError(error, t('admin.companyConfig.updateError')))
     },
   })
 
@@ -148,21 +150,21 @@ const CompanyConfig = () => {
     mutationFn: (templateId: number) =>
       applyTemplateToCompany(companyId, templateId),
     onSuccess: () => {
-      toast.success('Template aplicado com sucesso!')
+      toast.success(t('admin.companyConfig.templateApplied'))
       queryClient.invalidateQueries({
         queryKey: queryKeys.companies.payrollConfig(companyId),
       })
     },
     onError: (error) => {
-      toast.error(extractApiError(error, 'Erro ao aplicar template.'))
+      toast.error(
+        extractApiError(error, t('admin.companyConfig.templateApplyError'))
+      )
     },
   })
 
   const handleSave = () => {
     if (!config) {
-      toast.warning(
-        'Configuração não encontrada para esta empresa (feature pending creation).'
-      )
+      toast.warning(t('admin.companyConfig.notFoundWarning'))
       return
     }
     updateMutation.mutate(formData)
@@ -175,20 +177,20 @@ const CompanyConfig = () => {
   }
 
   if (isLoadingCompany || isLoadingConfig) {
-    return <LoadingState label="Carregando configuração da empresa" />
+    return <LoadingState label={t('admin.companyConfig.loading')} />
   }
 
   if (!company) {
-    return <ErrorState message="Empresa não encontrada." />
+    return <ErrorState message={t('error.company_not_found')} />
   }
 
   return (
     <PageContainer>
       <PageHeader
-        title="Configuração de Folha"
+        title={t('admin.companyConfig.title')}
         subtitle={company.name}
         onBack={() => navigate('/super-admin/companies')}
-        backLabel="Voltar para Empresas"
+        backLabel={t('admin.companyConfig.backToCompanies')}
       />
 
       <Grid container spacing={3}>
@@ -197,11 +199,10 @@ const CompanyConfig = () => {
           <Card variant="outlined">
             <CardContent>
               <Typography variant="h6" gutterBottom>
-                Aplicar Template
+                {t('admin.companyConfig.applyTemplateTitle')}
               </Typography>
               <Typography variant="body2" color="textSecondary" paragraph>
-                Selecione um template pré-definido para aplicar configurações
-                padrão rapidamente.
+                {t('admin.companyConfig.applyTemplateDesc')}
               </Typography>
               <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
                 <FormControl size="small" sx={{ minWidth: 200 }}>
@@ -213,9 +214,12 @@ const CompanyConfig = () => {
                       setSelectedTemplate(String(e.target.value))
                     }
                   >
-                    {templates.map((t: PayrollMathTemplate) => (
-                      <CustomMenuItem key={t.id} value={String(t.id)}>
-                        {t.name} {t.is_default ? '(Padrão do Sistema)' : ''}
+                    {templates.map((tmpl: PayrollMathTemplate) => (
+                      <CustomMenuItem key={tmpl.id} value={String(tmpl.id)}>
+                        {tmpl.name}{' '}
+                        {tmpl.is_default
+                          ? t('admin.companyConfig.systemDefaultSuffix')
+                          : ''}
                       </CustomMenuItem>
                     ))}
                   </Select>
@@ -227,7 +231,7 @@ const CompanyConfig = () => {
                     !selectedTemplate || applyTemplateMutation.isPending
                   }
                 >
-                  Aplicar
+                  {t('admin.companyConfig.applyButton')}
                 </Button>
               </Box>
             </CardContent>
@@ -240,28 +244,29 @@ const CompanyConfig = () => {
             <Box
               sx={{ display: 'flex', justifyContent: 'space-between', mb: 3 }}
             >
-              <Typography variant="h6">Regras de Cálculo</Typography>
+              <Typography variant="h6">
+                {t('admin.companyConfig.calcRulesTitle')}
+              </Typography>
               <Button
                 variant="contained"
                 startIcon={<SaveIcon />}
                 onClick={handleSave}
                 disabled={updateMutation.isPending || !config}
               >
-                Salvar Alterações
+                {t('admin.companyConfig.saveChanges')}
               </Button>
             </Box>
 
             {!config && (
               <Alert severity="warning" sx={{ mb: 3 }}>
-                Esta empresa ainda não possui configuração inicializada. Aplique
-                um template primeiro.
+                {t('admin.companyConfig.uninitializedAlert')}
               </Alert>
             )}
 
             <Grid container spacing={3}>
               <Grid size={{ xs: 12, md: 6 }}>
                 <TextField
-                  label="Percentual Hora Extra (%)"
+                  label={t('admin.companyConfig.overtimePct')}
                   type="number"
                   fullWidth
                   value={formData.overtime_percentage}
@@ -271,12 +276,12 @@ const CompanyConfig = () => {
                       overtime_percentage: e.target.value,
                     })
                   }
-                  helperText="Ex: 50 para 50%"
+                  helperText={t('admin.companyConfig.overtimeHelper')}
                 />
               </Grid>
               <Grid size={{ xs: 12, md: 6 }}>
                 <TextField
-                  label="Percentual Hora Noturna (%)"
+                  label={t('admin.companyConfig.nightPct')}
                   type="number"
                   fullWidth
                   value={formData.night_shift_percentage}
@@ -286,12 +291,12 @@ const CompanyConfig = () => {
                       night_shift_percentage: e.target.value,
                     })
                   }
-                  helperText="Ex: 20 para 20%"
+                  helperText={t('admin.companyConfig.nightHelper')}
                 />
               </Grid>
               <Grid size={{ xs: 12, md: 6 }}>
                 <TextField
-                  label="Percentual de Feriado (%)"
+                  label={t('admin.companyConfig.holidayPct')}
                   type="number"
                   fullWidth
                   value={formData.holiday_percentage}
@@ -301,12 +306,12 @@ const CompanyConfig = () => {
                       holiday_percentage: e.target.value,
                     })
                   }
-                  helperText="Ex: 100 para 100%"
+                  helperText={t('admin.companyConfig.holidayHelper')}
                 />
               </Grid>
               <Grid size={{ xs: 12, md: 6 }}>
                 <TextField
-                  label="Percentual de Adiantamento (%)"
+                  label={t('admin.companyConfig.advancePct')}
                   type="number"
                   fullWidth
                   value={formData.advance_percentage}
@@ -316,7 +321,7 @@ const CompanyConfig = () => {
                       advance_percentage: e.target.value,
                     })
                   }
-                  helperText="Padrão para novos prestadores"
+                  helperText={t('admin.companyConfig.advanceHelper')}
                 />
               </Grid>
 
@@ -326,10 +331,10 @@ const CompanyConfig = () => {
 
               <Grid size={{ xs: 12, md: 6 }}>
                 <FormControl fullWidth>
-                  <InputLabel>Tipo de Vale Transporte</InputLabel>
+                  <InputLabel>{t('admin.companyConfig.vtType')}</InputLabel>
                   <Select
                     value={formData.transport_voucher_type}
-                    label="Tipo de Vale Transporte"
+                    label={t('admin.companyConfig.vtType')}
                     onChange={(e) =>
                       setFormData({
                         ...formData,
@@ -339,23 +344,25 @@ const CompanyConfig = () => {
                     }
                   >
                     <CustomMenuItem value="FIXED">
-                      Fixo (Valor Integrado)
+                      {t('admin.companyConfig.vtFixed')}
                     </CustomMenuItem>
                     <CustomMenuItem value="DYNAMIC_PER_DAY">
-                      Dinâmico (Calculado por dia)
+                      {t('admin.companyConfig.vtDynamicDay')}
                     </CustomMenuItem>
                     <CustomMenuItem value="DYNAMIC_PER_TRIP">
-                      Dinâmico (Por viagem)
+                      {t('admin.companyConfig.vtDynamicTrip')}
                     </CustomMenuItem>
                   </Select>
                 </FormControl>
               </Grid>
               <Grid size={{ xs: 12, md: 6 }}>
                 <FormControl fullWidth>
-                  <InputLabel>Regra de Dias Úteis</InputLabel>
+                  <InputLabel>
+                    {t('admin.companyConfig.businessDaysRule')}
+                  </InputLabel>
                   <Select
                     value={formData.business_days_rule}
-                    label="Regra de Dias Úteis"
+                    label={t('admin.companyConfig.businessDaysRule')}
                     onChange={(e) =>
                       setFormData({
                         ...formData,
@@ -364,10 +371,10 @@ const CompanyConfig = () => {
                     }
                   >
                     <CustomMenuItem value="FIXED_30">
-                      Comercial (30 dias fixo)
+                      {t('admin.companyConfig.ruleFixed30')}
                     </CustomMenuItem>
                     <CustomMenuItem value="WORKALENDAR">
-                      Calendário (Dias reais do mês)
+                      {t('admin.companyConfig.ruleWorkalendar')}
                     </CustomMenuItem>
                   </Select>
                 </FormControl>

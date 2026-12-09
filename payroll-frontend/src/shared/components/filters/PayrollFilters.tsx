@@ -30,6 +30,7 @@ import {
 } from '@mui/icons-material'
 import type { Provider } from 'src/shared/types'
 import { CustomMenuItem } from 'src/shared/components/menu/CustomMenuItem'
+import { useI18n } from 'src/i18n'
 
 export interface PayrollFilters {
   status: string
@@ -48,6 +49,7 @@ export const PayrollFiltersComponent = ({
   onFiltersChange,
   providers = [],
 }: PayrollFiltersComponentProps) => {
+  const { t, locale } = useI18n()
   const [expanded, setExpanded] = useState(true)
 
   // Initialize local state once from props - no need to sync via useEffect
@@ -101,7 +103,7 @@ export const PayrollFiltersComponent = ({
     })
   }
 
-  // Conta quantos filtros estão ativos (usando localFilters)
+  // Count how many filters are active (using localFilters)
   const activeFiltersCount =
     (localFilters.status !== 'all' ? 1 : 0) +
     (localFilters.reference_month ? 1 : 0) +
@@ -137,7 +139,7 @@ export const PayrollFiltersComponent = ({
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             <FilterList color="primary" />
             <Typography variant="h6" sx={{ fontWeight: 600 }}>
-              Filtros
+              {t('payroll.filters.title')}
             </Typography>
           </Box>
 
@@ -150,12 +152,16 @@ export const PayrollFiltersComponent = ({
                 onClick={handleClearFilters}
                 sx={{ textTransform: 'none' }}
               >
-                Limpar
+                {t('payroll.filters.clear')}
               </Button>
             )}
             <IconButton
               size="small"
-              aria-label={expanded ? 'Recolher filtros' : 'Expandir filtros'}
+              aria-label={
+                expanded
+                  ? t('payroll.filters.collapseAria')
+                  : t('payroll.filters.expandAria')
+              }
               aria-expanded={expanded}
               onClick={() => setExpanded(!expanded)}
               sx={{
@@ -168,7 +174,7 @@ export const PayrollFiltersComponent = ({
           </Box>
         </Box>
 
-        {/* Filtros */}
+        {/* Filters */}
         <Collapse in={expanded}>
           <Box
             sx={{
@@ -183,55 +189,55 @@ export const PayrollFiltersComponent = ({
           >
             {/* Status */}
             <FormControl fullWidth size="small">
-              <InputLabel>Status</InputLabel>
+              <InputLabel>{t('common.status')}</InputLabel>
               <Select
                 value={localFilters.status}
-                label="Status"
+                label={t('common.status')}
                 onChange={handleStatusChange}
               >
                 <CustomMenuItem value="all">
-                  <em>Todos os Status</em>
+                  <em>{t('payroll.filters.allStatuses')}</em>
                 </CustomMenuItem>
                 <CustomMenuItem value="DRAFT">
                   <Chip
                     size="small"
-                    label="Rascunho"
+                    label={t('status.DRAFT')}
                     color="warning"
                     variant="filled"
                     sx={{ mr: 1 }}
                   />
-                  Rascunho
+                  {t('status.DRAFT')}
                 </CustomMenuItem>
                 <CustomMenuItem value="CLOSED">
                   <Chip
                     size="small"
-                    label="Fechada"
+                    label={t('status.CLOSED')}
                     color="info"
                     variant="filled"
                     sx={{ mr: 1 }}
                   />
-                  Fechada
+                  {t('status.CLOSED')}
                 </CustomMenuItem>
                 <CustomMenuItem value="PAID">
                   <Chip
                     size="small"
-                    label="Paga"
+                    label={t('status.PAID')}
                     color="success"
                     variant="filled"
                     sx={{ mr: 1 }}
                   />
-                  Paga
+                  {t('status.PAID')}
                 </CustomMenuItem>
               </Select>
             </FormControl>
 
-            {/* Mês de Referência */}
+            {/* Reference Month */}
             <LocalizationProvider
               dateAdapter={AdapterDayjs}
-              adapterLocale="pt-br"
+              adapterLocale={locale === 'en' ? 'en' : 'pt-br'}
             >
               <DatePicker
-                label="Mês de Referência"
+                label={t('payroll.referenceMonth')}
                 views={['month', 'year']}
                 value={selectedMonth}
                 onChange={handleMonthChange}
@@ -245,7 +251,7 @@ export const PayrollFiltersComponent = ({
                           <IconButton
                             size="small"
                             edge="end"
-                            aria-label="Limpar mês de referência"
+                            aria-label={t('payroll.filters.clearMonth')}
                             onClick={() => {
                               setSelectedMonth(null)
                               setLocalFilters({
@@ -264,7 +270,7 @@ export const PayrollFiltersComponent = ({
               />
             </LocalizationProvider>
 
-            {/* Prestador */}
+            {/* Provider */}
             <Autocomplete
               options={providers || []}
               getOptionLabel={(option) => `${option.name} - ${option.role}`}
@@ -275,12 +281,11 @@ export const PayrollFiltersComponent = ({
               renderInput={(params) => (
                 <TextField
                   {...params}
-                  label="Prestador"
+                  label={t('payroll.filters.providerLabel')}
                   size="small"
-                  placeholder="Buscar prestador..."
-                  // O Autocomplete continua entregando `params.InputProps`;
-                  // o caminho de migração documentado é repassá-lo dentro de
-                  // slotProps.input.
+                  placeholder={t('payroll.filters.searchProvider')}
+                  // Autocomplete still passes `params.InputProps`; the documented
+                  // migration path is forwarding it inside slotProps.input.
                   slotProps={{
                     input: {
                       ...params.InputProps,
@@ -296,8 +301,8 @@ export const PayrollFiltersComponent = ({
                   }}
                 />
               )}
-              noOptionsText="Nenhum prestador encontrado"
-              loadingText="Carregando..."
+              noOptionsText={t('payroll.filters.noProviders')}
+              loadingText={t('common.loading')}
               isOptionEqualToValue={(option, value) => option.id === value.id}
             />
 
@@ -316,7 +321,7 @@ export const PayrollFiltersComponent = ({
                   color="warning.main"
                   sx={{ display: { xs: 'none', md: 'block' } }}
                 >
-                  Há alterações não aplicadas
+                  {t('payroll.filters.unappliedChanges')}
                 </Typography>
               )}
               <Button
@@ -329,7 +334,7 @@ export const PayrollFiltersComponent = ({
                   minWidth: 120,
                 }}
               >
-                Aplicar Filtros
+                {t('payroll.filters.apply')}
               </Button>
             </Box>
           </Box>

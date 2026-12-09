@@ -2,6 +2,7 @@ import React from 'react'
 import { Grid, Typography, Box, Divider } from '@mui/material'
 import type { Provider } from 'src/shared/types'
 import { formatCurrency } from 'src/shared/utils/formatters'
+import { useI18n } from 'src/i18n'
 
 interface CalculationsResult {
   totalAdditionals: number
@@ -20,10 +21,11 @@ export const PaymentSummarySection: React.FC<PaymentSummarySectionProps> = ({
   selectedProvider,
   calculations,
 }) => {
+  const { t } = useI18n()
   if (!selectedProvider) {
     return (
       <Typography color="text.secondary" sx={{ p: 2 }}>
-        Selecione um prestador para visualizar o resumo
+        {t('payroll.summary.selectProvider')}
       </Typography>
     )
   }
@@ -32,7 +34,7 @@ export const PaymentSummarySection: React.FC<PaymentSummarySectionProps> = ({
     <Grid container spacing={1.5}>
       <Grid size={{ xs: 3 }}>
         <Typography variant="caption" sx={{ opacity: 0.8, color: 'inherit' }}>
-          Valor do Contrato
+          {t('payroll.summary.contractValue')}
         </Typography>
         <Typography variant="h6" sx={{ color: 'inherit' }}>
           {formatCurrency(selectedProvider.monthly_value)}
@@ -40,7 +42,7 @@ export const PaymentSummarySection: React.FC<PaymentSummarySectionProps> = ({
       </Grid>
       <Grid size={{ xs: 3 }}>
         <Typography variant="caption" sx={{ opacity: 0.8, color: 'inherit' }}>
-          Adiantamento
+          {t('payroll.summary.advance')}
         </Typography>
         <Typography variant="h6" sx={{ color: 'inherit' }}>
           - {formatCurrency(calculations.advanceValue)}
@@ -48,7 +50,7 @@ export const PaymentSummarySection: React.FC<PaymentSummarySectionProps> = ({
       </Grid>
       <Grid size={{ xs: 3 }}>
         <Typography variant="caption" sx={{ opacity: 0.8, color: 'inherit' }}>
-          Total Adicionais
+          {t('payroll.summary.totalAdditionals')}
         </Typography>
         <Typography variant="h6" sx={{ color: 'success.light' }}>
           + {formatCurrency(calculations.totalAdditionals)}
@@ -56,7 +58,7 @@ export const PaymentSummarySection: React.FC<PaymentSummarySectionProps> = ({
       </Grid>
       <Grid size={{ xs: 3 }}>
         <Typography variant="caption" sx={{ opacity: 0.8, color: 'inherit' }}>
-          Total Descontos
+          {t('payroll.summary.totalDiscounts')}
         </Typography>
         <Typography variant="h6" sx={{ color: 'error.light' }}>
           - {formatCurrency(calculations.totalDiscounts)}
@@ -78,7 +80,7 @@ export const PaymentSummarySection: React.FC<PaymentSummarySectionProps> = ({
               color: 'inherit',
             }}
           >
-            Valor Final a Pagar:
+            {t('payroll.summary.finalAmount')}
           </Typography>
           <Typography
             variant="h3"
@@ -108,7 +110,7 @@ export const PaymentSummarySection: React.FC<PaymentSummarySectionProps> = ({
               }}
             >
               <Typography variant="h6" sx={{ mb: 1, fontWeight: 600 }}>
-                💳 Vale Transporte (Pagamento Separado)
+                {t('payroll.discounts.vtSeparateTitle')}
               </Typography>
               <Box
                 sx={{
@@ -118,7 +120,7 @@ export const PaymentSummarySection: React.FC<PaymentSummarySectionProps> = ({
                 }}
               >
                 <Typography variant="body2">
-                  Valor a ser pago separadamente:
+                  {t('payroll.summary.separateVtAmount')}
                 </Typography>
                 <Typography variant="h5" sx={{ fontWeight: 700 }}>
                   {formatCurrency(calculations.calculatedVT)}

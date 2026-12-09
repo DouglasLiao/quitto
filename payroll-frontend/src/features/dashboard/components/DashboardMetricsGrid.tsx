@@ -9,6 +9,7 @@ import {
 import { StatCard } from 'src/shared/components/stats'
 import { formatCurrency } from 'src/shared/utils/formatters'
 import type { EnhancedDashboardStats } from 'src/shared/types'
+import { useI18n } from 'src/i18n'
 
 interface DashboardMetricsGridProps {
   stats?: EnhancedDashboardStats['stats']
@@ -25,6 +26,7 @@ export const DashboardMetricsGrid = ({
   trends,
   loading = false,
 }: DashboardMetricsGridProps) => {
+  const { t } = useI18n()
   if (!stats) {
     return null
   }
@@ -39,7 +41,7 @@ export const DashboardMetricsGrid = ({
       {/* Payment Stats - Row 1 */}
       <Grid size={{ xs: 12, sm: 6, md: 3 }}>
         <StatCard
-          title="Pagamentos Pendentes"
+          title={t('dashboard.metrics.pendingPayments')}
           value={formatCurrency(stats.financial.pending_value)}
           icon={<MoneyIcon />}
           color="warning.main"
@@ -48,7 +50,7 @@ export const DashboardMetricsGrid = ({
       </Grid>
       <Grid size={{ xs: 12, sm: 6, md: 3 }}>
         <StatCard
-          title="Pagamentos Realizados"
+          title={t('dashboard.metrics.paidPayments')}
           value={formatCurrency(stats.financial.paid_value)}
           icon={<TrendingUpIcon />}
           color="success.main"
@@ -59,17 +61,20 @@ export const DashboardMetricsGrid = ({
       {/* Payroll Stats */}
       <Grid size={{ xs: 12, sm: 6, md: 3 }}>
         <StatCard
-          title="Total de Folhas"
+          title={t('dashboard.totalPayrolls')}
           value={stats.payrolls.total}
           icon={<ReceiptIcon />}
           color="primary.main"
-          subtitle={`${stats.payrolls.draft} rascunhos, ${stats.payrolls.paid} pagas`}
+          subtitle={t('dashboard.metrics.payrollsSubtitle', {
+            draft: stats.payrolls.draft,
+            paid: stats.payrolls.paid,
+          })}
           loading={loading}
         />
       </Grid>
       <Grid size={{ xs: 12, sm: 6, md: 3 }}>
         <StatCard
-          title="Total Prestadores"
+          title={t('dashboard.totalProviders')}
           value={stats.total_providers}
           icon={<PeopleIcon />}
           color="info.main"
@@ -80,12 +85,14 @@ export const DashboardMetricsGrid = ({
       {/* Detailed Metrics - Row 2 */}
       <Grid size={{ xs: 12, sm: 6, md: 3 }}>
         <StatCard
-          title="Valor Total Folhas"
+          title={t('dashboard.metrics.totalValue')}
           value={formatCurrency(stats.financial.total_value)}
           subtitle={
             valueChange !== 0
-              ? `${valueChange >= 0 ? '+' : ''}${valueChange.toFixed(1)}% vs período anterior`
-              : 'Soma de todas as folhas'
+              ? t('dashboard.metrics.vsPreviousPeriod', {
+                  change: `${valueChange >= 0 ? '+' : ''}${valueChange.toFixed(1)}`,
+                })
+              : t('dashboard.metrics.sumAllPayrolls')
           }
           icon={valueChange !== 0 ? <TrendIcon /> : undefined}
           color={valueChange !== 0 ? trendColor : undefined}
@@ -94,30 +101,32 @@ export const DashboardMetricsGrid = ({
       </Grid>
       <Grid size={{ xs: 12, sm: 6, md: 3 }}>
         <StatCard
-          title="Média por Folha"
+          title={t('dashboard.metrics.avgPerPayroll')}
           value={formatCurrency(stats.financial.average_payroll)}
-          subtitle="Valor médio calculado"
+          subtitle={t('dashboard.metrics.avgCalculated')}
           loading={loading}
         />
       </Grid>
       <Grid size={{ xs: 12, sm: 6, md: 3 }}>
         <StatCard
-          title="Folhas Fechadas"
+          title={t('dashboard.closedPayrolls')}
           value={stats.payrolls.closed}
           color="info.main"
-          subtitle="Aguardando pagamento"
+          subtitle={t('dashboard.awaitingPayment')}
           loading={loading}
         />
       </Grid>
       <Grid size={{ xs: 12, sm: 6, md: 3 }}>
         <StatCard
-          title="Folhas Pagas"
+          title={t('dashboard.paidPayrolls')}
           value={stats.payrolls.paid}
           color="success.main"
           subtitle={
             trends && trends.monthly_growth_percentage !== 0
-              ? `${trends.monthly_growth_percentage >= 0 ? '+' : ''}${trends.monthly_growth_percentage.toFixed(1)}% crescimento mensal`
-              : 'Finalizadas no período'
+              ? t('dashboard.metrics.monthlyGrowth', {
+                  growth: `${trends.monthly_growth_percentage >= 0 ? '+' : ''}${trends.monthly_growth_percentage.toFixed(1)}`,
+                })
+              : t('dashboard.metrics.finishedInPeriod')
           }
           loading={loading}
         />

@@ -18,18 +18,24 @@ import logging
 
 from django.conf import settings
 from django.shortcuts import get_object_or_404
-from rest_framework import serializers, status, viewsets
+from rest_framework import serializers, status
 from rest_framework.decorators import (
-    action,
     api_view,
     permission_classes,
     throttle_classes,
+)
+from rest_framework.exceptions import (
+    APIException,
+    PermissionDenied,
+    ValidationError,
 )
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle, SimpleRateThrottle
 from rest_framework.views import APIView
 from rest_framework_simplejwt.views import TokenObtainPairView
+
+from core.messages import ErrorMessages, SuccessMessages
 
 from site_manage.api.serializers import ProviderSerializer
 from site_manage.application.queries.selectors import provider_list_for_user
@@ -195,10 +201,7 @@ def change_password(request):
     new_password = request.data.get("new_password")
 
     if not old_password or not new_password:
-        return Response(
-            {"error": "old_password and new_password are required"},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
+        raise ValidationError(ErrorMessages.AUTH_PASSWORDS_REQUIRED)
 
     try:
         UserService.change_password(
@@ -206,10 +209,10 @@ def change_password(request):
             old_password=old_password,
             new_password=new_password,
         )
-    except InvalidPasswordError as e:
-        return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+    except InvalidPasswordError:
+        raise ValidationError(ErrorMessages.AUTH_INVALID_OLD_PASSWORD)
 
-    return Response({"message": "Password changed successfully"})
+    return Response({"message": SuccessMessages.AUTH_PASSWORD_CHANGED})
 
 
 @api_view(["POST"])
@@ -218,27 +221,22 @@ def update_timeout_preference(request):
     """Update the inactivity timeout preference through UserService."""
     timeout = request.data.get("timeout")
     if timeout is None:
-        return Response(
-            {"error": "timeout is required"}, status=status.HTTP_400_BAD_REQUEST
-        )
+        raise ValidationError({"timeout": [ErrorMessages.USER_TIMEOUT_REQUIRED]})
     try:
         timeout = int(timeout)
     except (ValueError, TypeError):
-        return Response(
-            {"error": "timeout must be an integer"},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
+        raise ValidationError({"timeout": [ErrorMessages.USER_TIMEOUT_INVALID]})
 
     try:
         user = UserService.update_timeout_preference(
             user=request.user, timeout_seconds=timeout
         )
-    except UserServiceError as e:
-        return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+    except UserServiceError:
+        raise ValidationError({"timeout": [ErrorMessages.USER_TIMEOUT_INVALID]})
 
     return Response(
         {
-            "message": "Timeout updated successfully",
+            "message": SuccessMessages.USER_TIMEOUT_UPDATED,
             "timeout": user.inactivity_timeout,
         }
     )
@@ -248,7 +246,7 @@ def update_timeout_preference(request):
 @permission_classes([AllowAny])
 def logout(request):
     """Log the user out by clearing the cookies."""
-    response = Response({"message": "Logged out successfully"})
+    response = Response({"message": SuccessMessages.AUTH_LOGGED_OUT})
     response.delete_cookie("access_token")
     response.delete_cookie("refresh_token")
     return response
@@ -277,13 +275,15 @@ class RegisterSerializer(serializers.Serializer):
     def validate_email(self, value):
         """Surface a clean field-level error on duplicate email (no 500)."""
         if User.objects.filter(email=value).exists():
-            raise serializers.ValidationError("This email is already registered.")
+            raise serializers.ValidationError(
+                ErrorMessages.AUTH_EMAIL_ALREADY_REGISTERED
+            )
         return value
 
     def validate(self, data):
         if data["password"] != data["password_confirm"]:
             raise serializers.ValidationError(
-                {"password_confirm": "The passwords do not match."}
+                {"password_confirm": ErrorMessages.AUTH_PASSWORDS_MISMATCH}
             )
         return data
 
@@ -304,7 +304,7 @@ class PasswordResetConfirmSerializer(serializers.Serializer):
     def validate(self, data):
         if data["new_password"] != data["new_password_confirm"]:
             raise serializers.ValidationError(
-                {"new_password_confirm": "The passwords do not match."}
+                {"new_password_confirm": ErrorMessages.AUTH_PASSWORDS_MISMATCH}
             )
         return data
 
@@ -334,19 +334,18 @@ def register(request):
         UsernameAlreadyExistsError,
         InvalidPasswordError,
     ) as e:
-        return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        if isinstance(e, EmailAlreadyExistsError):
+            raise ValidationError({"email": [ErrorMessages.AUTH_EMAIL_ALREADY_REGISTERED]})
+        raise ValidationError(ErrorMessages.VALIDATION_ERROR)
     except Exception as e:
         logger.error(f"Error during registration: {e}", exc_info=True)
-        return Response(
-            {"message": "Could not create the account. Please try again."},
-            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
-        )
+        raise APIException(ErrorMessages.AUTH_REGISTER_FAILED)
 
     CompanyManager.notify_registration(company=company, user=user)
 
     return Response(
         {
-            "message": "Account created. It is now awaiting approval.",
+            "message": SuccessMessages.AUTH_ACCOUNT_CREATED_PENDING,
             "user": {
                 "id": user.id,
                 "username": user.username,
@@ -398,9 +397,7 @@ def password_reset_request(request):
 
     # Always 200 — don't reveal if email exists
     return Response(
-        {
-            "message": "If the email is registered, you will receive instructions to reset your password."
-        },
+        {"message": SuccessMessages.AUTH_PASSWORD_RESET_SENT},
         status=status.HTTP_200_OK,
     )
 
@@ -418,15 +415,13 @@ def password_reset_confirm(request):
             token=serializer.validated_data["token"],
             new_password=serializer.validated_data["new_password"],
         )
-    except InvalidTokenError as e:
-        return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
-    except InvalidPasswordError as e:
-        return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+    except InvalidTokenError:
+        raise ValidationError(ErrorMessages.AUTH_INVALID_RESET_TOKEN)
+    except InvalidPasswordError:
+        raise ValidationError(ErrorMessages.VALIDATION_ERROR)
 
     return Response(
-        {
-            "message": "Your password has been reset. You can now sign in with the new one."
-        },
+        {"message": SuccessMessages.AUTH_PASSWORD_RESET_CONFIRMED},
         status=status.HTTP_200_OK,
     )
 
@@ -471,10 +466,6 @@ class CompanyDetailAPIView(APIView):
     permission_classes = [IsAuthenticated, IsSuperAdmin]
 
     def _get_object(self, pk):
-        from django.shortcuts import get_object_or_404
-
-        from users.infrastructure.models import Company
-
         return get_object_or_404(Company, pk=pk)
 
     def get(self, request, pk):
@@ -498,10 +489,7 @@ class CompanyDetailAPIView(APIView):
     def delete(self, request, pk):
         company = self._get_object(pk)
         if company.id == 1:
-            return Response(
-                {"error": "The Super Admin company cannot be deleted."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
+            raise PermissionDenied(ErrorMessages.COMPANY_SUPER_ADMIN_UNDELETABLE)
         company.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -512,19 +500,21 @@ class CompanyApproveAPIView(APIView):
     permission_classes = [IsAuthenticated, IsSuperAdmin]
 
     def post(self, request, pk):
-        from django.shortcuts import get_object_or_404
-
-        from users.infrastructure.models import Company
-
         company = get_object_or_404(Company, pk=pk)
         try:
             company = CompanyManager.approve_company(company=company)
-        except CompanyAlreadyActiveError as e:
-            return Response({"message": str(e)}, status=status.HTTP_200_OK)
+        except CompanyAlreadyActiveError:
+            return Response(
+                {"message": SuccessMessages.COMPANY_ALREADY_ACTIVE},
+                status=status.HTTP_200_OK,
+            )
 
         CompanyManager.notify_approval(company=company)
         return Response(
-            {"message": f"Company {company.name} approved successfully!"},
+            {
+                "message": SuccessMessages.COMPANY_APPROVED,
+                "company_name": company.name,
+            },
             status=status.HTTP_200_OK,
         )
 
@@ -535,16 +525,17 @@ class CompanyToggleStatusAPIView(APIView):
     permission_classes = [IsAuthenticated, IsSuperAdmin]
 
     def post(self, request, pk):
-        from django.shortcuts import get_object_or_404
-
-        from users.infrastructure.models import Company
-
         company = get_object_or_404(Company, pk=pk)
         company = CompanyManager.toggle_company_status(company=company)
-        status_msg = "activated" if company.is_active else "deactivated"
+        message_key = (
+            SuccessMessages.COMPANY_ACTIVATED
+            if company.is_active
+            else SuccessMessages.COMPANY_DEACTIVATED
+        )
         return Response(
             {
-                "message": f"Company {company.name} {status_msg} successfully!",
+                "message": message_key,
+                "company_name": company.name,
                 "is_active": company.is_active,
             },
             status=status.HTTP_200_OK,
@@ -557,15 +548,14 @@ class CompanyRejectAPIView(APIView):
     permission_classes = [IsAuthenticated, IsSuperAdmin]
 
     def post(self, request, pk):
-        from django.shortcuts import get_object_or_404
-
-        from users.infrastructure.models import Company
-
         company = get_object_or_404(Company, pk=pk)
         CompanyManager.notify_rejection(company=company)
         company_name = CompanyManager.reject_company(company=company)
         return Response(
-            {"message": f"Company {company_name} rejected and removed successfully!"},
+            {
+                "message": SuccessMessages.COMPANY_REJECTED,
+                "company_name": company_name,
+            },
             status=status.HTTP_200_OK,
         )
 
@@ -576,20 +566,13 @@ class CompanyCreateAdminAPIView(APIView):
     permission_classes = [IsAuthenticated, IsSuperAdmin]
 
     def post(self, request, pk):
-        from django.shortcuts import get_object_or_404
-
-        from users.infrastructure.models import Company
-
         company = get_object_or_404(Company, pk=pk)
         username = request.data.get("username")
         email = request.data.get("email")
         password = request.data.get("password")
 
         if not all([username, email, password]):
-            return Response(
-                {"error": "username, email and password are required"},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+            raise ValidationError(ErrorMessages.COMPANY_ADMIN_FIELDS_REQUIRED)
 
         try:
             user = UserService.create_customer_admin(
@@ -605,7 +588,11 @@ class CompanyCreateAdminAPIView(APIView):
             UsernameAlreadyExistsError,
             InvalidPasswordError,
         ) as e:
-            return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+            if isinstance(e, EmailAlreadyExistsError):
+                raise ValidationError(
+                    {"email": [ErrorMessages.AUTH_EMAIL_ALREADY_REGISTERED]}
+                )
+            raise ValidationError(ErrorMessages.VALIDATION_ERROR)
 
         return Response(UserSerializer(user).data, status=status.HTTP_201_CREATED)
 
@@ -628,10 +615,6 @@ class CompanyProvidersAPIView(APIView):
     permission_classes = [IsAuthenticated, IsSuperAdmin]
 
     def get(self, request, pk):
-        from django.shortcuts import get_object_or_404
-
-        from users.infrastructure.models import Company
-
         company = get_object_or_404(Company, pk=pk)
         providers = provider_list_for_user(user=request.user).filter(company=company)
         return Response(ProviderSerializer(providers, many=True).data)
@@ -717,8 +700,8 @@ class SubscriptionRenewAPIView(APIView):
                 plan_type=request.data.get("plan_type"),
                 end_date=request.data.get("end_date"),
             )
-        except UserServiceError as e:
-            return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        except UserServiceError:
+            raise ValidationError(ErrorMessages.SUBSCRIPTION_ERROR)
 
         return Response(SubscriptionSerializer(sub).data)
 

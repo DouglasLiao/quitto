@@ -8,6 +8,7 @@ import {
   Box,
 } from '@mui/material'
 import WarningIcon from '@mui/icons-material/Warning'
+import { useI18n } from 'src/i18n'
 
 export type ConfirmSeverity = 'warning' | 'error' | 'info'
 
@@ -31,14 +32,19 @@ interface ConfirmDialogProps extends Partial<ConfirmDialogOptions> {
  */
 export default function ConfirmDialog({
   open,
-  title = 'Confirmar ação',
+  title,
   message = '',
-  confirmLabel = 'Confirmar',
-  cancelLabel = 'Cancelar',
+  confirmLabel,
+  cancelLabel,
   severity = 'warning',
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
+  const { t } = useI18n()
+  const resolvedTitle = title ?? t('common.confirmAction')
+  const resolvedConfirmLabel = confirmLabel ?? t('common.confirm')
+  const resolvedCancelLabel = cancelLabel ?? t('common.cancel')
+
   return (
     <Dialog
       open={open}
@@ -50,16 +56,16 @@ export default function ConfirmDialog({
       <DialogTitle id="confirm-dialog-title">
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
           <WarningIcon color={severity} />
-          {title}
+          {resolvedTitle}
         </Box>
       </DialogTitle>
       <DialogContent>
         <DialogContentText>{message}</DialogContentText>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onCancel}>{cancelLabel}</Button>
+        <Button onClick={onCancel}>{resolvedCancelLabel}</Button>
         <Button onClick={onConfirm} variant="contained" color={severity}>
-          {confirmLabel}
+          {resolvedConfirmLabel}
         </Button>
       </DialogActions>
     </Dialog>

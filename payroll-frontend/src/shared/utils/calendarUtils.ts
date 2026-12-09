@@ -2,41 +2,41 @@ import Holidays from 'date-holidays'
 import dayjs from 'dayjs'
 
 /**
- * Calcula informações do calendário para um mês específico
- * @param referenceMonth - String no formato "MM/YYYY"
- * @returns Objeto com workDays, sundays, e holidays do mês
+ * Compute calendar information for a specific month.
+ * @param referenceMonth - String in "MM/YYYY" format
+ * @returns Object with workDays, sundays, and holidays for the month
  */
 export const getMonthCalendarInfo = (referenceMonth: string) => {
   const [month, year] = referenceMonth.split('/').map(Number)
 
-  // Configurar biblioteca de feriados para Brasil
+  // Configure holidays library for Brazil
   const hd = new Holidays('BR')
 
-  // Pegar primeiro e último dia do mês
+  // Get first and last day of the month
   const startOfMonth = dayjs(`${year}-${month.toString().padStart(2, '0')}-01`)
   const endOfMonth = startOfMonth.endOf('month')
   const daysInMonth = endOfMonth.date()
 
-  // Contadores
+  // Counters
   let workDays = 0
   let sundays = 0
   let holidays = 0
 
-  // Pegar feriados do mês
+  // Collect holidays in the month
   const monthHolidays = hd.getHolidays(year)
   const holidayDates = new Set(
     monthHolidays
       .filter((h) => {
         const holidayDate = dayjs(h.date)
-        return holidayDate.month() === month - 1 // dayjs usa 0-11
+        return holidayDate.month() === month - 1 // dayjs uses 0-11
       })
       .map((h) => dayjs(h.date).format('YYYY-MM-DD'))
   )
 
-  // Iterar pelos dias do mês
+  // Iterate through the days of the month
   for (let day = 1; day <= daysInMonth; day++) {
     const currentDay = startOfMonth.date(day)
-    const dayOfWeek = currentDay.day() // 0 = domingo, 6 = sábado
+    const dayOfWeek = currentDay.day() // 0 = Sunday, 6 = Saturday
     const dateStr = currentDay.format('YYYY-MM-DD')
 
     const isSunday = dayOfWeek === 0
@@ -47,12 +47,12 @@ export const getMonthCalendarInfo = (referenceMonth: string) => {
     } else if (isHoliday) {
       holidays++
     } else if (dayOfWeek !== 6) {
-      // Não é sábado, domingo ou feriado = dia útil
+      // Not Saturday, Sunday, or holiday = workday
       workDays++
     }
   }
 
-  // Domingos + Feriados (para DSR)
+  // Sundays + Holidays (for DSR)
   const restDays = sundays + holidays
 
   return {
@@ -65,7 +65,7 @@ export const getMonthCalendarInfo = (referenceMonth: string) => {
 }
 
 /**
- * Exemplo de uso:
+ * Usage example:
  * const info = getMonthCalendarInfo('01/2026')
  * // { workDays: 23, sundays: 5, holidays: 2, restDays: 7, totalDays: 31 }
  */

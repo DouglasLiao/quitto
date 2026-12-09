@@ -1,8 +1,8 @@
 /**
- * Testes para calendarUtils
+ * Tests for calendarUtils
  *
- * Valida que a função getMonthCalendarInfo calcula corretamente
- * os dias úteis, domingos e feriados para diferentes meses.
+ * Validates that getMonthCalendarInfo accurately computes workdays,
+ * Sundays, and holidays across different months.
  */
 
 import { describe, it, expect } from 'vitest'
@@ -28,10 +28,10 @@ describe('calendarUtils', () => {
     })
 
     it('should include Brazilian holidays in calculation', () => {
-      // Janeiro tem 1 feriado (Ano Novo - 01/01)
+      // January has 1 holiday (New Year's Day - 01/01)
       const jan = getMonthCalendarInfo('01/2026')
 
-      // Dezembro tem feriado de Natal (25/12)
+      // December has Christmas holiday (25/12)
       const dec = getMonthCalendarInfo('12/2025')
 
       expect(jan.holidays).toBeGreaterThanOrEqual(1)
@@ -41,7 +41,7 @@ describe('calendarUtils', () => {
     it('should calculate restDays correctly (sundays + holidays)', () => {
       const result = getMonthCalendarInfo('01/2026')
 
-      // restDays deve ser a soma de domingos + feriados
+      // restDays should be the sum of Sundays + holidays
       expect(result.restDays).toBe(result.sundays + result.holidays)
     })
 
@@ -49,7 +49,7 @@ describe('calendarUtils', () => {
       const jan = getMonthCalendarInfo('01/2026')
       const feb = getMonthCalendarInfo('02/2026')
 
-      // Janeiro (31 dias) deve ter mais dias úteis que Fevereiro (28 dias)
+      // January (31 days) should have more workdays than February (28 days)
       expect(jan.workDays).toBeGreaterThan(feb.workDays)
     })
   })

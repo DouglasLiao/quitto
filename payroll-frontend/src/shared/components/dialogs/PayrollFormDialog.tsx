@@ -30,25 +30,29 @@ import { ContractDataSection } from 'src/features/payroll/components/ContractDat
 import { AdditionalsSection } from 'src/features/payroll/components/AdditionalsSection'
 import { DiscountsSection } from 'src/features/payroll/components/DiscountsSection'
 import { PaymentSummarySection } from 'src/features/payroll/components/PaymentSummarySection'
+import { useI18n } from 'src/i18n'
 
 dayjs.extend(customParseFormat)
-// Schema de validação
-const payrollSchema = z.object({
-  provider_id: z.number().min(1, 'Selecione um prestador'),
-  reference_month: z
-    .string()
-    .regex(/^\d{2}\/\d{4}$/, 'Formato deve ser MM/YYYY'),
-  hired_date: z.string().nullable().optional(),
-  overtime_hours_50: z.number().min(0).optional(),
-  holiday_hours: z.number().min(0).optional(),
-  night_hours: z.number().min(0).optional(),
-  late_minutes: z.number().min(0).optional(),
-  absence_days: z.number().min(0).optional(),
-  manual_discounts: z.number().min(0).optional(),
-  notes: z.string().optional(),
-})
 
-export type PayrollFormInputs = z.infer<typeof payrollSchema>
+const createPayrollSchema = (t: (key: string) => string) =>
+  z.object({
+    provider_id: z
+      .number()
+      .min(1, t('payroll.form.validation.providerRequired')),
+    reference_month: z
+      .string()
+      .regex(/^\d{2}\/\d{4}$/, t('payroll.form.validation.monthFormat')),
+    hired_date: z.string().nullable().optional(),
+    overtime_hours_50: z.number().min(0).optional(),
+    holiday_hours: z.number().min(0).optional(),
+    night_hours: z.number().min(0).optional(),
+    late_minutes: z.number().min(0).optional(),
+    absence_days: z.number().min(0).optional(),
+    manual_discounts: z.number().min(0).optional(),
+    notes: z.string().optional(),
+  })
+
+export type PayrollFormInputs = z.infer<ReturnType<typeof createPayrollSchema>>
 
 interface PayrollFormDialogProps {
   open: boolean
@@ -73,6 +77,8 @@ export const PayrollFormDialog = ({
   isPending,
   editingPayroll,
 }: PayrollFormDialogProps) => {
+  const { t } = useI18n()
+  const payrollSchema = useMemo(() => createPayrollSchema(t), [t])
   const isEditMode = !!editingPayroll
   const [selectedProvider, setSelectedProvider] = useState<Provider | null>(
     null
@@ -273,11 +279,13 @@ export const PayrollFormDialog = ({
     >
       <DialogTitle id="payroll-form-dialog-title">
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-          {isEditMode ? 'Editar Folha de Pagamento' : 'Nova Folha de Pagamento'}
-          <Tooltip title="Hora extra e DSR são adicionais contratuais (PJ), não obrigações legais">
+          {isEditMode
+            ? t('payroll.form.editTitle')
+            : t('payroll.form.newTitle')}
+          <Tooltip title={t('payroll.form.pjTooltip')}>
             <IconButton
               size="small"
-              aria-label="Sobre hora extra e DSR para PJ"
+              aria-label={t('payroll.form.pjTooltipAria')}
             >
               <InfoIcon fontSize="small" />
             </IconButton>
@@ -286,7 +294,7 @@ export const PayrollFormDialog = ({
       </DialogTitle>
       <form onSubmit={handleSubmit(handleFormSubmit)}>
         <DialogContent>
-          {/* Accordion 1: Dados do Contrato */}
+          {/* Accordion 1: Contract Data */}
           <Accordion
             expanded={expanded.includes('contract')}
             onChange={handleAccordionChange('contract')}
@@ -309,7 +317,7 @@ export const PayrollFormDialog = ({
               }}
             >
               <Typography variant="h6" sx={{ fontWeight: 600 }}>
-                Dados do Contrato
+                {t('payroll.form.contractSection')}
               </Typography>
             </AccordionSummary>
             <AccordionDetails>
@@ -330,7 +338,7 @@ export const PayrollFormDialog = ({
             </AccordionDetails>
           </Accordion>
 
-          {/* Accordion 2: Adicionais Contratuais */}
+          {/* Accordion 2: Contractual Additionals */}
           <Accordion
             expanded={expanded.includes('additionals')}
             onChange={handleAccordionChange('additionals')}
@@ -358,7 +366,7 @@ export const PayrollFormDialog = ({
                 variant="h6"
                 sx={{ color: 'success.main', fontWeight: 600 }}
               >
-                Adicionais Contratuais
+                {t('payroll.form.additionalsSection')}
               </Typography>
             </AccordionSummary>
             <AccordionDetails sx={{ bgcolor: 'success.50' }}>
@@ -371,7 +379,7 @@ export const PayrollFormDialog = ({
             </AccordionDetails>
           </Accordion>
 
-          {/* Accordion 3: Descontos */}
+          {/* Accordion 3: Discounts */}
           <Accordion
             expanded={expanded.includes('discounts')}
             onChange={handleAccordionChange('discounts')}
@@ -399,7 +407,7 @@ export const PayrollFormDialog = ({
                 variant="h6"
                 sx={{ color: 'error.main', fontWeight: 600 }}
               >
-                Descontos
+                {t('payroll.form.discountsSection')}
               </Typography>
             </AccordionSummary>
             <AccordionDetails sx={{ bgcolor: 'error.50' }}>
@@ -411,7 +419,7 @@ export const PayrollFormDialog = ({
             </AccordionDetails>
           </Accordion>
 
-          {/* Accordion 4: Resumo do Pagamento */}
+          {/* Accordion 4: Payment Summary */}
           <Accordion
             expanded={expanded.includes('summary')}
             onChange={handleAccordionChange('summary')}
@@ -440,7 +448,7 @@ export const PayrollFormDialog = ({
                 variant="h6"
                 sx={{ color: 'primary.contrastText', fontWeight: 600 }}
               >
-                Resumo do Pagamento
+                {t('payroll.form.summarySection')}
               </Typography>
             </AccordionSummary>
             <AccordionDetails
@@ -456,7 +464,7 @@ export const PayrollFormDialog = ({
             </AccordionDetails>
           </Accordion>
 
-          {/* Observações */}
+          {/* Notes */}
           <Box sx={{ mt: 2 }}>
             <Controller
               name="notes"
@@ -464,7 +472,7 @@ export const PayrollFormDialog = ({
               render={({ field }) => (
                 <TextField
                   {...field}
-                  label="Observações"
+                  label={t('payroll.form.notesLabel')}
                   multiline
                   rows={2}
                   fullWidth
@@ -475,17 +483,17 @@ export const PayrollFormDialog = ({
         </DialogContent>
 
         <Box sx={{ p: 2, display: 'flex', justifyContent: 'flex-end', gap: 1 }}>
-          <Button onClick={handleFormClose}>Cancelar</Button>
+          <Button onClick={handleFormClose}>{t('common.cancel')}</Button>
           <Button
             type="submit"
             variant="contained"
             disabled={isPending || !selectedProvider}
           >
             {isPending
-              ? 'Salvando...'
+              ? t('common.saving')
               : isEditMode
-                ? 'Salvar Alterações'
-                : 'Criar Folha'}
+                ? t('payroll.form.saveChanges')
+                : t('payroll.form.create')}
           </Button>
         </Box>
       </form>

@@ -2,25 +2,25 @@ import type { PaletteMode, TypographyVariantsOptions } from '@mui/material'
 import { fontFamily, fontSize, fontWeight, slate } from '../tokens'
 
 /**
- * Variants de tipografia.
+ * Typography variants.
  *
- * **O que mudou:** `h1`–`h6` não declaram mais `color`.
+ * **What changed:** `h1`–`h6` no longer declare `color`.
  *
- * Antes, cada um dos 8 variants embutia `color: isLight ? '#0F172A' : '#F8FAFC'`
- * (F-04 em docs/audit/FRONTEND_AUDIT.md). Nos títulos isso era ao mesmo tempo
- * redundante e nocivo: redundante porque o valor é exatamente
- * `palette.text.primary`, que já é herdado via CssBaseline; nocivo porque a
- * cor do variant vence a prop, então `<Typography variant="h6" color="error">`
- * pedia vermelho e renderizava cinza-escuro.
+ * Previously, each of the 8 variants embedded `color: isLight ? '#0F172A' : '#F8FAFC'`
+ * (F-04 in docs/audit/FRONTEND_AUDIT.md). On headings this was both redundant
+ * and harmful: redundant because the value equals `palette.text.primary`, which
+ * is already inherited via CssBaseline; harmful because the variant color
+ * overrides the prop, so `<Typography variant="h6" color="error">` asked for
+ * red and rendered dark gray.
  *
- * Removê-los **não altera a aparência** (a cor herdada é a mesma) e devolve o
- * funcionamento da prop `color`.
+ * Removing them **does not change appearance** (inherited color is identical)
+ * and restores the `color` prop behavior.
  *
- * **O que foi preservado de propósito:** `subtitle1`/`subtitle2` continuam com
- * a cor secundária. Ali o tom suave é a intenção de design, não um acidente, e
- * removê-la escureceria 23 usos — vários deles títulos de seção. O valor é
- * resolvido aqui porque variants do tema são CSS puro: a sintaxe
- * `color: 'text.secondary'` só funciona no `sx`, não em `createTheme`.
+ * **Intentionally preserved:** `subtitle1`/`subtitle2` keep secondary color.
+ * Here the softer tone is an intentional design choice, not an accident, and
+ * removing it would darken 23 usages — many of them section titles. The value
+ * is resolved here because theme variants are pure CSS: `color: 'text.secondary'`
+ * syntax only works in `sx`, not in `createTheme`.
  */
 export const buildTypography = (
   mode: PaletteMode
@@ -41,7 +41,7 @@ export const buildTypography = (
       fontWeight: fontWeight.medium,
       color: textSecondary,
     },
-    // Centraliza o textTransform que antes vivia no override do MuiButton.
+    // Centralizes textTransform that previously lived in MuiButton override.
     button: { textTransform: 'none', fontWeight: fontWeight.semibold },
   }
 }

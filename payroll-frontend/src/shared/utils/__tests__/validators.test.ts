@@ -1,10 +1,9 @@
 /**
- * Testes para validators — validação de CPF/CNPJ e entradas de formulário.
+ * Tests for validators — CPF/CNPJ and form input validation.
  *
- * Os documentos usados aqui têm dígitos verificadores corretos, conferidos
- * contra uma implementação de referência independente. Isso garante que o
- * teste valide a implementação do projeto contra a regra real da Receita, e
- * não contra ela mesma.
+ * The documents used here have valid check digits verified against an
+ * independent reference implementation. This ensures the test validates
+ * the project implementation against actual tax authority rules, not itself.
  */
 
 import { describe, it, expect } from 'vitest'
@@ -26,15 +25,15 @@ describe('validateCPF', () => {
     '111.444.777-35',
     '123.456.789-09',
     '390.533.447-05',
-  ])('aceita o CPF válido %s', (cpf) => {
+  ])('accepts valid CPF %s', (cpf) => {
     expect(validateCPF(cpf)).toBe(true)
   })
 
-  it('aceita CPF sem formatação', () => {
+  it('accepts unformatted CPF', () => {
     expect(validateCPF('52998224725')).toBe(true)
   })
 
-  it('rejeita CPF com dígito verificador errado', () => {
+  it('rejects CPF with wrong check digit', () => {
     expect(validateCPF('529.982.247-26')).toBe(false)
     expect(validateCPF('123.456.789-00')).toBe(false)
   })
@@ -44,18 +43,18 @@ describe('validateCPF', () => {
     '000.000.000-00',
     '222.222.222-22',
     '999.999.999-99',
-  ])('rejeita a sequência repetida %s', (cpf) => {
+  ])('rejects repeated sequence %s', (cpf) => {
     expect(validateCPF(cpf)).toBe(false)
   })
 
-  it('rejeita comprimento incorreto', () => {
+  it('rejects invalid length', () => {
     expect(validateCPF('123')).toBe(false)
-    expect(validateCPF('5299822472')).toBe(false) // 10 dígitos
-    expect(validateCPF('529982247251')).toBe(false) // 12 dígitos
+    expect(validateCPF('5299822472')).toBe(false) // 10 digits
+    expect(validateCPF('529982247251')).toBe(false) // 12 digits
     expect(validateCPF('')).toBe(false)
   })
 
-  it('ignora pontuação arbitrária, validando só os dígitos', () => {
+  it('ignores arbitrary punctuation, validating only digits', () => {
     expect(validateCPF('529-982-247.25')).toBe(true)
     expect(validateCPF('  529982247 25  ')).toBe(true)
   })
@@ -63,28 +62,28 @@ describe('validateCPF', () => {
 
 describe('validateCNPJ', () => {
   it.each(['11.222.333/0001-81', '04.252.011/0001-10', '11.444.777/0001-61'])(
-    'aceita o CNPJ válido %s',
+    'accepts valid CNPJ %s',
     (cnpj) => {
       expect(validateCNPJ(cnpj)).toBe(true)
     }
   )
 
-  it('aceita CNPJ sem formatação', () => {
+  it('accepts unformatted CNPJ', () => {
     expect(validateCNPJ('11222333000181')).toBe(true)
   })
 
-  it('rejeita CNPJ com dígito verificador errado', () => {
+  it('rejects CNPJ with wrong check digit', () => {
     expect(validateCNPJ('11.222.333/0001-82')).toBe(false)
   })
 
-  it('rejeita sequências repetidas e comprimento incorreto', () => {
+  it('rejects repeated sequences and invalid length', () => {
     expect(validateCNPJ('00.000.000/0000-00')).toBe(false)
     expect(validateCNPJ('11.111.111/1111-11')).toBe(false)
     expect(validateCNPJ('112223330001')).toBe(false)
     expect(validateCNPJ('')).toBe(false)
   })
 
-  it('não confunde CPF com CNPJ', () => {
+  it('does not confuse CPF with CNPJ', () => {
     expect(validateCNPJ('529.982.247-25')).toBe(false)
     expect(validateCPF('11.222.333/0001-81')).toBe(false)
   })
@@ -95,67 +94,67 @@ describe('validateEmail', () => {
     'admin@techsolutions.com',
     'user.name@example.com.br',
     'a+tag@sub.domain.org',
-  ])('aceita %s', (email) => {
+  ])('accepts %s', (email) => {
     expect(validateEmail(email)).toBe(true)
   })
 
-  it.each(['sem-arroba.com', '@sem-usuario.com', 'sem-dominio@', 'a@b'])(
-    'rejeita %s',
+  it.each(['no-at.com', '@no-user.com', 'no-domain@', 'a@b'])(
+    'rejects %s',
     (email) => {
       expect(validateEmail(email)).toBe(false)
     }
   )
 
-  it('trata vazio como válido — email é campo opcional', () => {
-    // Intencional (`if (!email) return true`): o schema Zod do ProviderDialog
-    // declara email como `.optional()`, então a ausência não é um erro de
-    // formato. Quem exige preenchimento usa `.min(1)`, não este validador.
+  it('treats empty as valid — email is an optional field', () => {
+    // Intentional (`if (!email) return true`): ProviderDialog's Zod schema
+    // declares email as `.optional()`, so absence is not a format error.
+    // Required fields use `.min(1)`, not this validator.
     expect(validateEmail('')).toBe(true)
   })
 })
 
 describe('onlyLetters', () => {
-  it('aceita nomes com acentos e espaços', () => {
+  it('accepts names with accents and spaces', () => {
     expect(onlyLetters('João da Silva')).toBe(true)
     expect(onlyLetters('Ana Conceição')).toBe(true)
   })
 
-  it('rejeita dígitos e símbolos', () => {
+  it('rejects digits and symbols', () => {
     expect(onlyLetters('João 123')).toBe(false)
     expect(onlyLetters('Ana@Silva')).toBe(false)
   })
 })
 
 describe('onlyNumbers', () => {
-  it('distingue dígitos de texto', () => {
+  it('distinguishes digits from text', () => {
     expect(onlyNumbers('12345')).toBe(true)
     expect(onlyNumbers('123a45')).toBe(false)
   })
 })
 
 describe('formatCPF / formatCNPJ', () => {
-  it('formata CPF na máscara 000.000.000-00', () => {
+  it('formats CPF with mask 000.000.000-00', () => {
     expect(formatCPF('52998224725')).toBe('529.982.247-25')
   })
 
-  it('formata CNPJ na máscara 00.000.000/0000-00', () => {
+  it('formats CNPJ with mask 00.000.000/0000-00', () => {
     expect(formatCNPJ('11222333000181')).toBe('11.222.333/0001-81')
   })
 
-  it('é idempotente sobre um valor já formatado', () => {
+  it('is idempotent on an already formatted value', () => {
     expect(formatCPF(formatCPF('52998224725'))).toBe('529.982.247-25')
     expect(formatCNPJ(formatCNPJ('11222333000181'))).toBe('11.222.333/0001-81')
   })
 })
 
 describe('isPositiveNumber', () => {
-  it('aceita valores maiores que zero', () => {
+  it('accepts values greater than zero', () => {
     expect(isPositiveNumber('2200.00')).toBe(true)
     expect(isPositiveNumber(1)).toBe(true)
     expect(isPositiveNumber('0.01')).toBe(true)
   })
 
-  it('rejeita zero, negativos e texto', () => {
+  it('rejects zero, negative values, and text', () => {
     expect(isPositiveNumber('0')).toBe(false)
     expect(isPositiveNumber(0)).toBe(false)
     expect(isPositiveNumber('-5')).toBe(false)
@@ -165,12 +164,12 @@ describe('isPositiveNumber', () => {
 })
 
 describe('isNonNegativeNumber', () => {
-  it('aceita zero — é a diferença em relação a isPositiveNumber', () => {
+  it('accepts zero — the difference from isPositiveNumber', () => {
     expect(isNonNegativeNumber('0')).toBe(true)
     expect(isNonNegativeNumber(0)).toBe(true)
   })
 
-  it('rejeita negativos e texto', () => {
+  it('rejects negative values and text', () => {
     expect(isNonNegativeNumber('-1')).toBe(false)
     expect(isNonNegativeNumber('abc')).toBe(false)
   })

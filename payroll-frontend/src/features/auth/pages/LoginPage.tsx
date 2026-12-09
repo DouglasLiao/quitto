@@ -19,8 +19,10 @@ import {
 import { Visibility, VisibilityOff, Email, Lock } from '@mui/icons-material'
 import { Link } from 'react-router-dom'
 import { useAuth } from 'src/features/auth/context/AuthContext'
+import { useI18n } from 'src/i18n'
 
 export default function LoginPage() {
+  const { t } = useI18n()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -74,7 +76,7 @@ export default function LoginPage() {
           left: 0,
           right: 0,
           bottom: 0,
-          backgroundColor: alpha(theme.palette.common.black, 0.4), // Overlay escuro para melhorar contraste
+          backgroundColor: alpha(theme.palette.common.black, 0.4), // Dark overlay for better contrast
           zIndex: 1,
         },
       }}
@@ -86,19 +88,19 @@ export default function LoginPage() {
             width: '90%',
             position: 'relative',
             zIndex: 2,
-            backgroundColor: alpha(theme.palette.background.paper, 0.9), // Fundo translúcido
-            backdropFilter: 'blur(10px)', // Efeito de vidro
+            backgroundColor: alpha(theme.palette.background.paper, 0.9), // Translucent background
+            backdropFilter: 'blur(10px)', // Glass effect
             boxShadow: `0 8px 32px ${alpha(theme.palette.common.black, 0.2)}`,
             borderRadius: 2,
           }}
         >
           <CardContent sx={{ p: 4 }}>
-            {/* Logo/Título */}
+            {/* Logo/Title */}
             <Box sx={{ textAlign: 'center', mb: 4 }}>
               <Box
                 component="img"
                 src="/logo.png"
-                alt="Logo do Sistema de Folha de Pagamento"
+                alt={t('auth.login.logoAlt')}
                 sx={{
                   width: 100,
                   height: 100,
@@ -112,14 +114,14 @@ export default function LoginPage() {
                 gutterBottom
                 color="primary"
               >
-                Sistema de Payroll
+                {t('auth.login.title')}
               </Typography>
               <Typography variant="body2" color="text.secondary">
-                Faça login para continuar
+                {t('auth.login.subtitle')}
               </Typography>
             </Box>
 
-            {/* Formulário */}
+            {/* Form */}
             <form onSubmit={handleSubmit}>
               {error && (
                 <Alert severity="error" sx={{ mb: 3 }}>
@@ -158,7 +160,7 @@ export default function LoginPage() {
                   },
                   '& .MuiInputBase-input': {
                     color: theme.palette.text.primary,
-                    // Forçar background branco no autocomplete do navegador
+                    // Force white background on browser autocomplete
                     '&:-webkit-autofill': {
                       WebkitBoxShadow: `0 0 0 100px ${alpha(theme.palette.background.paper, 0.9)} inset`,
                       WebkitTextFillColor: theme.palette.text.primary,
@@ -255,7 +257,7 @@ export default function LoginPage() {
                     fontWeight: 500,
                   }}
                 >
-                  Esqueceu a senha?
+                  {t('auth.login.forgotPassword')}
                 </Link>
               </Box>
 
@@ -279,7 +281,7 @@ export default function LoginPage() {
                 {loading ? (
                   <CircularProgress size={24} color="inherit" />
                 ) : (
-                  'Entrar'
+                  t('auth.login.submit')
                 )}
               </Button>
             </form>
@@ -287,13 +289,13 @@ export default function LoginPage() {
             {/* Footer */}
             <Box sx={{ mt: 3, textAlign: 'center' }}>
               <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                Não tem uma conta?{' '}
+                {t('auth.login.noAccount')}{' '}
                 <Link to="/register" style={{ fontWeight: 600 }}>
-                  Cadastre-se
+                  {t('auth.login.registerLink')}
                 </Link>
               </Typography>
               <Typography variant="caption" color="text.secondary">
-                © 2026 Sistema de Payroll. Todos os direitos reservados.
+                {t('auth.login.copyright')}
               </Typography>
             </Box>
           </CardContent>

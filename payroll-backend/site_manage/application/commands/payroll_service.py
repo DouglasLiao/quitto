@@ -10,21 +10,25 @@ Following the Django-Styleguide:
 - Every calculation rule is centralised here
 """
 
-import calendar
 import logging
-from datetime import datetime
 from decimal import Decimal
 from typing import Dict, Optional
 
 from django.db import transaction
 from django.utils import timezone
-from workalendar.america import Brazil
 
 from site_manage.application.queries.selectors import math_template_get_default
 from site_manage.domain.payroll_calculator import (
     DEFAULT_HOLIDAY_MULTIPLIER,
     DEFAULT_NIGHT_SHIFT_MULTIPLIER,
     DEFAULT_OVERTIME_MULTIPLIER,
+    calculate_full_payroll,
+    calculate_month_days,
+    calculate_proportional_salary,
+    calculate_transport_voucher,
+    calculate_transport_voucher_refund,
+    calculate_worked_days,
+    reference_month_to_date,
 )
 from site_manage.infrastructure.models import (
     ItemType,
@@ -36,62 +40,6 @@ from site_manage.infrastructure.models import (
 )
 
 logger = logging.getLogger(__name__)
-
-
-def calculate_month_days(reference_month: str) -> tuple[int, int]:
-    """
-    Count business days and sundays+holidays in a month using the official
-    Brazilian calendar.
-
-    IMPORTANT: this system is PJ-only. Holidays are taken into account solely to
-    compute the contractual DSR, never for CLT labour obligations.
-
-    Args:
-        reference_month: month as YYYY-MM or MM/YYYY
-
-    Returns:
-        (business_days, sundays_and_holidays)
-
-    Example:
-        >>> calculate_month_days('2026-01')
-        (25, 6)  # 25 business days, 6 sundays+holidays
-        >>> calculate_month_days('01/2026')
-        (25, 6)  # same result
-    """
-    # Detect the format and split into year and month
-    if "/" in reference_month:
-        # MM/YYYY format
-        month, year = map(int, reference_month.split("/"))
-    else:
-        # YYYY-MM format
-        year, month = map(int, reference_month.split("-"))
-
-    cal = Brazil()
-
-    # Total days in the month
-    _, num_days = calendar.monthrange(year, month)
-
-    # Count business days (workalendar already knows the Brazilian holidays)
-    business_days = 0
-    sundays = 0
-    holidays = 0
-
-    for day in range(1, num_days + 1):
-        date = datetime(year, month, day).date()
-
-        # Is it a sunday?
-        if date.weekday() == 6:  # 6 = sunday
-            sundays += 1
-        # Is it a holiday (and not a sunday)?
-        elif cal.is_holiday(date):
-            holidays += 1
-        # Neither sunday nor holiday: a business day
-        else:
-            business_days += 1
-
-    sundays_and_holidays = sundays + holidays
-
-    return business_days, sundays_and_holidays
 
 
 def _calculate_payroll_values(payroll: Payroll) -> dict:
@@ -107,14 +55,6 @@ def _calculate_payroll_values(payroll: Payroll) -> dict:
     Returns:
         Dict holding every computed field
     """
-    from site_manage.domain.payroll_calculator import (
-        calculate_full_payroll,
-        calculate_proportional_salary,
-        calculate_transport_voucher,
-        calculate_worked_days,
-        reference_month_to_date,
-    )
-
     result = {}
 
     # -- Chronological ordering key (T-06) -------------------------------------
@@ -200,10 +140,6 @@ def _calculate_payroll_values(payroll: Payroll) -> dict:
             calc_kwargs["overtime_multiplier"] = DEFAULT_OVERTIME_MULTIPLIER
             calc_kwargs["holiday_multiplier"] = DEFAULT_HOLIDAY_MULTIPLIER
             calc_kwargs["night_shift_multiplier"] = DEFAULT_NIGHT_SHIFT_MULTIPLIER
-
-    from site_manage.domain.payroll_calculator import (
-        calculate_transport_voucher_refund,
-    )
 
     # -- Main calculation ------------------------------------------------------
     # The voucher is now computed as a REFUND of the absence days (when any)

@@ -13,8 +13,8 @@ export default tseslint.config(
     extends: [
       js.configs.recommended,
       ...tseslint.configs.recommended,
-      // Travar a acessibilidade no lint: o app tinha 14 IconButton só-ícone e
-      // UM aria-label em todo o código (F-07). Sem regra, regride de novo.
+      // Enforce accessibility in lint: the app had 14 icon-only IconButtons
+      // and ONE aria-label across the entire codebase (F-07). Without this rule, it regresses.
       jsxA11y.flatConfigs.recommended,
     ],
     files: ['**/*.{ts,tsx}'],
@@ -38,25 +38,24 @@ export default tseslint.config(
         { allowConstantExport: true },
       ],
       'prettier/prettier': 'error',
-      // Religado: os 13 `as any` do código foram removidos (F-15) e a maioria
-      // descartava tipagens que já estavam corretas. Deixar a regra off foi o
-      // que permitiu que aparecessem sem ninguém notar.
+      // Re-enabled: all 13 `as any` casts were removed (F-15), and most
+      // discarded types that were already correct. Leaving it off allowed them
+      // to appear unnoticed.
       '@typescript-eslint/no-explicit-any': 'error',
-      // MUI renderiza o <label> real via prop `label`; o plugin não enxerga
-      // essa ligação e acusa falso positivo em todo TextField/Select.
+      // MUI renders the actual <label> via the `label` prop; the plugin does
+      // not see this link and flags false positives on every TextField/Select.
       'jsx-a11y/label-has-associated-control': 'off',
     },
   },
   {
-    // Exceção de escopo, não supressão de defeito.
+    // Scope exception, not defect suppression.
     //
-    // jsx-a11y/no-autofocus protege contra autofocus que desorienta o usuário
-    // no meio de uma página cheia de conteúdo. As páginas de autenticação são
-    // o caso oposto: existem só para o formulário, e o campo focado é o
-    // primeiro dele. Focá-lo é o comportamento esperado e poupa um Tab a quem
-    // navega por teclado.
+    // jsx-a11y/no-autofocus guards against autofocus that disorients users in
+    // the middle of a content-heavy page. Auth pages are the opposite case:
+    // they exist solely for the form, and the focused field is the first one.
+    // Focusing it is expected behavior and saves keyboard users one Tab press.
     //
-    // A regra continua ativa em todo o resto do app.
+    // The rule remains active across the rest of the app.
     files: ['src/features/auth/pages/*.tsx'],
     rules: { 'jsx-a11y/no-autofocus': 'off' },
   },

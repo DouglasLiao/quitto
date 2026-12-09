@@ -28,13 +28,12 @@ export default defineConfig({
         '**/main.tsx',
         '**/.{idea,git,cache,output,temp}',
       ],
-      // Gate de cobertura. Baseline real medido na auditoria: 1,72% (a suíte
-      // existia, mas cobria só calendarUtils). Depois dos testes de
-      // payrollCalculations/apiError/validators/formatters e dos testes de
-      // componente da casca de página: 10,53% stmts / 12,61% branches /
-      // 4,60% funcs / 9,48% lines.
-      // O valor fica logo abaixo do medido para não travar em variação de
-      // borda, e deve SUBIR a cada tarefa que adiciona testes — nunca descer.
+      // Coverage gate. Real baseline measured during audit: 1.72% (suite
+      // existed, but only covered calendarUtils). After tests for
+      // payrollCalculations/apiError/validators/formatters and page-shell
+      // component tests: 10.53% stmts / 12.61% branches / 4.60% funcs / 9.48% lines.
+      // Thresholds sit just below measured values to avoid flaky boundary trips,
+      // and must INCREASE with each task that adds tests — never decrease.
       thresholds: {
         statements: 10,
         branches: 12,

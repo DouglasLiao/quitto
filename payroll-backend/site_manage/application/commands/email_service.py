@@ -1,5 +1,7 @@
 import logging
 
+from django.template.loader import render_to_string
+
 from app_emails.services import EmailSender
 
 logger = logging.getLogger(__name__)
@@ -52,8 +54,6 @@ class EmailService:
                 )
 
             # Render HTML body from template
-            from django.template.loader import render_to_string
-
             context = {"body": body}
             html_content = render_to_string("emails/monthly_report.html", context)
 

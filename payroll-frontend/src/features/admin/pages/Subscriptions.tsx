@@ -4,8 +4,10 @@ import { GenericTable } from 'src/shared/components/table'
 import { usePaginatedListQuery } from 'src/shared/hooks/usePaginatedListQuery'
 import { queryKeys } from 'src/shared/api/queryKeys'
 import { PageContainer, PageHeader } from 'src/shared/components/layout'
+import { useI18n } from 'src/i18n'
 
 const Subscriptions = () => {
+  const { t } = useI18n()
   const {
     data,
     isLoading,
@@ -36,8 +38,8 @@ const Subscriptions = () => {
   return (
     <PageContainer>
       <PageHeader
-        title="Assinaturas"
-        subtitle="Planos contratados por todas as empresas"
+        title={t('admin.subscriptions.title')}
+        subtitle={t('admin.subscriptions.subtitle')}
       />
 
       <GenericTable
@@ -50,10 +52,14 @@ const Subscriptions = () => {
         onPageChange={handlePageChange}
         onRowsPerPageChange={handleRowsPerPageChange}
         columns={[
-          { id: 'company_name', label: 'Empresa', accessor: 'company_name' },
+          {
+            id: 'company_name',
+            label: t('admin.approvals.colCompany'),
+            accessor: 'company_name',
+          },
           {
             id: 'plan_type',
-            label: 'Plano',
+            label: t('admin.subscriptions.colPlan'),
             render: (sub) => (
               <Chip
                 label={sub.plan_type_display}
@@ -65,13 +71,15 @@ const Subscriptions = () => {
           },
           {
             id: 'max_providers',
-            label: 'Limite Prestadores',
+            label: t('admin.subscriptions.colMaxProviders'),
             render: (sub) =>
-              sub.max_providers === null ? 'Ilimitado' : sub.max_providers,
+              sub.max_providers === null
+                ? t('admin.subscriptions.unlimited')
+                : sub.max_providers,
           },
           {
             id: 'price',
-            label: 'Preço',
+            label: t('admin.subscriptions.colPrice'),
             render: (sub) =>
               new Intl.NumberFormat('pt-BR', {
                 style: 'currency',
@@ -80,15 +88,15 @@ const Subscriptions = () => {
           },
           {
             id: 'end_date',
-            label: 'Vencimento',
+            label: t('admin.subscriptions.colEndDate'),
             render: (sub) =>
               sub.end_date
                 ? new Date(sub.end_date).toLocaleDateString('pt-BR')
-                : 'Vitalício',
+                : t('admin.subscriptions.lifetime'),
           },
           {
             id: 'status',
-            label: 'Status',
+            label: t('common.status'),
             render: (sub) => (
               <Chip
                 label={sub.status_display}

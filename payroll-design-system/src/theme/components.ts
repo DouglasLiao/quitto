@@ -2,16 +2,15 @@ import type { Components, PaletteMode, Theme } from '@mui/material'
 import { indigo, radius, shadow, slate, transition } from '../tokens'
 
 /**
- * Overrides de componentes MUI.
+ * MUI component overrides.
  *
- * Os overrides que já existiam (Button, Card, Paper, ListItemButton,
- * TableCell) foram preservados sem mudança de valor — só passaram a usar
- * tokens em vez de hex soltos.
+ * Pre-existing overrides (Button, Card, Paper, ListItemButton, TableCell) were
+ * preserved without value changes — only switched to tokens instead of raw hex.
  *
- * Os novos cobrem os componentes mais usados que estavam fora do tema
- * (F-04 em docs/audit/FRONTEND_AUDIT.md): TextField (65 usos), Alert (14),
- * Chip (11), Select (9) e Dialog (7). Sem eles, cada tela repetia ajustes de
- * borda, raio e densidade no `sx` — parte dos 393 `sx` do projeto.
+ * New overrides cover the most-used components that were outside the theme
+ * (F-04 in docs/audit/FRONTEND_AUDIT.md): TextField (65 usages), Alert (14),
+ * Chip (11), Select (9), and Dialog (7). Without them, each screen repeated
+ * border, radius, and density tweaks in `sx` — part of the project's 393 `sx`.
  */
 export const buildComponents = (mode: PaletteMode): Components<Theme> => {
   const isLight = mode === 'light'
@@ -21,8 +20,8 @@ export const buildComponents = (mode: PaletteMode): Components<Theme> => {
     MuiButton: {
       styleOverrides: {
         root: {
-          // textTransform/fontWeight agora vêm do variant `button` da
-          // tipografia; aqui fica só o que é específico do botão.
+          // textTransform/fontWeight now come from the typography `button`
+          // variant; only button-specific styles stay here.
           borderRadius: radius.base,
         },
         contained: {
@@ -38,14 +37,12 @@ export const buildComponents = (mode: PaletteMode): Components<Theme> => {
           borderRadius: radius.card,
           boxShadow: isLight ? shadow.card.light : shadow.card.dark,
           border: `1px solid ${border}`,
-          // Evita o overlay de elevação padrão do MUI no modo escuro.
+          // Avoids MUI's default elevation overlay in dark mode.
           backgroundImage: 'none',
           transition: transition.card,
           '&:hover': {
             transform: 'translateY(-2px)',
-            boxShadow: isLight
-              ? shadow.cardHover.light
-              : shadow.cardHover.dark,
+            boxShadow: isLight ? shadow.cardHover.light : shadow.cardHover.dark,
           },
         },
       },
@@ -77,13 +74,13 @@ export const buildComponents = (mode: PaletteMode): Components<Theme> => {
       },
     },
 
-    // ── Novos: padronizam o que as telas repetiam no sx ──────────────────
+    // ── New: standardize what screens repeated in sx ─────────────────────
 
     MuiTextField: {
       defaultProps: {
-        // `small` era passado à mão na maioria dos 65 TextField do projeto.
+        // `small` was manually passed to most of the 65 TextFields in the project.
         size: 'small',
-        // Rótulo que não colide com o valor ao focar.
+        // Label that does not collide with the value on focus.
         variant: 'outlined',
       },
     },
@@ -121,7 +118,7 @@ export const buildComponents = (mode: PaletteMode): Components<Theme> => {
         root: { borderRadius: radius.base },
       },
       defaultProps: {
-        // Mantém o contraste legível nos dois modos sem depender de alpha.
+        // Keeps contrast readable in both modes without relying on alpha.
         variant: 'standard',
       },
     },
@@ -136,8 +133,8 @@ export const buildComponents = (mode: PaletteMode): Components<Theme> => {
       defaultProps: { arrow: true },
     },
 
-    // Foco visível e consistente para quem navega por teclado — o app não
-    // tinha nenhum estilo de foco próprio (F-07).
+    // Visible, consistent focus ring for keyboard users — the app previously
+    // had no custom focus style (F-07).
     MuiCssBaseline: {
       styleOverrides: {
         ':focus-visible': {

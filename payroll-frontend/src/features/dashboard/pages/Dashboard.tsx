@@ -9,16 +9,18 @@ import {
   RecentPayrollsCard,
 } from 'src/features/dashboard/components'
 import { PageContainer, PageHeader } from 'src/shared/components/layout'
+import { useI18n } from 'src/i18n'
 
 const Dashboard = () => {
+  const { t } = useI18n()
   const { stats, monthlyData, trends, recentActivity, isLoading } =
     useDashboardData({ period: '1y' })
 
   return (
     <PageContainer>
       <PageHeader
-        title="Dashboard"
-        subtitle="Visão consolidada dos últimos 12 meses"
+        title={t('dashboard.title')}
+        subtitle={t('dashboard.subtitle')}
       />
 
       <Grid container spacing={3}>

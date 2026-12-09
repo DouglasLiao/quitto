@@ -30,7 +30,7 @@ services:
     environment:
       # Fail fast with an actionable message instead of a Django stacktrace.
       # settings.py raises ValueError when SECRET_KEY is unset (core/settings.py:39).
-      - SECRET_KEY=${SECRET_KEY:?SECRET_KEY nao definido. Rode "cp .env.example .env" na raiz do repo antes de "docker compose up".}
+      - SECRET_KEY=${SECRET_KEY:?SECRET_KEY is not set. Run "cp .env.example .env" at the repo root before "docker compose up".}
       # Dev stack: DEBUG=1. With DEBUG=0 settings.py requires ALLOWED_HOSTS and
       # turns on SECURE_SSL_REDIRECT, which makes the plain-HTTP gateway loop.
       - DEBUG=${DEBUG:-1}

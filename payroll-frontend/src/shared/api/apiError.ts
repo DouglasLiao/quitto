@@ -7,6 +7,8 @@
  */
 import { AxiosError } from 'axios'
 
+import { translateMessage } from 'src/i18n'
+
 export interface ApiErrorEnvelope {
   error?: {
     code?: string
@@ -15,7 +17,7 @@ export interface ApiErrorEnvelope {
   }
 }
 
-const GENERIC_MESSAGE = 'Ocorreu um erro. Tente novamente.'
+const GENERIC_MESSAGE = 'An error occurred. Please try again.'
 
 /** Per-field validation errors ({} when none), for form field highlighting. */
 export function getFieldErrors(err: unknown): Record<string, string[]> {
@@ -26,28 +28,26 @@ export function getFieldErrors(err: unknown): Record<string, string[]> {
 /**
  * A single human-readable message for alerts/toasts.
  *
- * Ordem de preferência:
- *   1. `error.message` do envelope do backend (o mais específico);
- *   2. o primeiro `field_errors`;
- *   3. `fallback` do chamador — use para dar contexto da ação
- *      ("Erro ao aprovar empresa."), em vez de descartar o item 1
- *      passando a mensagem fixa direto para o toast;
- *   4. a mensagem de transporte do axios;
- *   5. a mensagem genérica.
+ * Precedence order:
+ *   1. `error.message` from the backend envelope (most specific);
+ *   2. first entry in `field_errors`;
+ *   3. caller `fallback` (action context);
+ *   4. axios transport error message;
+ *   5. generic translated fallback message.
  */
 export function extractApiError(err: unknown, fallback?: string): string {
   const axiosErr = err as AxiosError<ApiErrorEnvelope>
   const envelope = axiosErr?.response?.data?.error
 
-  if (envelope?.message) return envelope.message
+  if (envelope?.message) return translateMessage(envelope.message)
 
   const fieldErrors = envelope?.field_errors
   if (fieldErrors) {
     const first = Object.values(fieldErrors)[0]
-    if (first && first.length > 0) return first[0]
+    if (first && first.length > 0) return translateMessage(first[0])
   }
 
-  if (fallback) return fallback
+  if (fallback) return translateMessage(fallback)
   if (axiosErr?.message) return axiosErr.message
-  return GENERIC_MESSAGE
+  return translateMessage('error.generic') || GENERIC_MESSAGE
 }

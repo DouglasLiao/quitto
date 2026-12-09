@@ -3,15 +3,15 @@ import Typography from '@mui/material/Typography'
 import type { ReactNode } from 'react'
 
 export interface EmptyStateProps {
-  /** O que não existe, na voz do domínio: "Nenhuma folha encontrada". */
+  /** Missing resource title, e.g. "No payrolls found". */
   title: string
-  /** Como sair do estado vazio: "Ajuste os filtros ou crie uma nova folha." */
+  /** Guidance on how to leave the empty state. */
   description?: string
-  /** Ação principal, quando houver uma saída óbvia. */
+  /** Primary action when an obvious next step exists. */
   action?: ReactNode
 }
 
-/** Estado vazio de uma listagem ou seção, com uma saída sugerida. */
+/** Empty state for a list or section, with a suggested next step. */
 export function EmptyState({ title, description, action }: EmptyStateProps) {
   return (
     <Box sx={{ textAlign: 'center', py: 6, px: 2 }}>

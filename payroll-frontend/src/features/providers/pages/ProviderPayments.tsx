@@ -31,6 +31,7 @@ import { usePaginatedListQuery } from 'src/shared/hooks/usePaginatedListQuery'
 import { queryKeys } from 'src/shared/api/queryKeys'
 import { extractApiError } from 'src/shared/api/apiError'
 import { PageContainer, PageHeader } from 'src/shared/components/layout'
+import { useI18n } from 'src/i18n'
 
 interface Payroll {
   id: number
@@ -43,6 +44,7 @@ interface Payroll {
 }
 
 export default function ProviderPayments() {
+  const { t } = useI18n()
   const [selectedPayroll, setSelectedPayroll] = useState<Payroll | null>(null)
   const toast = useToast()
   const [filterMonth, setFilterMonth] = useState('')
@@ -109,8 +111,8 @@ export default function ProviderPayments() {
   return (
     <PageContainer>
       <PageHeader
-        title="Meus Pagamentos"
-        subtitle="Visualize seus recibos de pagamento"
+        title={t('providers.myPayments')}
+        subtitle={t('providers.myPaymentsSubtitle')}
       />
 
       {/* Filters */}
@@ -119,16 +121,18 @@ export default function ProviderPayments() {
           <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
             <FilterIcon />
             <FormControl sx={{ minWidth: 200 }}>
-              <InputLabel>Mês de Referência</InputLabel>
+              <InputLabel>{t('payroll.referenceMonth')}</InputLabel>
               <Select
                 value={filterMonth}
                 onChange={(e) => {
                   setFilterMonth(e.target.value)
                   resetPage()
                 }}
-                label="Mês de Referência"
+                label={t('payroll.referenceMonth')}
               >
-                <CustomMenuItem value="">Todos</CustomMenuItem>
+                <CustomMenuItem value="">
+                  {t('providers.filterAll')}
+                </CustomMenuItem>
                 {monthOptions.map((month) => (
                   <CustomMenuItem key={month.value} value={month.value}>
                     {month.label}
@@ -137,19 +141,25 @@ export default function ProviderPayments() {
               </Select>
             </FormControl>
             <FormControl sx={{ minWidth: 200 }}>
-              <InputLabel>Status</InputLabel>
+              <InputLabel>{t('common.status')}</InputLabel>
               <Select
                 value={filterStatus}
                 onChange={(e) => {
                   setFilterStatus(e.target.value)
                   resetPage()
                 }}
-                label="Status"
+                label={t('common.status')}
               >
-                <CustomMenuItem value="">Todos</CustomMenuItem>
-                <CustomMenuItem value="DRAFT">Rascunho</CustomMenuItem>
-                <CustomMenuItem value="CLOSED">Fechado</CustomMenuItem>
-                <CustomMenuItem value="PAID">Pago</CustomMenuItem>
+                <CustomMenuItem value="">
+                  {t('providers.filterAll')}
+                </CustomMenuItem>
+                <CustomMenuItem value="DRAFT">
+                  {t('status.DRAFT')}
+                </CustomMenuItem>
+                <CustomMenuItem value="CLOSED">
+                  {t('status.CLOSED')}
+                </CustomMenuItem>
+                <CustomMenuItem value="PAID">{t('status.PAID')}</CustomMenuItem>
               </Select>
             </FormControl>
           </Box>
@@ -169,17 +179,21 @@ export default function ProviderPayments() {
           [
             {
               id: 'reference',
-              label: 'Referência',
+              label: t('providers.colReference'),
               render: (p) => (
                 <Typography variant="body2" fontWeight={500}>
                   {p.reference_month}
                 </Typography>
               ),
             },
-            { id: 'provider', label: 'Colaborador', accessor: 'provider_name' },
+            {
+              id: 'provider',
+              label: t('providers.colProvider'),
+              accessor: 'provider_name',
+            },
             {
               id: 'net_value',
-              label: 'Valor Líquido',
+              label: t('providers.colNetValue'),
               align: 'right',
               render: (p) => (
                 <Typography variant="body2" fontWeight={600} color="primary">
@@ -189,7 +203,7 @@ export default function ProviderPayments() {
             },
             {
               id: 'status',
-              label: 'Status',
+              label: t('common.status'),
               align: 'center',
               render: (p) => (
                 <Chip
@@ -210,7 +224,7 @@ export default function ProviderPayments() {
             },
             {
               id: 'date',
-              label: 'Data',
+              label: t('providers.colDate'),
               align: 'center',
               render: (p) => (
                 <Typography variant="caption">
@@ -220,20 +234,24 @@ export default function ProviderPayments() {
             },
             {
               id: 'actions',
-              label: 'Ações',
+              label: t('common.actions'),
               align: 'right',
               render: (p) => (
                 <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
                   <IconButton
                     size="small"
-                    aria-label={`Ver detalhes da folha ${p.reference_month}`}
+                    aria-label={t('providers.viewDetailsAria', {
+                      month: p.reference_month,
+                    })}
                     onClick={() => setSelectedPayroll(p)}
                   >
                     <ViewIcon />
                   </IconButton>
                   <IconButton
                     size="small"
-                    aria-label={`Baixar comprovante da folha ${p.reference_month}`}
+                    aria-label={t('providers.downloadReceiptAria', {
+                      month: p.reference_month,
+                    })}
                     onClick={() => handleDownload(p.id)}
                   >
                     <DownloadIcon />
@@ -254,7 +272,9 @@ export default function ProviderPayments() {
         aria-labelledby="provider-payroll-dialog-title"
       >
         <DialogTitle id="provider-payroll-dialog-title">
-          Detalhes do Pagamento - {selectedPayroll?.reference_month}
+          {t('providers.paymentDetailsTitle', {
+            month: selectedPayroll?.reference_month ?? '',
+          })}
         </DialogTitle>
         <DialogContent>
           {selectedPayroll && (
@@ -265,7 +285,7 @@ export default function ProviderPayments() {
               <Box
                 sx={{ display: 'flex', justifyContent: 'space-between', mb: 2 }}
               >
-                <Typography>Status:</Typography>
+                <Typography>{t('common.status')}:</Typography>
                 <Chip
                   label={selectedPayroll.status_display}
                   color={getStatusColor(selectedPayroll.status)}
@@ -273,7 +293,9 @@ export default function ProviderPayments() {
                 />
               </Box>
               <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
-                <Typography variant="h6">Valor Líquido:</Typography>
+                <Typography variant="h6">
+                  {t('providers.netValueLabel')}
+                </Typography>
                 <Typography variant="h6" color="primary">
                   {formatCurrency(selectedPayroll.net_value)}
                 </Typography>

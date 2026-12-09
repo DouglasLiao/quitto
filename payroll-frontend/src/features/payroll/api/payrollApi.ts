@@ -59,15 +59,8 @@ export const getPayrolls = async (
 }
 
 /**
- * Lista folhas com `reference_month` JÁ no formato MM/YYYY do backend.
- *
- * Existe separada de getPayrolls porque as duas telas alimentam o filtro de
- * formas diferentes: Payrolls usa um input month do HTML5 (YYYY-MM, que
- * getPayrolls converte) e ProviderPayments usa um Select que já produz
- * MM/YYYY. Passar MM/YYYY para getPayrolls produziria "undefined/12/2026".
- *
- * Unificar os dois formatos num só contrato é uma mudança de comportamento do
- * filtro e ficou fora deste escopo — ver "Próximas etapas" no FRONTEND_AUDIT.
+ * List payrolls where `reference_month` is already in backend MM/YYYY format.
+ * Used by `ProviderPayments` (whose Select already yields MM/YYYY).
  */
 export const getPayrollsByReferenceMonth = async (params: {
   reference_month?: string
@@ -154,10 +147,8 @@ export const recalculatePayroll = async (
 }
 
 /**
- * Baixa o comprovante da folha na visão do PRESTADOR (`export-excel`).
- *
- * Endpoint diferente de downloadPayrollFile (`export-file`, visão do admin),
- * por isso são duas funções e não um parâmetro.
+ * Download the payroll receipt in the PROVIDER view (`export-excel`).
+ * Uses a different endpoint from `downloadPayrollFile` (`export-file`, admin view).
  */
 export const downloadProviderPayrollFile = async (
   payrollId: number
@@ -173,7 +164,7 @@ export const downloadProviderPayrollFile = async (
   document.body.appendChild(link)
   link.click()
   link.remove()
-  // A versão inline que existia na página não revogava a URL, vazando o blob
+  // Always revoke the object URL to avoid leaking the blob.
   // a cada download.
   window.URL.revokeObjectURL(url)
 }

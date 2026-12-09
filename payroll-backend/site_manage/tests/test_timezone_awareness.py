@@ -19,12 +19,16 @@ chosen precisely inside that window: 01:30 UTC on 1 January 2026, when in
 São Paulo it is still 22:30 on 31 December 2025.
 """
 
+import re
 from datetime import date, datetime, timezone as dt_timezone
+from pathlib import Path
 
 import pytest
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
+
+from site_manage.application.commands.report_service import ReportService
 
 from testing.factories import (
     CompanyFactory,
@@ -148,8 +152,6 @@ def test_a_december_report_is_refused_while_december_has_not_ended(
     With `datetime.now()` (UTC = 01/01/2026) the code released the report of a
     month still in progress, with incomplete data.
     """
-    from site_manage.application.commands.report_service import ReportService
-
     with pytest.raises(ValueError, match="months that have ended"):
         ReportService().generate_monthly_summary(
             company_id=company.id, reference_month="12/2025"
@@ -160,8 +162,6 @@ def test_a_report_for_a_clearly_finished_month_is_still_allowed(
     company, frozen_time
 ):
     """The fix must not block the legitimate path."""
-    from site_manage.application.commands.report_service import ReportService
-
     content = ReportService().generate_monthly_summary(
         company_id=company.id, reference_month="11/2025"
     )
@@ -171,8 +171,6 @@ def test_a_report_for_a_clearly_finished_month_is_still_allowed(
 
 
 def test_a_report_for_a_future_month_is_refused(company, frozen_time):
-    from site_manage.application.commands.report_service import ReportService
-
     with pytest.raises(ValueError, match="months that have ended"):
         ReportService().generate_monthly_summary(
             company_id=company.id, reference_month="06/2026"
@@ -180,8 +178,6 @@ def test_a_report_for_a_future_month_is_refused(company, frozen_time):
 
 
 def test_the_report_rejects_an_invalid_format(company):
-    from site_manage.application.commands.report_service import ReportService
-
     with pytest.raises(ValueError, match="Invalid date format"):
         ReportService().generate_monthly_summary(
             company_id=company.id, reference_month="2025-11"
@@ -189,8 +185,6 @@ def test_the_report_rejects_an_invalid_format(company):
 
 
 def test_the_report_requires_a_reference_month(company):
-    from site_manage.application.commands.report_service import ReportService
-
     with pytest.raises(ValueError, match="was not provided"):
         ReportService().generate_monthly_summary(
             company_id=company.id, reference_month=""
@@ -211,9 +205,6 @@ def test_no_naive_datetime_now_in_production_code():
     The scan ignores comments (which quote the old call on purpose), tests and
     migrations.
     """
-    import re
-    from pathlib import Path
-
     root = Path(__file__).resolve().parents[2]
     pattern = re.compile(r"(?<![\w.])datetime\.now\s*\(")
     offenders = []

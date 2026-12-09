@@ -1,14 +1,14 @@
 name: Backend CI
 
-# Tarefa T-04 do REFACTORING_PLAN: antes disto, nada do backend rodava em PR.
+# Task T-04 of REFACTORING_PLAN: before this, nothing in the backend ran on PR.
 #
-# Roda tudo em container, pelo MESMO docker-compose.test.yml que o
-# `make test-backend` usa localmente — então "passou aqui" e "passou na minha
-# máquina" significam a mesma coisa. O Postgres de teste (db-test) é efêmero
-# (tmpfs) e o pytest-django cria/destrói o banco a cada execução.
+# Runs everything in containers using the SAME docker-compose.test.yml that
+# `make test-backend` uses locally — so "passed here" and "passed on my
+# machine" mean the same thing. Test Postgres (db-test) is ephemeral (tmpfs)
+# and pytest-django creates/destroys the database on each run.
 #
-# SECRET_KEY vem de docker-compose.test.yml e é um valor de teste público,
-# jamais usado em produção. Nenhum segredo real é necessário neste workflow.
+# SECRET_KEY comes from docker-compose.test.yml and is a public test value,
+# never used in production. No real secrets are needed in this workflow.
 
 on:
   push:
@@ -34,10 +34,10 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # Cobertura mínima. Baseline medido na auditoria: 46%. Depois de T-02/T-03
-  # (calculador e PayrollService) o valor real é 64%. O gate fica um pouco
-  # abaixo do medido para não travar em variação de borda, e deve SUBIR a cada
-  # tarefa que adiciona testes — nunca descer.
+  # Minimum coverage. Audit baseline: 46%. After T-02/T-03 (calculator and
+  # PayrollService) the real value is 64%. The gate sits slightly below
+  # measured to avoid flaking on edge variance, and must INCREASE with each
+  # task that adds tests — never decrease.
   COVERAGE_MIN: "60"
   TEST_COMPOSE: docker compose -f docker-compose.test.yml
 
@@ -54,39 +54,38 @@ jobs:
       - name: Build backend test image
         run: ${{ env.TEST_COMPOSE }} build backend-test
 
-      # ── 1. Configuração do Django é válida ────────────────────────────────
+      # ── 1. Django configuration is valid ──────────────────────────────────
       - name: manage.py check
         run: >-
           ${{ env.TEST_COMPOSE }} run --rm --no-deps backend-test
           python manage.py check --fail-level WARNING
 
-      # ── 2. Nenhum model mudou sem migration correspondente ───────────────
-      - name: Migrations em sincronia com os models
+      # ── 2. No model changed without a corresponding migration ───────────────
+      - name: Migrations in sync with models
         run: >-
           ${{ env.TEST_COMPOSE }} run --rm --no-deps backend-test
           python manage.py makemigrations --check --dry-run
 
       # ── 3. Lint ───────────────────────────────────────────────────────────
-      # NÃO bloqueante por enquanto, de propósito: o repositório entra neste CI
-      # com 22 achados herdados (medidos na auditoria), a maioria em
-      # `users/api/views.py` e nos selectors. Zerá-los é a tarefa T-18, que
-      # depende de T-11. Um gate vermelho desde o primeiro dia seria ruído e
-      # treinaria o time a ignorar o CI.
+      # Non-blocking for now, intentionally: the repo enters this CI with 22
+      # inherited findings (measured in audit), mostly in `users/api/views.py`
+      # and selectors. Zeroing them out is task T-18, which depends on T-11.
+      # A red gate from day one would be noise and train the team to ignore CI.
       #
-      # ►► AO CONCLUIR T-18: remover `continue-on-error` abaixo. ◄◄
-      - name: ruff check (informativo até T-18)
+      # WHEN T-18 IS DONE: remove `continue-on-error` below.
+      - name: ruff check (informational until T-18)
         continue-on-error: true
         run: >-
           ${{ env.TEST_COMPOSE }} run --rm --no-deps backend-test
           ruff check . --output-format concise
 
-      # ── 4. Suíte com gate de cobertura ───────────────────────────────────
-      - name: pytest (+ gate de cobertura)
+      # ── 4. Suite with coverage gate ───────────────────────────────────────
+      - name: pytest (+ coverage gate)
         run: >-
           ${{ env.TEST_COMPOSE }} run --rm backend-test
           pytest --cov-fail-under=${{ env.COVERAGE_MIN }}
 
-      - name: Publicar relatório de cobertura
+      - name: Upload coverage report
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -95,6 +94,6 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      - name: Derrubar o stack de teste
+      - name: Tear down test stack
         if: always()
         run: ${{ env.TEST_COMPOSE }} down -v

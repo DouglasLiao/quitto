@@ -14,8 +14,10 @@ import { useMutation } from '@tanstack/react-query'
 import { extractApiError } from 'src/shared/api/apiError'
 import AuthCard from 'src/shared/components/auth/AuthCard'
 import GradientButton from 'src/shared/components/auth/GradientButton'
+import { useI18n } from 'src/i18n'
 
 const ForgotPasswordPage = () => {
+  const { t } = useI18n()
   const theme = useTheme()
   const [email, setEmail] = useState('')
   const [success, setSuccess] = useState(false)
@@ -39,16 +41,16 @@ const ForgotPasswordPage = () => {
         variant="h4"
         sx={{ mb: 1, fontWeight: 700, textAlign: 'center' }}
       >
-        Recuperar Senha
+        {t('auth.forgotPassword.title')}
       </Typography>
 
       {success ? (
         <Box sx={{ width: '100%', textAlign: 'center' }}>
           <Alert severity="success" sx={{ mb: 3, mt: 2 }}>
-            Se o email estiver cadastrado, enviamos as instruções para você.
+            {t('auth.forgotPassword.sentAlert')}
           </Alert>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
-            Verifique sua caixa de entrada (e spam).
+            {t('auth.forgotPassword.checkSpam')}
           </Typography>
           <GradientButton
             component={Link}
@@ -58,7 +60,7 @@ const ForgotPasswordPage = () => {
             size="large"
             sx={{ py: 1.5, fontSize: '1rem', fontWeight: 600 }}
           >
-            Voltar para Login
+            {t('auth.forgotPassword.backToLogin')}
           </GradientButton>
         </Box>
       ) : (
@@ -72,8 +74,7 @@ const ForgotPasswordPage = () => {
             color="text.secondary"
             sx={{ mb: 3, textAlign: 'center' }}
           >
-            Digite seu email abaixo e enviaremos um link seguro para você
-            redefinir sua senha.
+            {t('auth.forgotPassword.subtitle')}
           </Typography>
 
           {resetMutation.isError && (
@@ -87,7 +88,7 @@ const ForgotPasswordPage = () => {
             required
             fullWidth
             id="email"
-            label="Endereço de Email"
+            label={t('auth.forgotPassword.emailLabel')}
             name="email"
             autoComplete="email"
             autoFocus
@@ -120,8 +121,8 @@ const ForgotPasswordPage = () => {
             sx={{ py: 1.5, fontSize: '1rem', fontWeight: 600 }}
           >
             {resetMutation.isPending
-              ? 'Enviando...'
-              : 'Enviar Link de Recuperação'}
+              ? t('auth.forgotPassword.sending')
+              : t('auth.forgotPassword.submit')}
           </GradientButton>
 
           <Box sx={{ textAlign: 'center', mt: 3 }}>

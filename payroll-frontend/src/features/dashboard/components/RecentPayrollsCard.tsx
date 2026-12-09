@@ -21,9 +21,9 @@ export const RecentPayrollsCard = ({
     return (
       <Card sx={{ p: 3 }}>
         <Typography variant="h6" gutterBottom>
-          🧾 Últimas Folhas de Pagamento
+          Recent Payrolls
         </Typography>
-        <Typography color="text.secondary">Carregando...</Typography>
+        <Typography color="text.secondary">Loading...</Typography>
       </Card>
     )
   }
@@ -31,7 +31,7 @@ export const RecentPayrollsCard = ({
   return (
     <Card sx={{ p: 3 }}>
       <Typography variant="h6" sx={{ mb: 2 }}>
-        🧾 Últimas Folhas de Pagamento
+        Recent Payrolls
       </Typography>
 
       <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>

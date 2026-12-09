@@ -1,14 +1,14 @@
 /**
- * Design tokens — raios, elevação e transições.
+ * Design tokens — radii, elevation, and transitions.
  *
- * Valores extraídos de `theme.ts` sem alteração, para que a aparência
- * permaneça idêntica após o split.
+ * Values extracted from `theme.ts` unchanged so appearance stays identical
+ * after splitting.
  */
 
 export const radius = {
-  /** Raio base do tema (MuiButton, MuiListItemButton, inputs). */
+  /** Base theme radius (MuiButton, MuiListItemButton, inputs). */
   base: 8,
-  /** Cartões usam um raio maior, por decisão visual já existente. */
+  /** Cards use a larger radius by existing visual design decision. */
   card: 16,
 } as const
 

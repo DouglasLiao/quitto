@@ -3,22 +3,16 @@ import type { Breakpoint } from '@mui/material/styles'
 import type { ReactNode } from 'react'
 
 export interface PageContainerProps {
-  /** Largura máxima do conteúdo. `false` ocupa toda a área disponível. */
+  /** Maximum content width. `false` uses all available width. */
   maxWidth?: Breakpoint | false
   children: ReactNode
 }
 
 /**
- * Casca padrão de uma página de conteúdo autenticada.
+ * Standard shell for an authenticated content page.
  *
- * **Por que não aplica padding próprio:** o `<main>` de `MainLayout` já define
- * `p: 3`. As páginas que somavam `py: 2` ou `py: 4` por conta própria ficavam
- * com espaçamento vertical duplicado — e diferente entre si. Por isso aqui vai
- * `disableGutters`: o padding do layout é a única fonte de recuo.
- *
- * Antes desta casca as páginas tinham quatro raízes distintas: `<Box>`,
- * `<Box sx={{ maxWidth: '100%', width: '100%' }}>`, `<Container maxWidth="xl">`
- * e `<Container maxWidth="lg">`.
+ * Does not apply its own padding because `MainLayout`'s `<main>` already sets
+ * `p: 3`, avoiding duplicated vertical spacing across pages.
  */
 export function PageContainer({
   maxWidth = 'xl',
