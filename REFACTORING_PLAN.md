@@ -6,14 +6,14 @@
 > Target architecture: see [`ARCHITECTURE.md`](ARCHITECTURE.md) and the
 > [ADRs](docs/adr/README.md) — **both already describe the real state and remain valid**.
 >
-> ✅ **F1, F2 and F3 executed and validated** (T-01 … T-11), authorized on
-> 2026-12-09. Per-task state, before/after metrics and new findings:
+> ✅ **F1, F2, F3 and F4 executed and validated** (T-01 … T-15).
+> Per-task state, before/after metrics and new findings:
 > [`TASK_TRACKER.md`](TASK_TRACKER.md).
 > Architectural decisions recorded in ADRs
 > [0008](docs/adr/0008-chronological-ordering-by-derived-field.md) and
 > [0009](docs/adr/0009-domain-boundary-and-dependency-direction.md).
 >
-> ⛔ **F4 onwards has not been started** and is still awaiting authorization.
+> ⛔ **F5 onwards has not been started** and is still awaiting authorization.
 
 ## 1. Premise: complete, do not restructure
 
@@ -48,7 +48,7 @@ justification:
 | **F1** | Unblock the environment and build a safety net | T-01 … T-05 | Low | ✅ done |
 | **F2** | Fix measured bugs | T-06 … T-09 | **High** (touches data) | ✅ done |
 | **F3** | Domain boundaries | T-10 … T-11 | Medium-high | ✅ done |
-| **F4** | API and view consistency | T-12 … T-15 | Medium | not authorized |
+| **F4** | API and view consistency | T-12 … T-15 | Medium | ✅ done |
 | **F5** | Performance | T-16 … T-17 | Low | not authorized |
 | **F6** | Cleanup and documentation | T-18 … T-22 | Low | not authorized |
 

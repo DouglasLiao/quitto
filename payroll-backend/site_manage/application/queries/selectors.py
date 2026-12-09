@@ -13,8 +13,7 @@ Rules:
 from decimal import Decimal
 from typing import Optional
 
-from django.db.models import Q, QuerySet, Sum
-from django.utils import timezone
+from django.db.models import QuerySet, Sum
 
 from site_manage.infrastructure.models import (
     Payroll,

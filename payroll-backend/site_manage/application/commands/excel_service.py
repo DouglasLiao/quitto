@@ -343,7 +343,7 @@ class ExcelService:
 
         # Visual separator row
         sep_cell1 = self.ws.cell(row=current_row, column=1, value="═" * 50)
-        sep_cell2 = self.ws.cell(row=current_row, column=2, value="")
+        self.ws.cell(row=current_row, column=2, value="")
         self.ws.merge_cells(f"A{current_row}:B{current_row}")
         sep_cell1.font = Font(bold=True)
         current_row += 1

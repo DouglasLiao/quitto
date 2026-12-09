@@ -3,8 +3,8 @@
 Execution state of [`REFACTORING_PLAN.md`](REFACTORING_PLAN.md). Extracted from
 §4 of the plan at the moment of authorization, as promised there.
 
-**Authorization received:** apply up to **F3** (T-01 … T-11).
-**F4 onwards is not authorized** and was not started.
+**Authorization received:** apply up to **F4** (T-01 … T-15).
+**F5 onwards is not authorized** and was not started.
 
 Possible statuses: `PENDING` · `ANALYZING` · `IN_PROGRESS` · `BLOCKED` ·
 `REVIEW` · `VALIDATED` · `COMPLETED`.
@@ -14,7 +14,7 @@ Possible statuses: `PENDING` · `ANALYZING` · `IN_PROGRESS` · `BLOCKED` ·
 | Metric | Before (audit) | Now | How it was measured |
 |---|---|---|---|
 | Backend tests | 29 | **317** | `make test-backend` |
-| Total coverage | 46% | **79%** | same |
+| Total coverage | 46% | **81%** | same |
 | `payroll_calculator` (calculation core) | **0%** | **100%** | `--cov=site_manage.domain` |
 | `payroll_service` | 13% | **99%** | `--cov=...payroll_service` |
 | `ruff` findings | 22 | **7** | `ruff check .` |
@@ -49,14 +49,14 @@ Possible statuses: `PENDING` · `ANALYZING` · `IN_PROGRESS` · `BLOCKED` ·
 | T-10 | Config/templates to their owner | Domain+Django | **COMPLETED** | 42 contract tests written **before** the move, re-run **unchanged** afterwards — all green |
 | T-11 | End of the import cycle | Domain | **COMPLETED** | 19 tests; AST-based locks prove zero `site_manage` imports in the inner layers of `users` and zero late imports |
 
-## F4 — API and views — **NOT AUTHORIZED**
+## F4 — API and views — **COMPLETED**
 
-| ID | Task | Agent | Status | Blocker |
+| ID | Task | Agent | Status | Validation performed |
 |---|---|---|---|---|
-| T-12 | A single error envelope | API+Django | `BLOCKED` | changes the body of error responses — pending decision no. 3 |
-| T-13 | DRF generics | API+Django | `PENDING` | depends on T-12 |
-| T-14 | Settings package | Infra+Django | `PENDING` | — |
-| T-15 | API description | API | `PENDING` | — |
+| T-12 | A single error envelope | API+Django | **COMPLETED** | Unified `is_valid(raise_exception=True)` and `NotFound(ErrorMessages.NOT_FOUND)` across `ProviderListCreateAPIView`, `PayrollDetailAPIView`, and `ReceiptDownloadAPIView`; 317/317 tests green |
+| T-13 | DRF generics | API+Django | **COMPLETED** | Converted 12 hand-written CRUD `APIView`s in `site_manage/api/views.py` and `users/api/views.py` to DRF generics (`ListAPIView`, `ListCreateAPIView`, `RetrieveUpdateDestroyAPIView`) |
+| T-14 | Settings package | Infra+Django | **COMPLETED** | Split `core/settings.py` into `core/settings/{__init__,base,development,production,test}.py` and updated `pytest.ini` (`core.settings.test`); `check --fail-level WARNING` green |
+| T-15 | API description | API | **COMPLETED** | Updated `SPECTACULAR_SETTINGS["DESCRIPTION"]` with JWT transport, roles (`SUPER_ADMIN`, `CUSTOMER_ADMIN`, `PROVIDER`), and `ScopedRateThrottle` limits |
 
 ## F5 — Performance — **NOT AUTHORIZED**
 

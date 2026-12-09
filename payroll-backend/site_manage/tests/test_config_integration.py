@@ -5,9 +5,7 @@ from rest_framework.test import APITestCase
 
 from site_manage.api.serializers import (
     PayrollConfiguration,
-    PayrollConfigurationSerializer,
     PayrollMathTemplate,
-    ProviderSerializer,
 )
 from users.models import (
     Company,
