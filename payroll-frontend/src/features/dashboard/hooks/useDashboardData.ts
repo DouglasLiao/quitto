@@ -3,6 +3,7 @@ import {
   getDashboardStats,
   type DashboardFilters,
 } from 'src/features/dashboard/api/dashboardApi'
+import { queryKeys } from 'src/shared/api/queryKeys'
 
 /**
  * Custom hook to fetch dashboard data from backend
@@ -11,7 +12,7 @@ import {
  */
 export const useDashboardData = (filters?: DashboardFilters) => {
   const { data, isLoading, error } = useQuery({
-    queryKey: ['dashboard', filters],
+    queryKey: queryKeys.dashboard.stats(filters),
     queryFn: () => getDashboardStats(filters),
     staleTime: 30000, // Cache for 30 seconds
   })

@@ -7,18 +7,24 @@ import {
   Settings as SettingsIcon,
 } from '@mui/icons-material'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { getCompanies } from 'src/features/admin/api/superAdminApi'
-import api from 'src/features/auth/api/authApi' // Keep for create-admin specific call or move to superAdminApi
-import { enqueueSnackbar } from 'notistack'
+import {
+  getCompanies,
+  deleteCompany,
+} from 'src/features/admin/api/superAdminApi'
 import { GenericTable, type Column } from 'src/shared/components/table'
 import { SearchField } from 'src/shared/components/search'
 import { useConfirmDialog } from 'src/shared/hooks/useConfirmDialog'
 import { usePaginatedListQuery } from 'src/shared/hooks/usePaginatedListQuery'
+import { useToast } from 'src/shared/hooks/useToast'
+import { extractApiError } from 'src/shared/api/apiError'
 import type { Company } from 'src/shared/types'
+import { queryKeys } from 'src/shared/api/queryKeys'
+import { PageContainer, PageHeader } from 'src/shared/components/layout'
 
 export default function Companies() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const toast = useToast()
   const { confirm, confirmDialog } = useConfirmDialog()
   const [search, setSearch] = useState('')
 
@@ -32,24 +38,21 @@ export default function Companies() {
     handlePageChange,
     handleRowsPerPageChange,
   } = usePaginatedListQuery({
-    queryKey: ['companies', search],
+    queryKey: queryKeys.companies.list(search),
     queryFn: ({ page, pageSize }) =>
       getCompanies({ page, page_size: pageSize, search }),
   })
 
   const companies = data?.results || []
 
-  // Delete company mutation
   const deleteCompanyMutation = useMutation({
-    mutationFn: async (id: number) => {
-      return await api.delete(`/companies/${id}/`)
-    },
+    mutationFn: deleteCompany,
     onSuccess: () => {
-      enqueueSnackbar('Empresa deletada com sucesso!', { variant: 'success' })
-      queryClient.invalidateQueries({ queryKey: ['companies'] })
+      toast.success('Empresa deletada com sucesso!')
+      queryClient.invalidateQueries({ queryKey: queryKeys.companies.all })
     },
-    onError: () => {
-      enqueueSnackbar('Erro ao deletar empresa', { variant: 'error' })
+    onError: (error: unknown) => {
+      toast.error(extractApiError(error, 'Erro ao deletar empresa'))
     },
   })
 
@@ -100,6 +103,7 @@ export default function Companies() {
       align: 'center',
       render: (company) => (
         <IconButton
+          aria-label={`Configurações de ${company.name}`}
           size="small"
           color="primary"
           title="Configurações"
@@ -119,6 +123,7 @@ export default function Companies() {
         <IconButton
           size="small"
           color="error"
+          aria-label={`Excluir empresa ${company.name}`}
           onClick={() => handleDeleteCompany(company.id)}
           disabled={company.id === 1}
         >
@@ -129,28 +134,23 @@ export default function Companies() {
   ]
 
   return (
-    <Box>
+    <PageContainer>
       {confirmDialog}
-      <Box
-        sx={{
-          mb: 3,
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-        }}
-      >
-        <Typography variant="h4" fontWeight="bold">
-          Gerenciamento de Empresas
-        </Typography>
-        <SearchField
-          onSearch={(value) => {
-            setSearch(value)
-            resetPage()
-          }}
-          placeholder="Buscar por nome ou CNPJ..."
-          width={300}
-        />
-      </Box>
+      <PageHeader
+        title="Empresas"
+        subtitle="Cadastro e configuração das empresas da plataforma"
+        actions={
+          <SearchField
+            onSearch={(value) => {
+              setSearch(value)
+              resetPage()
+            }}
+            placeholder="Buscar por nome ou CNPJ..."
+            ariaLabel="Buscar empresas por nome ou CNPJ"
+            width={300}
+          />
+        }
+      />
 
       <GenericTable
         data={companies}
@@ -165,6 +165,6 @@ export default function Companies() {
         rowsPerPageOptions={[10, 25, 50, 100]}
         emptyMessage="Nenhuma empresa cadastrada"
       />
-    </Box>
+    </PageContainer>
   )
 }

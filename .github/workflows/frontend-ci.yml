@@ -1,0 +1,126 @@
+name: Frontend CI
+
+# Antes disto, nada do frontend rodava em PR — e foi o que permitiu a dívida
+# medida na auditoria (docs/audit/FRONTEND_AUDIT.md): o lint acumulou 398
+# problemas (F-02) e a cobertura era de 1,72%, com `test:coverage` sem provider
+# instalado (F-01). Rodar em Linux também elimina a armadilha de caminho do
+# Windows descrita em F-01 (letra de drive minúscula faz o Vitest reportar zero
+# testes sem explicar por quê).
+#
+# Roda os três workspaces do monorepo npm. Nada aqui precisa de segredo:
+# VITE_API_BASE_URL é um valor de build público e o backend não é chamado.
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "payroll-frontend/**"
+      - "payroll-landing-page/**"
+      - "payroll-design-system/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".prettierrc"
+      - ".github/workflows/frontend-ci.yml"
+  pull_request:
+    paths:
+      - "payroll-frontend/**"
+      - "payroll-landing-page/**"
+      - "payroll-design-system/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".prettierrc"
+      - ".github/workflows/frontend-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frontend-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Build de produção falha sem esta variável, de propósito
+  # (payroll-frontend/src/shared/api/client.ts). Valor público de CI.
+  VITE_API_BASE_URL: "http://localhost:8000/"
+
+jobs:
+  frontend:
+    name: typecheck · lint · test · build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+
+      # `npm ci` respeita o package-lock.json e instala os 3 workspaces.
+      # Cypress baixa um binário grande que nenhum passo aqui usa (os testes de
+      # componente exigem navegador; ver "Não coberto" abaixo), então é pulado.
+      - name: Install
+        run: npm ci
+        env:
+          CYPRESS_INSTALL_BINARY: "0"
+
+      # ── 1. Tipos ──────────────────────────────────────────────────────────
+      - name: Typecheck frontend (tsc -b)
+        working-directory: payroll-frontend
+        run: npx tsc -b
+
+      - name: Typecheck landing (tsc -b)
+        working-directory: payroll-landing-page
+        run: npx tsc -b
+
+      # ── 2. Lint ───────────────────────────────────────────────────────────
+      # Bloqueante desde o primeiro dia: ao contrário do backend, aqui a dívida
+      # de lint foi zerada antes de ligar o CI (398 -> 0 erros), então um gate
+      # vermelho significa regressão nova, não herança.
+      - name: ESLint frontend
+        working-directory: payroll-frontend
+        run: npx eslint .
+
+      - name: ESLint landing
+        working-directory: payroll-landing-page
+        run: npx eslint .
+
+      # ── 3. Formatação consistente entre os workspaces ────────────────────
+      - name: Prettier (check)
+        run: npx prettier --check "payroll-*/src/**/*.{ts,tsx}"
+
+      # ── 4. Testes com gate de cobertura ──────────────────────────────────
+      # Os thresholds vivem em payroll-frontend/vitest.config.ts para que
+      # `npm run test:coverage` local e o CI apliquem exatamente o mesmo gate.
+      - name: Vitest (+ gate de cobertura)
+        working-directory: payroll-frontend
+        run: npx vitest run --coverage
+
+      - name: Publicar relatório de cobertura
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-coverage
+          path: payroll-frontend/coverage
+          if-no-files-found: ignore
+          retention-days: 14
+
+      # ── 5. Build de produção dos dois apps ───────────────────────────────
+      - name: Build frontend
+        working-directory: payroll-frontend
+        run: npx vite build
+
+      - name: Build landing
+        working-directory: payroll-landing-page
+        run: npx vite build
+
+# ── Não coberto por este workflow (deliberado) ──────────────────────────────
+# • Cypress component tests (cypress/component/*.cy.tsx) e Playwright e2e
+#   (e2e/*.spec.ts) exigem navegador e, no caso do e2e, o stack de backend de
+#   pé. Rodá-los aqui exigiria subir docker-compose e tornaria o CI lento e
+#   intermitente. Ficam para um workflow próprio, agendado ou manual.
+# • Os 2 specs Playwright existentes não foram validados na auditoria.

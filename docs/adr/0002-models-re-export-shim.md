@@ -1,45 +1,45 @@
-# 0002 — `models.py` como shim de re-export explícito
+# 0002 — `models.py` as an explicit re-export shim
 
-- **Status:** Aceito
-- **Data:** 2026-12-07
+- **Status:** Accepted
+- **Date:** 2026-12-07
 
-## Contexto
+## Context
 
-Na estrutura em camadas (ver ADR 0001), os modelos ORM passaram a residir em
-`<app>/infrastructure/models.py`. Porém o Django espera, por convenção, que os
-modelos de um app sejam descobertos a partir de `<app>/models.py` para derivar
-o `app_label` e para que migrations e o admin funcionem sem configuração extra.
+In the layered structure (see ADR 0001) the ORM models moved to
+`<app>/infrastructure/models.py`. Django, however, expects by convention that an
+app's models are discovered from `<app>/models.py`, both to derive the
+`app_label` and so that migrations and the admin work without extra
+configuration.
 
-## Decisão
+## Decision
 
-Cada app em camadas mantém um `models.py` na raiz como **shim de re-export**: um
-arquivo fino que importa explicitamente os modelos de `infrastructure/models.py`
-e os relista em `__all__`.
+Each layered app keeps a `models.py` at its root as a **re-export shim**: a thin
+file that explicitly imports the models from `infrastructure/models.py` and
+relists them in `__all__`.
 
-- `site_manage/models.py` re-exporta os modelos de
+- `site_manage/models.py` re-exports the models from
   `site_manage/infrastructure/models.py`.
-- `users/models.py` re-exporta os modelos de `users/infrastructure/models.py`.
+- `users/models.py` re-exports the models from `users/infrastructure/models.py`.
 
-As importações são **explícitas** (nada de `import *`) e `__all__` declara a
-superfície pública. Além disso, cada `AppConfig.ready()` importa
-`infrastructure.models` para garantir que o registro de modelos do Django os
-encontre.
+The imports are **explicit** (no `import *`) and `__all__` declares the public
+surface. In addition, each `AppConfig.ready()` imports `infrastructure.models`
+to make sure Django's model registry finds them.
 
-## Consequências
+## Consequences
 
-- Mantém-se o `app_label` padrão do Django e a compatibilidade com migrations/
-  admin sem apontar `label`/`app_label` manualmente.
-- A camada de infraestrutura fica separada da convenção do framework: o código
-  de domínio/aplicação importa de `<app>.models` sem conhecer a localização
-  física.
-- Custo: existe um arquivo extra por app que precisa ser mantido em sincronia
-  quando um modelo é adicionado/removido.
+- Django's default `app_label` and compatibility with migrations/admin are kept,
+  without setting `label`/`app_label` by hand.
+- The infrastructure layer stays separate from the framework convention:
+  domain/application code imports from `<app>.models` without knowing the
+  physical location.
+- Cost: there is one extra file per app that must be kept in sync when a model is
+  added or removed.
 
-## Alternativas consideradas
+## Alternatives considered
 
-- **Definir os modelos direto em `<app>/models.py`:** rejeitado; viola a
-  separação de camadas do ADR 0001.
-- **`from ... import *`:** rejeitado; esconde a superfície pública e dificulta
-  o lint. Optou-se por imports explícitos + `__all__`.
-- **Configurar `app_label` manualmente nos modelos:** rejeitado por ser mais
-  verboso e frágil que o shim.
+- **Defining the models directly in `<app>/models.py`:** rejected; it violates
+  the layer separation of ADR 0001.
+- **`from ... import *`:** rejected; it hides the public surface and makes
+  linting harder. Explicit imports plus `__all__` were chosen instead.
+- **Setting `app_label` manually on the models:** rejected as more verbose and
+  more fragile than the shim.

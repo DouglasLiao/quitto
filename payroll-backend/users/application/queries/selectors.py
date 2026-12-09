@@ -1,10 +1,16 @@
-from decimal import Decimal
+"""
+Selectors for the `users` app - read-side queries.
+
+T-11: this module imports **nothing** from `site_manage`. The two functions
+that needed payroll/provider data now receive it by injection, from their
+callers. The dependency between the apps therefore runs in a single direction,
+and there is no defensive late import left anywhere.
+"""
+
 from typing import Optional
 
-from django.db.models import Q, QuerySet, Sum
-from django.utils import timezone
+from django.db.models import Q, QuerySet
 
-from site_manage.integration import get_provider_count_for_company
 from users.integration import get_super_admin_stats_integration
 from users.models import (
     Company,
@@ -21,13 +27,27 @@ def subscription_get_active_for_company(*, company: Company) -> Optional[Subscri
     return Subscription.objects.filter(company=company, is_active=True).first()
 
 
-def subscription_can_add_provider(*, company: Company) -> bool:
+def subscription_can_add_provider(
+    *, company: Company, current_provider_count: int
+) -> bool:
+    """
+    Whether the company can still fit another provider under its current plan.
+
+    Args:
+        company: the company to check.
+        current_provider_count: how many providers it already has. This is
+            **injected** (T-11) because `Provider` is a `site_manage` model;
+            this function used to call `site_manage.integration`, which
+            inverted the dependency direction.
+
+    Returns:
+        False when there is no active subscription, or the plan limit was hit.
+    """
     subscription = subscription_get_active_for_company(company=company)
     if not subscription:
         return False
 
-    current_count = get_provider_count_for_company(company_id=company.id)
-    return current_count < subscription.max_providers
+    return current_provider_count < subscription.max_providers
 
 
 def subscription_list(*, company_id=None) -> QuerySet:
@@ -76,5 +96,11 @@ def company_get_by_id(*, company_id) -> Optional[Company]:
 # ==============================================================================
 
 
-def super_admin_stats() -> dict:
-    return get_super_admin_stats_integration()
+def super_admin_stats(*, total_providers: int) -> dict:
+    """
+    Statistics for the Super Admin dashboard.
+
+    `total_providers` is injected by the API layer (T-11) - see
+    `users/api/views.py::SuperAdminStatsAPIView`.
+    """
+    return get_super_admin_stats_integration(total_providers=total_providers)

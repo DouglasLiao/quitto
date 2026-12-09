@@ -1,7 +1,9 @@
-import { Box, Typography, Chip, type ChipProps } from '@mui/material'
+import { Chip, type ChipProps } from '@mui/material'
 import { getAllSubscriptions } from 'src/features/admin/api/superAdminApi'
 import { GenericTable } from 'src/shared/components/table'
 import { usePaginatedListQuery } from 'src/shared/hooks/usePaginatedListQuery'
+import { queryKeys } from 'src/shared/api/queryKeys'
+import { PageContainer, PageHeader } from 'src/shared/components/layout'
 
 const Subscriptions = () => {
   const {
@@ -12,11 +14,10 @@ const Subscriptions = () => {
     handlePageChange,
     handleRowsPerPageChange,
   } = usePaginatedListQuery({
-    queryKey: ['allSubscriptions'],
+    queryKey: queryKeys.subscriptions.list(),
     queryFn: ({ page, pageSize }) => getAllSubscriptions(page, pageSize),
   })
 
-  // getStatusColor remains the same
   const getStatusColor = (status: string): ChipProps['color'] => {
     switch (status) {
       case 'Ativa':
@@ -33,10 +34,11 @@ const Subscriptions = () => {
   const subscriptions = data?.results || []
 
   return (
-    <Box>
-      <Typography variant="h4" sx={{ mb: 4, fontWeight: 'bold' }}>
-        Assinaturas
-      </Typography>
+    <PageContainer>
+      <PageHeader
+        title="Assinaturas"
+        subtitle="Planos contratados por todas as empresas"
+      />
 
       <GenericTable
         data={subscriptions}
@@ -97,7 +99,7 @@ const Subscriptions = () => {
           },
         ]}
       />
-    </Box>
+    </PageContainer>
   )
 }
 

@@ -1,10 +1,9 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState } from 'react'
 import {
   Box,
   Typography,
   Button,
   Card,
-  Container,
   TextField,
   Alert,
   Paper,
@@ -28,34 +27,40 @@ import {
 } from 'src/features/providers/api/providerApi'
 import { extractApiError } from 'src/shared/api/apiError'
 import type { Provider } from 'src/shared/types'
+import { queryKeys } from 'src/shared/api/queryKeys'
+import { PageContainer, PageHeader } from 'src/shared/components/layout'
+import { LoadingState } from 'src/shared/components/feedback'
 
 const Settings = () => {
   const toast = useToast()
   const queryClient = useQueryClient()
-  const [vtFare, setVtFare] = useState('4.60')
   const [confirmDialogOpen, setConfirmDialogOpen] = useState(false)
   const [affectedProviders, setAffectedProviders] = useState<Provider[]>([])
-  const hasInitializedRef = useRef(false)
 
   // Fetch all providers to get current VT fare
   const { data: providersData, isLoading } = useQuery({
-    queryKey: ['providers-all'],
+    queryKey: queryKeys.providers.full(1000),
     queryFn: () => getProviders({ page: 1, page_size: 1000 }),
   })
 
-  // Set initial VT fare from first provider with VT enabled
-  useEffect(() => {
-    if (providersData?.results && !hasInitializedRef.current) {
-      const firstWithVT = providersData.results.find((p) => p.vt_enabled)
-      if (firstWithVT && firstWithVT.vt_fare) {
-        // Use setTimeout to avoid synchronous setState warning during effect body
-        setTimeout(() => {
-          setVtFare(firstWithVT.vt_fare)
-          hasInitializedRef.current = true
-        }, 0)
-      }
-    }
-  }, [providersData])
+  /**
+   * Tarifa de VT: valor do servidor, sobreposto pela edição do usuário.
+   *
+   * Antes isto era um useEffect que chamava setVtFare dentro de um
+   * `setTimeout(..., 0)` — e o comentário no código admitia que o timeout
+   * existia só para silenciar o aviso de setState síncrono do React (F-12).
+   * O workaround também tinha uma corrida: o guard `hasInitializedRef` era
+   * marcado DENTRO do timeout, então duas respostas em sequência agendavam
+   * dois timeouts antes de ele valer.
+   *
+   * Derivar durante o render elimina o efeito, o ref e o timeout: o estado
+   * local guarda apenas a edição (null = "ainda não editado").
+   */
+  const [editedVtFare, setEditedVtFare] = useState<string | null>(null)
+  const serverVtFare = providersData?.results?.find(
+    (p) => p.vt_enabled && p.vt_fare
+  )?.vt_fare
+  const vtFare = editedVtFare ?? serverVtFare ?? '4.60'
 
   const handleSaveClick = () => {
     if (!providersData?.results) return
@@ -69,11 +74,11 @@ const Settings = () => {
   const bulkMutation = useMutation({
     mutationFn: (fare: string) => bulkUpdateVTFare(fare),
     onSuccess: (result) => {
-      queryClient.invalidateQueries({ queryKey: ['providers'] })
-      queryClient.invalidateQueries({ queryKey: ['providers-all'] })
-      toast.success(
-        `Tarifa atualizada para ${result.updated} colaborador(es)!`
-      )
+      queryClient.invalidateQueries({ queryKey: queryKeys.providers.all })
+      // Devolve a autoridade ao servidor: a partir daqui o campo mostra o que
+      // foi realmente persistido, e não a última tecla digitada.
+      setEditedVtFare(null)
+      toast.success(`Tarifa atualizada para ${result.updated} colaborador(es)!`)
       setConfirmDialogOpen(false)
     },
     onError: (error) => {
@@ -86,24 +91,18 @@ const Settings = () => {
   }
 
   if (isLoading) {
-    return (
-      <Container
-        maxWidth="lg"
-        sx={{ py: 4, display: 'flex', justifyContent: 'center' }}
-      >
-        <CircularProgress />
-      </Container>
-    )
+    return <LoadingState label="Carregando configurações" />
   }
 
   const providersWithVT =
     providersData?.results?.filter((p) => p.vt_enabled) || []
 
   return (
-    <Container maxWidth="lg" sx={{ py: 4 }}>
-      <Typography variant="h4" sx={{ mb: 3 }}>
-        Configurações
-      </Typography>
+    <PageContainer maxWidth="lg">
+      <PageHeader
+        title="Configurações"
+        subtitle="Parâmetros aplicados ao cálculo das folhas"
+      />
 
       {/* VT Configuration Section */}
       <Card sx={{ p: 3, mb: 3 }}>
@@ -132,12 +131,12 @@ const Settings = () => {
             <TextField
               label="Tarifa da Passagem (R$)"
               value={vtFare}
-              onChange={(e) => setVtFare(e.target.value)}
+              onChange={(e) => setEditedVtFare(e.target.value)}
               fullWidth
               placeholder="4.60"
               helperText={`Será aplicado a ${providersWithVT.length} colaborador(es) com VT`}
               type="number"
-              inputProps={{ step: '0.01', min: '0' }}
+              slotProps={{ htmlInput: { step: '0.01', min: '0' } }}
             />
           </Grid>
 
@@ -184,8 +183,9 @@ const Settings = () => {
       <Dialog
         open={confirmDialogOpen}
         onClose={() => setConfirmDialogOpen(false)}
+        aria-labelledby="vt-confirm-dialog-title"
       >
-        <DialogTitle>
+        <DialogTitle id="vt-confirm-dialog-title">
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             <WarningIcon color="warning" />
             Confirmar Atualização em Massa
@@ -270,7 +270,7 @@ const Settings = () => {
           </li>
         </ul>
       </Card>
-    </Container>
+    </PageContainer>
   )
 }
 

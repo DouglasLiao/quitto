@@ -71,3 +71,44 @@ export default defineConfig([
   },
 ])
 ```
+
+---
+
+## Rodando os testes
+
+```bash
+npm run test:unit        # Vitest, uma vez
+npm run test:coverage    # com gate de cobertura (thresholds em vitest.config.ts)
+npm run lint             # ESLint (inclui Prettier e jsx-a11y)
+npm run build            # tsc -b + vite build
+```
+
+### ⚠️ Armadilha no Windows: a letra do drive importa
+
+No **Git Bash**, `cd /d/Documentos/.../payroll-frontend` faz o Node resolver o
+diretório como `d:/...` (minúsculo). Com isso o **Vitest 4 reporta zero
+testes**, para todos os arquivos, com a mensagem enganosa:
+
+```
+❯ src/.../algum.test.ts (0 test)
+Error: No test suite found in file ...
+```
+
+Não há nada de errado com os testes. Use uma destas formas:
+
+```bash
+cd D:/Documentos/Estudos/quitto/payroll-frontend   # D maiúsculo
+```
+
+```powershell
+Set-Location D:\Documentos\Estudos\quitto\payroll-frontend   # PowerShell
+```
+
+O CI roda em Linux e não é afetado. Este foi o motivo de um diagnóstico errado
+durante a auditoria — ver F-01 em [`docs/audit/FRONTEND_AUDIT.md`](../docs/audit/FRONTEND_AUDIT.md).
+
+### Testes que exigem o stack de pé
+
+`npm run test:component` (Cypress) e `npm run test:e2e` (Playwright) precisam de
+navegador e, no caso do e2e, do backend rodando. Não entram no
+`frontend-ci.yml`.

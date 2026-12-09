@@ -66,201 +66,189 @@ const RegisterPage = () => {
 
   return (
     <AuthCard>
-            {!registerMutation.isSuccess && (
-              <>
-                <Typography
-                  component="h1"
-                  variant="h4"
-                  sx={{ mb: 1, fontWeight: 700, textAlign: 'center' }}
-                >
-                  Criar Conta
-                </Typography>
-                <Typography
-                  variant="body2"
-                  color="text.secondary"
-                  sx={{ mb: 3, textAlign: 'center' }}
-                >
-                  Preencha os dados abaixo para começar
-                </Typography>
+      {!registerMutation.isSuccess && (
+        <>
+          <Typography
+            component="h1"
+            variant="h4"
+            sx={{ mb: 1, fontWeight: 700, textAlign: 'center' }}
+          >
+            Criar Conta
+          </Typography>
+          <Typography
+            variant="body2"
+            color="text.secondary"
+            sx={{ mb: 3, textAlign: 'center' }}
+          >
+            Preencha os dados abaixo para começar
+          </Typography>
 
-                {registerMutation.isError && (
-                  <Alert severity="error" sx={{ mb: 2 }}>
-                    {extractApiError(registerMutation.error)}
-                  </Alert>
-                )}
+          {registerMutation.isError && (
+            <Alert severity="error" sx={{ mb: 2 }}>
+              {extractApiError(registerMutation.error)}
+            </Alert>
+          )}
 
-                <Box
-                  component="form"
-                  onSubmit={handleSubmit}
-                  sx={{ width: '100%' }}
-                >
-                  <TextField
-                    fullWidth
-                    label="Email"
-                    name="email"
-                    type="email"
-                    value={formData.email}
-                    onChange={handleChange}
-                    required
-                    sx={{ mb: 2 }}
-                    error={!!emailError}
-                    helperText={emailError ?? ''}
-                  />
+          <Box component="form" onSubmit={handleSubmit} sx={{ width: '100%' }}>
+            <TextField
+              fullWidth
+              label="Email"
+              name="email"
+              type="email"
+              value={formData.email}
+              onChange={handleChange}
+              required
+              sx={{ mb: 2 }}
+              error={!!emailError}
+              helperText={emailError ?? ''}
+            />
 
-                  <Typography
-                    variant="subtitle2"
-                    sx={{ mb: 1, mt: 2, fontWeight: 'bold' }}
-                  >
-                    Dados da Empresa
-                  </Typography>
+            <Typography
+              variant="subtitle2"
+              sx={{ mb: 1, mt: 2, fontWeight: 'bold' }}
+            >
+              Dados da Empresa
+            </Typography>
 
-                  <TextField
-                    fullWidth
-                    label="Nome da Empresa"
-                    name="company_name"
-                    value={formData.company_name}
-                    onChange={handleChange}
-                    required
-                    sx={{ mb: 2 }}
-                  />
+            <TextField
+              fullWidth
+              label="Nome da Empresa"
+              name="company_name"
+              value={formData.company_name}
+              onChange={handleChange}
+              required
+              sx={{ mb: 2 }}
+            />
 
-                  <Box sx={{ display: 'flex', gap: 2, mb: 2 }}>
-                    <TextField
-                      fullWidth
-                      label="CNPJ"
-                      name="company_cnpj"
-                      value={formData.company_cnpj}
-                      onChange={handleChange}
-                      required
-                    />
-                    <TextField
-                      fullWidth
-                      label="Telefone"
-                      name="company_phone"
-                      value={formData.company_phone}
-                      onChange={handleChange}
-                    />
-                  </Box>
+            <Box sx={{ display: 'flex', gap: 2, mb: 2 }}>
+              <TextField
+                fullWidth
+                label="CNPJ"
+                name="company_cnpj"
+                value={formData.company_cnpj}
+                onChange={handleChange}
+                required
+              />
+              <TextField
+                fullWidth
+                label="Telefone"
+                name="company_phone"
+                value={formData.company_phone}
+                onChange={handleChange}
+              />
+            </Box>
 
-                  <Typography
-                    variant="subtitle2"
-                    sx={{ mb: 1, mt: 2, fontWeight: 'bold' }}
-                  >
-                    Dados do Usuário Master
-                  </Typography>
+            <Typography
+              variant="subtitle2"
+              sx={{ mb: 1, mt: 2, fontWeight: 'bold' }}
+            >
+              Dados do Usuário Master
+            </Typography>
 
-                  <TextField
-                    fullWidth
-                    label="Nome de usuário"
-                    name="username"
-                    value={formData.username}
-                    onChange={handleChange}
-                    required
-                    sx={{ mb: 2 }}
-                  />
+            <TextField
+              fullWidth
+              label="Nome de usuário"
+              name="username"
+              value={formData.username}
+              onChange={handleChange}
+              required
+              sx={{ mb: 2 }}
+            />
 
-                  <Box sx={{ display: 'flex', gap: 2, mb: 2 }}>
-                    <TextField
-                      fullWidth
-                      label="Nome"
-                      name="first_name"
-                      value={formData.first_name}
-                      onChange={handleChange}
-                    />
-                    <TextField
-                      fullWidth
-                      label="Sobrenome"
-                      name="last_name"
-                      value={formData.last_name}
-                      onChange={handleChange}
-                    />
-                  </Box>
+            <Box sx={{ display: 'flex', gap: 2, mb: 2 }}>
+              <TextField
+                fullWidth
+                label="Nome"
+                name="first_name"
+                value={formData.first_name}
+                onChange={handleChange}
+              />
+              <TextField
+                fullWidth
+                label="Sobrenome"
+                name="last_name"
+                value={formData.last_name}
+                onChange={handleChange}
+              />
+            </Box>
 
-                  <TextField
-                    fullWidth
-                    label="Senha"
-                    name="password"
-                    type="password"
-                    value={formData.password}
-                    onChange={handleChange}
-                    required
-                    sx={{ mb: 2 }}
-                    helperText="Mínimo 8 caracteres"
-                  />
+            <TextField
+              fullWidth
+              label="Senha"
+              name="password"
+              type="password"
+              value={formData.password}
+              onChange={handleChange}
+              required
+              sx={{ mb: 2 }}
+              helperText="Mínimo 8 caracteres"
+            />
 
-                  <TextField
-                    fullWidth
-                    label="Confirmar Senha"
-                    name="password_confirm"
-                    type="password"
-                    value={formData.password_confirm}
-                    onChange={handleChange}
-                    required
-                    sx={{ mb: 3 }}
-                  />
+            <TextField
+              fullWidth
+              label="Confirmar Senha"
+              name="password_confirm"
+              type="password"
+              value={formData.password_confirm}
+              onChange={handleChange}
+              required
+              sx={{ mb: 3 }}
+            />
 
-                  <GradientButton
-                    fullWidth
-                    type="submit"
-                    variant="contained"
-                    size="large"
-                    disabled={registerMutation.isPending}
-                    sx={{ py: 1.5, fontSize: '1rem', fontWeight: 600 }}
-                  >
-                    {registerMutation.isPending ? (
-                      <CircularProgress size={24} color="inherit" />
-                    ) : (
-                      'Criar Conta'
-                    )}
-                  </GradientButton>
+            <GradientButton
+              fullWidth
+              type="submit"
+              variant="contained"
+              size="large"
+              disabled={registerMutation.isPending}
+              sx={{ py: 1.5, fontSize: '1rem', fontWeight: 600 }}
+            >
+              {registerMutation.isPending ? (
+                <CircularProgress size={24} color="inherit" />
+              ) : (
+                'Criar Conta'
+              )}
+            </GradientButton>
 
-                  <Box sx={{ textAlign: 'center', mt: 2 }}>
-                    <Typography variant="body2" color="text.secondary">
-                      Já tem uma conta?{' '}
-                      <MuiLink
-                        component={Link}
-                        to="/login"
-                        sx={{ fontWeight: 600 }}
-                      >
-                        Fazer Login
-                      </MuiLink>
-                    </Typography>
-                  </Box>
-                </Box>
-              </>
-            )}
+            <Box sx={{ textAlign: 'center', mt: 2 }}>
+              <Typography variant="body2" color="text.secondary">
+                Já tem uma conta?{' '}
+                <MuiLink component={Link} to="/login" sx={{ fontWeight: 600 }}>
+                  Fazer Login
+                </MuiLink>
+              </Typography>
+            </Box>
+          </Box>
+        </>
+      )}
 
-            {registerMutation.isSuccess && (
-              <Box sx={{ textAlign: 'center', py: 3 }}>
-                <Typography
-                  variant="h5"
-                  sx={{ mb: 2, fontWeight: 700, color: 'success.main' }}
-                >
-                  Cadastro realizado com sucesso!
-                </Typography>
-                <Typography
-                  variant="body1"
-                  color="text.secondary"
-                  sx={{ mb: 3 }}
-                >
-                  Seu cadastro foi recebido com sucesso!
-                  <br />
-                  <br />
-                  Aguarde a aprovação do administrador para liberar sua licença{' '}
-                  <strong>Trial de 90 dias</strong>.
-                  <br />
-                  Você receberá um email assim que seu acesso for liberado.
-                </Typography>
-                <GradientButton
-                  variant="contained"
-                  fullWidth
-                  onClick={() => logout()}
-                  sx={{ py: 1.5, fontSize: '1rem', fontWeight: 600 }}
-                >
-                  Voltar para o início
-                </GradientButton>
-              </Box>
-            )}
+      {registerMutation.isSuccess && (
+        <Box sx={{ textAlign: 'center', py: 3 }}>
+          <Typography
+            variant="h5"
+            sx={{ mb: 2, fontWeight: 700, color: 'success.main' }}
+          >
+            Cadastro realizado com sucesso!
+          </Typography>
+          <Typography variant="body1" color="text.secondary" sx={{ mb: 3 }}>
+            Seu cadastro foi recebido com sucesso!
+            <br />
+            <br />
+            Aguarde a aprovação do administrador para liberar sua licença{' '}
+            <strong>Trial de 90 dias</strong>.
+            <br />
+            Você receberá um email assim que seu acesso for liberado.
+          </Typography>
+          <GradientButton
+            variant="contained"
+            fullWidth
+            onClick={() => logout()}
+            sx={{ py: 1.5, fontSize: '1rem', fontWeight: 600 }}
+          >
+            Voltar para o início
+          </GradientButton>
+        </Box>
+      )}
     </AuthCard>
   )
 }

@@ -12,5 +12,8 @@
     "build:frontend": "npm run build --workspace=payroll-frontend",
     "build:landing": "npm run build --workspace=payroll-landing-page",
     "build:all": "npm run build --workspaces --if-present"
+  },
+  "devDependencies": {
+    "jsdom": "^25.0.0"
   }
 }

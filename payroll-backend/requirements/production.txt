@@ -1,0 +1,15 @@
+# Dependências de PRODUÇÃO: runtime + servidor WSGI.
+#
+# Nenhuma ferramenta de teste ou lint entra aqui.
+-r base.txt
+
+# ── Servidor WSGI ────────────────────────────────────────────────────────────
+# O projeto não tinha NENHUM servidor WSGI/ASGI declarado: o único comando de
+# execução existente é `manage.py runserver`, que é servidor de desenvolvimento
+# e não deve atender tráfego real.
+#
+# ATENÇÃO: gunicorn está declarado aqui mas ainda NÃO é instalado por nenhum
+# build — não existe target `prod` no Dockerfile. Criar esse target (com
+# collectstatic e usuário não-root) é a tarefa INFRA-2/T-22, fora do escopo
+# autorizado até F3. Esta versão precisa ser validada quando o target nascer.
+gunicorn==27.0.1

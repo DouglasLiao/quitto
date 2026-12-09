@@ -46,7 +46,7 @@ class JWTCookieAuthentication(JWTAuthentication):
             validated_token = self.get_validated_token(raw_token)
         except InvalidToken as e:
             # Token is invalid or expired
-            raise AuthenticationFailed("Token inválido ou expirado") from e
+            raise AuthenticationFailed("Invalid or expired token") from e
 
         # Get user from validated token
         return self.get_user(validated_token), validated_token

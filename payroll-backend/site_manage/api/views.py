@@ -10,35 +10,62 @@ ViewSets:
   - generate_receipt      → /receipt/<pk>/
 """
 
+import logging
 from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
 
 from django.db import transaction
-from django.http import HttpResponse
 from django.db.models import Q
+from django.http import HttpResponse
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from django.shortcuts import get_object_or_404
+
 from site_manage.api.serializers import (
+    PayrollConfigurationSerializer,
     PayrollCreateSerializer,
     PayrollDetailSerializer,
+    PayrollMathTemplateSerializer,
     PayrollSerializer,
     PayrollUpdateSerializer,
     ProviderSerializer,
 )
-from site_manage.infrastructure.pagination import CustomPageNumberPagination
 from site_manage.application.commands.email_service import EmailService
+from site_manage.application.commands.payroll_config_service import (
+    PayrollConfigService,
+)
 from site_manage.application.commands.payroll_service import PayrollService
 from site_manage.application.queries.selectors import (
     dashboard_stats_for_company,
+    math_template_get_by_id,
+    math_template_list,
+    payroll_config_list,
     payroll_list_for_user,
+    provider_count_for_company,
     provider_list_for_user,
 )
-from site_manage.infrastructure.models import Payment, Payroll, Provider
-from site_manage.infrastructure.permissions import IsCustomerAdminOrReadOnly
-from users.application.queries.selectors import subscription_can_add_provider
+from site_manage.infrastructure.models import (
+    Payment,
+    Payroll,
+    PayrollConfiguration,
+    PayrollMathTemplate,
+    Provider,
+)
+from site_manage.infrastructure.pagination import CustomPageNumberPagination
+from site_manage.infrastructure.permissions import (
+    IsCustomerAdminOrReadOnly,
+    IsSuperAdmin,
+)
+from users.application.queries.selectors import (
+    company_get_by_id,
+    subscription_can_add_provider,
+)
+
+logger = logging.getLogger(__name__)
 
 # ==============================================================================
 # PROVIDERS
@@ -59,7 +86,7 @@ class ProviderListCreateAPIView(APIView):
         # Seleciona de acordo com tenant/user rules
         providers = provider_list_for_user(user=request.user).order_by("name")
 
-        # Filtros manuais básicos compatíveis com DjangoFilterBackend legados
+        # Basic manual filters, compatible with the legacy DjangoFilterBackend
         role_filter = request.query_params.get("role")
         if role_filter:
             providers = providers.filter(role=role_filter)
@@ -88,13 +115,21 @@ class ProviderListCreateAPIView(APIView):
         if not serializer.is_valid():
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
-        # Associa à empresa do Admin
+        # Attach to the Admin's company
         if request.user.role == "CUSTOMER_ADMIN":
             company = request.user.company
-            if not subscription_can_add_provider(company=company):
+            # T-11: `Provider` is a model of this app, so the count is taken
+            # here and injected into the `users` selector, instead of `users`
+            # querying `site_manage`.
+            if not subscription_can_add_provider(
+                company=company,
+                current_provider_count=provider_count_for_company(
+                    company_id=company.id
+                ),
+            ):
                 return Response(
                     {
-                        "detail": "Limite de prestadores atingido. Faça o upgrade do seu plano para complementar."
+                        "detail": "Provider limit reached. Upgrade your plan to add more."
                     },
                     status=status.HTTP_400_BAD_REQUEST,
                 )
@@ -107,7 +142,7 @@ class ProviderListCreateAPIView(APIView):
 
 class ProviderDetailAPIView(APIView):
     """
-    Consulta, Atualiza ou Exclui um Provider específico.
+    Retrieve, update or delete a single Provider.
 
     GET /providers/{id}/
     PUT /providers/{id}/
@@ -129,7 +164,7 @@ class ProviderDetailAPIView(APIView):
         provider = self.get_object(request, pk)
         if not provider:
             return Response(
-                {"detail": "Não encontrado."}, status=status.HTTP_404_NOT_FOUND
+                {"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND
             )
 
         serializer = ProviderSerializer(provider)
@@ -139,7 +174,7 @@ class ProviderDetailAPIView(APIView):
         provider = self.get_object(request, pk)
         if not provider:
             return Response(
-                {"detail": "Não encontrado."}, status=status.HTTP_404_NOT_FOUND
+                {"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND
             )
 
         serializer = ProviderSerializer(provider, data=request.data)
@@ -152,7 +187,7 @@ class ProviderDetailAPIView(APIView):
         provider = self.get_object(request, pk)
         if not provider:
             return Response(
-                {"detail": "Não encontrado."}, status=status.HTTP_404_NOT_FOUND
+                {"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND
             )
 
         serializer = ProviderSerializer(provider, data=request.data, partial=True)
@@ -165,7 +200,7 @@ class ProviderDetailAPIView(APIView):
         provider = self.get_object(request, pk)
         if not provider:
             return Response(
-                {"detail": "Não encontrado."}, status=status.HTTP_404_NOT_FOUND
+                {"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND
             )
 
         provider.delete()
@@ -174,12 +209,12 @@ class ProviderDetailAPIView(APIView):
 
 class ProviderBulkVTFareAPIView(APIView):
     """
-    Atualiza a tarifa de Vale Transporte de todos os prestadores do tenant
-    que recebem VT (vt_enabled=True), em uma única transação.
+    Update the transport voucher fare for every provider of the tenant that
+    receives the voucher (vt_enabled=True), in a single transaction.
 
     POST /providers/bulk-vt-fare/
     Body: {"vt_fare": "<decimal>"}
-    Resposta: {"updated": <int>, "vt_fare": "<decimal>"}
+    Response: {"updated": <int>, "vt_fare": "<decimal>"}
     """
 
     permission_classes = [IsAuthenticated, IsCustomerAdminOrReadOnly]
@@ -188,7 +223,7 @@ class ProviderBulkVTFareAPIView(APIView):
         raw = request.data.get("vt_fare")
         if raw is None or str(raw).strip() == "":
             return Response(
-                {"vt_fare": ["Este campo é obrigatório."]},
+                {"vt_fare": ["This field is required."]},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -196,19 +231,19 @@ class ProviderBulkVTFareAPIView(APIView):
             fare = Decimal(str(raw))
         except (InvalidOperation, TypeError):
             return Response(
-                {"vt_fare": ["Valor inválido."]},
+                {"vt_fare": ["Invalid value."]},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
         if fare < 0:
             return Response(
-                {"vt_fare": ["O valor não pode ser negativo."]},
+                {"vt_fare": ["The value cannot be negative."]},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        # DecimalField(max_digits=5, decimal_places=2): máximo 999.99.
+        # DecimalField(max_digits=5, decimal_places=2): 999.99 at most.
         if fare >= Decimal("1000"):
             return Response(
-                {"vt_fare": ["O valor excede o limite permitido (999.99)."]},
+                {"vt_fare": ["The value exceeds the allowed limit (999.99)."]},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -239,11 +274,13 @@ class PayrollListAPIView(APIView):
     permission_classes = [IsAuthenticated, IsCustomerAdminOrReadOnly]
 
     def get(self, request, *args, **kwargs):
+        # T-06: ordena pela data derivada. Ordenar por `reference_month`
+        # (texto "MM/YYYY") colocava 02/2026 antes de 12/2025.
         payrolls = payroll_list_for_user(user=request.user).order_by(
-            "-reference_month", "provider__name"
+            "-reference_date", "provider__name"
         )
 
-        # Filtros manuais básicos compensando DjangoFilterBackend
+        # Basic manual filters, standing in for DjangoFilterBackend
         status_filter = request.query_params.get("status")
         if status_filter:
             payrolls = payrolls.filter(status=status_filter)
@@ -268,7 +305,7 @@ class PayrollListAPIView(APIView):
 
 class PayrollDetailAPIView(APIView):
     """
-    Consulta ou atualiza os detalhes de Payout usando Serializers limitados ou serviços de refatoração.
+    Retrieve or update a payroll's details through the scoped serializers.
     GET /payrolls/{id}/
     PUT /payrolls/{id}/
     PATCH /payrolls/{id}/
@@ -318,8 +355,8 @@ class PayrollDetailAPIView(APIView):
         if str(instance.status) != "DRAFT":
             return Response(
                 {
-                    "error": "Apenas folhas em rascunho (DRAFT) podem ser excluídas. "
-                    "Folhas fechadas ou pagas preservam o histórico."
+                    "error": "Only draft (DRAFT) payrolls can be deleted. "
+                    "Closed or paid payrolls preserve the history."
                 },
                 status=status.HTTP_409_CONFLICT,
             )
@@ -329,7 +366,7 @@ class PayrollDetailAPIView(APIView):
 
 class PayrollCalculateAPIView(APIView):
     """
-    Cria e calcula nova folha.
+    Create and calculate a new payroll.
     POST /payrolls/calculate/
     """
 
@@ -338,7 +375,7 @@ class PayrollCalculateAPIView(APIView):
     def post(self, request, *args, **kwargs):
         if request.user.role != "CUSTOMER_ADMIN":
             return Response(
-                {"error": "Apenas Customer Admin pode criar folhas de pagamento."},
+                {"error": "Only a Customer Admin can create payrolls."},
                 status=status.HTTP_403_FORBIDDEN,
             )
 
@@ -352,13 +389,13 @@ class PayrollCalculateAPIView(APIView):
             if provider.company != request.user.company:
                 return Response(
                     {
-                        "error": "Você não tem permissão para criar folha para este prestador."
+                        "error": "You do not have permission to create a payroll for this provider."
                     },
                     status=status.HTTP_403_FORBIDDEN,
                 )
         except Provider.DoesNotExist:
             return Response(
-                {"error": "Prestador não encontrado."}, status=status.HTTP_404_NOT_FOUND
+                {"error": "Provider not found."}, status=status.HTTP_404_NOT_FOUND
             )
 
         try:
@@ -384,7 +421,7 @@ class PayrollCalculateAPIView(APIView):
 
 class PayrollCloseAPIView(APIView):
     """
-    Fecha a folha. (DRAFT → CLOSED)
+    Close the payroll. (DRAFT -> CLOSED)
     POST /payrolls/{id}/close/
     """
 
@@ -393,7 +430,7 @@ class PayrollCloseAPIView(APIView):
     def post(self, request, pk, *args, **kwargs):
         if request.user.role != "CUSTOMER_ADMIN":
             return Response(
-                {"error": "Apenas Customer Admin pode fechar folhas."},
+                {"error": "Only a Customer Admin can close payrolls."},
                 status=status.HTTP_403_FORBIDDEN,
             )
 
@@ -401,12 +438,12 @@ class PayrollCloseAPIView(APIView):
             payroll = payroll_list_for_user(user=request.user).get(pk=pk)
         except Payroll.DoesNotExist:
             return Response(
-                {"error": "Folha não encontrada."}, status=status.HTTP_404_NOT_FOUND
+                {"error": "Payroll not found."}, status=status.HTTP_404_NOT_FOUND
             )
 
         if payroll.provider.company != request.user.company:
             return Response(
-                {"error": "Sem permissão."}, status=status.HTTP_403_FORBIDDEN
+                {"error": "Permission denied."}, status=status.HTTP_403_FORBIDDEN
             )
 
         try:
@@ -421,7 +458,7 @@ class PayrollCloseAPIView(APIView):
 
 class PayrollMarkPaidAPIView(APIView):
     """
-    Marca como paga. (CLOSED → PAID)
+    Mark the payroll as paid. (CLOSED -> PAID)
     POST /payrolls/{id}/mark-as-paid/
     """
 
@@ -430,7 +467,7 @@ class PayrollMarkPaidAPIView(APIView):
     def post(self, request, pk, *args, **kwargs):
         if request.user.role != "CUSTOMER_ADMIN":
             return Response(
-                {"error": "Apenas Customer Admin pode marcar como paga."},
+                {"error": "Only a Customer Admin can mark a payroll as paid."},
                 status=status.HTTP_403_FORBIDDEN,
             )
 
@@ -438,7 +475,7 @@ class PayrollMarkPaidAPIView(APIView):
             payroll = payroll_list_for_user(user=request.user).get(pk=pk)
         except Payroll.DoesNotExist:
             return Response(
-                {"error": "Folha não encontrada."}, status=status.HTTP_404_NOT_FOUND
+                {"error": "Payroll not found."}, status=status.HTTP_404_NOT_FOUND
             )
 
         try:
@@ -453,7 +490,7 @@ class PayrollMarkPaidAPIView(APIView):
 
 class PayrollReopenAPIView(APIView):
     """
-    Reabre folha fechada. (CLOSED → DRAFT)
+    Reopen a closed payroll. (CLOSED -> DRAFT)
     POST /payrolls/{id}/reopen/
     """
 
@@ -462,7 +499,7 @@ class PayrollReopenAPIView(APIView):
     def post(self, request, pk, *args, **kwargs):
         if request.user.role != "CUSTOMER_ADMIN":
             return Response(
-                {"error": "Apenas Customer Admin pode reabrir."},
+                {"error": "Only a Customer Admin can reopen a payroll."},
                 status=status.HTTP_403_FORBIDDEN,
             )
 
@@ -470,7 +507,7 @@ class PayrollReopenAPIView(APIView):
             payroll = payroll_list_for_user(user=request.user).get(pk=pk)
         except Payroll.DoesNotExist:
             return Response(
-                {"error": "Folha não encontrada."}, status=status.HTTP_404_NOT_FOUND
+                {"error": "Payroll not found."}, status=status.HTTP_404_NOT_FOUND
             )
 
         try:
@@ -485,11 +522,11 @@ class PayrollReopenAPIView(APIView):
 
 class PayrollTransitionAPIView(APIView):
     """
-    Endpoint unificado de transição de estado da folha.
+    Unified payroll state-transition endpoint.
     POST /payrolls/{id}/transition/  body: {"action": "close" | "mark-paid" | "reopen"}
 
-    Substitui (de forma aditiva) PayrollClose/MarkPaid/Reopen; as URLs antigas
-    seguem funcionando durante a janela de depreciação.
+    Supersedes (additively) PayrollClose/MarkPaid/Reopen; the old URLs keep
+    working throughout the deprecation window.
     """
 
     permission_classes = [IsAuthenticated, IsCustomerAdminOrReadOnly]
@@ -503,14 +540,14 @@ class PayrollTransitionAPIView(APIView):
     def post(self, request, pk, *args, **kwargs):
         if request.user.role != "CUSTOMER_ADMIN":
             return Response(
-                {"error": "Apenas Customer Admin pode alterar o estado de folhas."},
+                {"error": "Only a Customer Admin can change a payroll's state."},
                 status=status.HTTP_403_FORBIDDEN,
             )
 
         method_name = self._ACTIONS.get(request.data.get("action"))
         if method_name is None:
             return Response(
-                {"error": "Ação inválida. Use: close, mark-paid ou reopen."},
+                {"error": "Invalid action. Use: close, mark-paid or reopen."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -518,12 +555,12 @@ class PayrollTransitionAPIView(APIView):
             payroll = payroll_list_for_user(user=request.user).get(pk=pk)
         except Payroll.DoesNotExist:
             return Response(
-                {"error": "Folha não encontrada."}, status=status.HTTP_404_NOT_FOUND
+                {"error": "Payroll not found."}, status=status.HTTP_404_NOT_FOUND
             )
 
         if payroll.provider.company != request.user.company:
             return Response(
-                {"error": "Sem permissão."}, status=status.HTTP_403_FORBIDDEN
+                {"error": "Permission denied."}, status=status.HTTP_403_FORBIDDEN
             )
 
         try:
@@ -538,7 +575,7 @@ class PayrollTransitionAPIView(APIView):
 
 class PayrollExportFileAPIView(APIView):
     """
-    Exporta ficheiro Excel.
+    Export the Excel file.
     GET /payrolls/{id}/export-file/
     """
 
@@ -561,9 +598,13 @@ class PayrollExportFileAPIView(APIView):
             return response
         except Payroll.DoesNotExist:
             return Response(
-                {"error": "Folha não encontrada."}, status=status.HTTP_404_NOT_FOUND
+                {"error": "Payroll not found."}, status=status.HTTP_404_NOT_FOUND
             )
-        except Exception as e:
+        except ValueError as e:
+            # Domain error (a message we wrote ourselves, no internal detail).
+            # The 500 status is preserved on purpose: see the T-08 note in
+            # REFACTORING_PLAN - changing it to 400 belongs to T-12.
+            logger.warning("Domain failure exporting payroll %s: %s", pk, e)
             return Response(
                 {"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR
             )
@@ -571,7 +612,7 @@ class PayrollExportFileAPIView(APIView):
 
 class PayrollMonthlyReportAPIView(APIView):
     """
-    Relatório mensal em CSV.
+    Monthly report as CSV.
     GET /payrolls/monthly-report/
     """
 
@@ -584,25 +625,31 @@ class PayrollMonthlyReportAPIView(APIView):
 
         if not reference_month:
             return Response(
-                {"error": "Parâmetro reference_month é obrigatório"},
+                {"error": "The reference_month parameter is required"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         if request.user.role != "CUSTOMER_ADMIN":
             return Response(
-                {"error": "Apenas Customer Admin."}, status=status.HTTP_403_FORBIDDEN
+                {"error": "Customer Admin only."}, status=status.HTTP_403_FORBIDDEN
             )
 
         try:
             file_content = ReportService().generate_monthly_summary(
                 company_id=request.user.company.id, reference_month=reference_month
             )
-            filename = f"relatorio_mensal_{reference_month.replace('/', '-')}.csv"
+            filename = f"monthly_report_{reference_month.replace('/', '-')}.csv"
             response = HttpResponse(
                 file_content.getvalue(), content_type="text/csv; charset=utf-8"
             )
             response["Content-Disposition"] = f'attachment; filename="{filename}"'
             return response
-        except Exception as e:
+        except ValueError as e:
+            logger.warning(
+                "Monthly report refused (company=%s, month=%s): %s",
+                request.user.company_id,
+                reference_month,
+                e,
+            )
             return Response(
                 {"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR
             )
@@ -610,7 +657,7 @@ class PayrollMonthlyReportAPIView(APIView):
 
 class PayrollEmailReportAPIView(APIView):
     """
-    Envia relatório por email.
+    Send the report by email.
     POST /payrolls/email-report/
     """
 
@@ -624,35 +671,41 @@ class PayrollEmailReportAPIView(APIView):
 
         if not reference_month or not email_address:
             return Response(
-                {"error": "Mes e email necessarios."},
+                {"error": "Reference month and email are required."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         if request.user.role != "CUSTOMER_ADMIN":
             return Response(
-                {"error": "Apenas Customer Admin."}, status=status.HTTP_403_FORBIDDEN
+                {"error": "Customer Admin only."}, status=status.HTTP_403_FORBIDDEN
             )
 
         try:
             file_content = ReportService().generate_monthly_summary(
                 company_id=request.user.company.id, reference_month=reference_month
             )
-            filename = f"relatorio_mensal_{reference_month.replace('/', '-')}.csv"
+            filename = f"monthly_report_{reference_month.replace('/', '-')}.csv"
 
             success = EmailService().send_report_email(
                 recipient_email=email_address,
-                subject=f"Relatorio Folha - {reference_month}",
-                body="Em anexo o relatorio.",
+                subject=f"Payroll Report - {reference_month}",
+                body="The report is attached.",
                 attachment_name=filename,
                 attachment_content=file_content.getvalue(),
                 content_type="text/csv",
             )
             if success:
-                return Response({"message": f"Enviado para {email_address}!"})
+                return Response({"message": f"Sent to {email_address}."})
             return Response(
-                {"error": "Falha ao enviar."},
+                {"error": "Failed to send."},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
-        except Exception as e:
+        except ValueError as e:
+            logger.warning(
+                "Report delivery refused (company=%s, month=%s): %s",
+                request.user.company_id,
+                reference_month,
+                e,
+            )
             return Response(
                 {"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR
             )
@@ -720,12 +773,16 @@ class DashboardView(APIView):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
         else:
-            end = datetime.now().date()
+            # T-09: `datetime.now()` returns the process' local time, ignoring
+            # USE_TZ=True and TIME_ZONE. Close to midnight that shifted the
+            # period window by a whole day. `timezone.localdate()` honours the
+            # timezone Django is configured with.
+            end = timezone.localdate()
             period_map = {"7d": 7, "30d": 30, "90d": 90, "1y": 365}
             days = period_map.get(period)
             start = (end - timedelta(days=days)) if days else None
 
-        # Calcular meses no período
+        # Work out the months inside the period
         months_in_range = None
         if start:
             from dateutil.relativedelta import relativedelta
@@ -740,7 +797,7 @@ class DashboardView(APIView):
         # Stats via selector
         stats = dashboard_stats_for_company(company_id=user.company.id)
 
-        # Agregação mensal
+        # Monthly aggregation
         from decimal import Decimal
 
         from django.db.models import Count, Sum
@@ -788,7 +845,7 @@ class DashboardView(APIView):
                     monthly_data[month]["total_value"] / count
                 )
 
-        # Tendências
+        # Trends
         trends = {
             "monthly_growth_percentage": 0,
             "period_vs_previous": {
@@ -867,16 +924,195 @@ class ReceiptDownloadAPIView(APIView):
             return HttpResponse("Payment not found", status=404)
 
         content = f"""
-        RECIBO DE PAGAMENTO
-        -------------------
-        Prestador: {payment.provider.name}
-        Referência: {payment.reference}
-        Valor: R$ {payment.total_calculated}
-        Data: {payment.paid_at}
+        PAYMENT RECEIPT
+        ---------------
+        Provider: {payment.provider.name}
+        Reference: {payment.reference}
+        Amount: R$ {payment.total_calculated}
+        Date: {payment.paid_at}
         Status: {payment.status}
-        -------------------
-        Gerado pelo Payroll System
+        ---------------
+        Generated by the Payroll System
         """
         response = HttpResponse(content, content_type="text/plain")
-        response["Content-Disposition"] = f'attachment; filename="recibo_{pk}.txt"'
+        response["Content-Disposition"] = f'attachment; filename="receipt_{pk}.txt"'
         return response
+
+
+# ==============================================================================
+# PAYROLL CONFIGURATION (T-10)
+# ==============================================================================
+# These views used to live in `users/api/views.py`, even though
+# `PayrollMathTemplate` and `PayrollConfiguration` are `site_manage` models. The
+# `users` app imported payroll serializers, selectors and models directly, and
+# used in-method imports to work around the coupling.
+#
+# The URLs are still `/users/math-templates/` and `/users/payroll-configs/`,
+# with the same route names: see `site_manage/api/config_urls.py`, included by
+# `users/api/urls.py`. The API contract is unchanged.
+
+
+class PayrollMathTemplateListCreateAPIView(APIView):
+    """GET/POST /users/math-templates/"""
+
+    permission_classes = [IsSuperAdmin]
+
+    def get(self, request):
+        qs = math_template_list()
+        paginator = CustomPageNumberPagination()
+        page = paginator.paginate_queryset(qs, request)
+        if page is not None:
+            serializer = PayrollMathTemplateSerializer(page, many=True)
+            return paginator.get_paginated_response(serializer.data)
+
+        return Response(PayrollMathTemplateSerializer(qs, many=True).data)
+
+    def post(self, request):
+        serializer = PayrollMathTemplateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+
+class PayrollMathTemplateDetailAPIView(APIView):
+    """GET/PUT/PATCH/DELETE /users/math-templates/<pk>/"""
+
+    permission_classes = [IsSuperAdmin]
+
+    def _get_object(self, pk):
+        return get_object_or_404(PayrollMathTemplate, pk=pk)
+
+    def get(self, request, pk):
+        template = self._get_object(pk)
+        return Response(PayrollMathTemplateSerializer(template).data)
+
+    def put(self, request, pk):
+        template = self._get_object(pk)
+        if getattr(template, "is_default", False):
+            return Response(
+                {"error": "The system default template cannot be changed."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        serializer = PayrollMathTemplateSerializer(template, data=request.data)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data)
+
+    def patch(self, request, pk):
+        template = self._get_object(pk)
+        if getattr(template, "is_default", False):
+            return Response(
+                {"error": "The system default template cannot be changed."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        serializer = PayrollMathTemplateSerializer(
+            template, data=request.data, partial=True
+        )
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data)
+
+    def delete(self, request, pk):
+        template = self._get_object(pk)
+        if getattr(template, "is_default", False):
+            return Response(
+                {"error": "The system default template cannot be deleted."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        template.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class PayrollConfigurationListCreateAPIView(APIView):
+    """GET/POST /users/payroll-configs/"""
+
+    permission_classes = [IsSuperAdmin]
+
+    def get(self, request):
+        qs = payroll_config_list(company_id=request.query_params.get("company_id"))
+
+        paginator = CustomPageNumberPagination()
+        page = paginator.paginate_queryset(qs, request)
+        if page is not None:
+            serializer = PayrollConfigurationSerializer(page, many=True)
+            return paginator.get_paginated_response(serializer.data)
+
+        return Response(PayrollConfigurationSerializer(qs, many=True).data)
+
+    def post(self, request):
+        # NOTE (T-10): this path has been broken since before this task -
+        # `company` is read_only on the serializer, so the INSERT goes out with
+        # company_id NULL and the endpoint returns 500. It is characterised in
+        # `site_manage/tests/test_config_api_contract.py`. Fixing it changes the
+        # API contract and belongs to T-12/T-13, with approval.
+        serializer = PayrollConfigurationSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+
+class PayrollConfigurationDetailAPIView(APIView):
+    """GET/PUT/PATCH/DELETE /users/payroll-configs/<pk>/"""
+
+    permission_classes = [IsSuperAdmin]
+
+    def _get_object(self, pk):
+        return get_object_or_404(PayrollConfiguration, pk=pk)
+
+    def get(self, request, pk):
+        config = self._get_object(pk)
+        return Response(PayrollConfigurationSerializer(config).data)
+
+    def put(self, request, pk):
+        config = self._get_object(pk)
+        serializer = PayrollConfigurationSerializer(config, data=request.data)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data)
+
+    def patch(self, request, pk):
+        config = self._get_object(pk)
+        serializer = PayrollConfigurationSerializer(
+            config, data=request.data, partial=True
+        )
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data)
+
+    def delete(self, request, pk):
+        config = self._get_object(pk)
+        config.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class PayrollConfigurationApplyTemplateAPIView(APIView):
+    """POST /users/payroll-configs/apply-template/"""
+
+    permission_classes = [IsSuperAdmin]
+
+    def post(self, request):
+        company_id = request.data.get("company_id")
+        template_id = request.data.get("template_id")
+
+        if not company_id or not template_id:
+            return Response(
+                {"error": "company_id and template_id are required"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        company = company_get_by_id(company_id=company_id)
+        template = math_template_get_by_id(template_id=template_id)
+
+        if not company:
+            return Response(
+                {"error": "Company not found."}, status=status.HTTP_404_NOT_FOUND
+            )
+        if not template:
+            return Response(
+                {"error": "Template not found."}, status=status.HTTP_404_NOT_FOUND
+            )
+
+        config = PayrollConfigService.apply_template(company=company, template=template)
+        return Response(
+            PayrollConfigurationSerializer(config).data, status=status.HTTP_200_OK
+        )

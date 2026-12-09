@@ -1,131 +1,234 @@
-# Fluxo, Lógica e Arquitetura: Payroll System (Folha de Pagamento PJ)
+# Flow, Logic and Architecture: Payroll System (PJ Payroll)
 
-Este documento mapeia todas as funcionalidades, fluxos e a lógica geral do sistema de folha de pagamento para colaboradores PJ (Pessoas Jurídicas), bem como o detalhamento arquitetural da aplicação.
+This document maps every feature, flow and the overall logic of the payroll
+system for PJ contractors (*Pessoa Jurídica* — Brazilian company-to-company
+service contracts), together with the architectural detail of the application.
 
 ---
 
-## 1. Visão Geral Arquitetural (Monorepo)
+## 1. Architectural overview (monorepo)
 
-O repositório adota uma abordagem de **Monorepo** muito organizada, dividida em quatro pilares principais, que isola as responsabilidades de backend, frontends (aplicação e landing page) e estilização global:
+The repository takes a well-organized **monorepo** approach, split into the main
+pillars below, which isolates the responsibilities of the backend, the frontends
+(application and landing page) and the global styling:
 
 - `payroll-backend`
 - `payroll-frontend`
 - `payroll-landing-page`
 - `payroll-design-system`
+- `payroll-nginx`
 
 ## 2. Backend (Django REST Framework)
 
-O backend destaca-se pela excelente organização e adoção de práticas modernas em engenharia de software, fugindo do padrão MVC tradicional do Django ("Fat Models, Fat Views") e partindo para um modelo escalável.
+The backend stands out for its organization and its use of modern software
+engineering practice, leaving Django's traditional MVC pattern ("fat models, fat
+views") behind for a model that scales.
 
-### 2.1 Padrão Arquitetural: Clean Architecture & Domain-Driven Design (DDD)
+### 2.1 Architectural pattern: Clean Architecture & Domain-Driven Design (DDD)
 
-Dentro dos principais bounded contexts (módulos como `site_manage` e `users`), foi identificada a estruturação através da Clean Architecture, dividida rigorosamente nas seguintes camadas:
+Inside the main bounded contexts (modules such as `site_manage` and `users`), the
+structure follows Clean Architecture, split strictly into these layers:
 
-- **`api/`**: A camada de apresentação (Controllers). Onde residem as `views.py`, `urls.py` e `serializers.py`. Seu único papel é expor os endpoints e tratar a ponte HTTP.
-- **`application/`**: O coração da coordenação. Aqui reside a orquestração de regras de negócio complexas. Notável a divisão interna em CQRS (Command Query Responsibility Segregation) com as pastas `commands/` e `queries/`, e os services utilitários (Emails, CSV).
-- **`domain/`**: A lógica pura do negócio, independente de banco de dados ou frameworks. Onde se encontram agentes como o `payroll_calculator.py`.
-- **`infrastructure/`**: Onde os `models.py` (banco de dados) efetivamente residem. Essa camada implementa os detalhes técnicos (persistência e mapeamento ORM).
+- **`api/`**: the presentation layer (controllers). This is where `views.py`,
+  `urls.py` and `serializers.py` live. Its only job is to expose the endpoints
+  and handle the HTTP bridge.
+- **`application/`**: the coordination core. This is where the orchestration of
+  complex business rules lives. Note the internal split into CQRS (Command Query
+  Responsibility Segregation) with the `commands/` and `queries/` folders, plus
+  the utility services (e-mails, CSV).
+- **`domain/`**: pure business logic, independent of the database and of any
+  framework. This is where `payroll_calculator.py` lives.
+- **`infrastructure/`**: where `models.py` (the database) actually lives. This
+  layer implements the technical detail (persistence and ORM mapping).
 
 ## 3. Frontend (React + Vite + TypeScript)
 
-O frontend também reflete um design muito bem pensado, voltado tanto para a manutenção rápida quanto para a segurança no tráfego de dados e UI consistente.
+The frontend reflects a carefully considered design too, aimed at quick
+maintenance, safe data flow and a consistent UI.
 
-### 3.1 Padrão de Estado do Cliente vs. Servidor
+### 3.1 Client state vs. server state
 
-- **Server State**: Toda a comunicação e gerenciamento de estado das requisições com a API são extraídas via **React Query (`@tanstack/react-query`)**. Isso delega as pesadas lógicas de cache, loaders, retries e revalidação (`invalidateQueries`) para a biblioteca, despoluindo os componentes.
-- **Client State/Global**: O estado do cliente global utiliza nativamente a Context API do React (`AuthContext` e `ThemeContext`), o que é suficiente e ideal sem colocar bibliotecas de store massivas (como Redux) excessivas.
+- **Server state**: all API communication and request-state management goes
+  through **React Query (`@tanstack/react-query`)**. That delegates the heavy
+  caching, loading, retry and revalidation (`invalidateQueries`) logic to the
+  library, keeping the components clean.
+- **Client/global state**: global client state uses React's own Context API
+  (`AuthContext` and `ThemeContext`), which is enough and avoids pulling in a
+  heavyweight store library (such as Redux).
 
-### 3.2 Estruturação de UI e Consistência (Design System Central)
+### 3.2 UI structure and consistency (central design system)
 
-- O projeto usa como fundação a extração da inteligência de UI e Tema através do pacote `@payroll/design-system`.
-- Ao isolar os temas, o `payroll-frontend` e a `payroll-landing-page` conversam em sintonia, limitando discrepâncias visuais, uma das maiores armadilhas de sistemas que possuem "duas caras" (app e LP). Tudo isso foi envelopado via **Material UI (MUI)** modificado, entregando consistência no ecossistema inteiro.
+- The project builds on the UI and theme intelligence extracted into the
+  `@payroll/design-system` package.
+- By isolating the themes, `payroll-frontend` and `payroll-landing-page` stay in
+  step, which limits visual discrepancies — one of the biggest traps in systems
+  that have "two faces" (app and landing page). All of it is wrapped in a
+  customized **Material UI (MUI)**, giving consistency across the whole
+  ecosystem.
 
-### 3.3 Roteamento Baseado em Funções (Role-Based Access Control)
+### 3.3 Role-based access control in routing
 
-As rotas do sistema (`App.tsx`) delegam claramente o componente `ProtectedRoute` para tratar restrições no nível da interface. A separação entre ambientes de Super Admin, Customer Admin e Provider através de hierarquia de pastas nas `pages/` garante uma manutenção direta para cada persona do produto.
+The system's routes (`App.tsx`) delegate to the `ProtectedRoute` component to
+handle restrictions at the interface level. Separating the Super Admin, Customer
+Admin and Provider areas through the folder hierarchy in `pages/` keeps
+maintenance straightforward for each persona.
 
-### 3.4 Padrão de Integração Analítica e Tipada (Services / Axios)
+### 3.4 Typed API integration (services / Axios)
 
-Com a organização **feature-first**, os clients de API ficam co-localizados em cada feature (`src/features/*/api`, ex.: `features/dashboard/api/dashboardApi.ts`, `features/admin/api/superAdminApi.ts`), sobre a instância base compartilhada em `src/shared/api/client.ts`. Isso modulariza totalmente as conexões de API com a base e garante que os contratos do TypeScript atuem diretamente nesse ponto.
+With the **feature-first** layout, the API clients are co-located in each
+feature (`src/features/*/api`, e.g. `features/dashboard/api/dashboardApi.ts`,
+`features/admin/api/superAdminApi.ts`), on top of the shared base instance in
+`src/shared/api/client.ts`. That modularizes the API connections completely and
+makes this the single point where the TypeScript contracts apply.
 
 ---
 
-## 4. Atores do Sistema
+## 4. System actors
 
-- **Super Admin:** Tem acesso total à plataforma, gerencia empresas filiais, audita os pagamentos gerais e configurações do sistema.
-- **Admin da Empresa (Company Admin):** Controla os colaboradores, modelos de cálculo e folhas apenas da sua respectiva empresa.
-- **Colaborador / Prestador (Provider):** Pode eventualmente visualizar seus próprios recibos de pagamento ou histórico (caso habilitado no frontend).
+- **Super Admin:** full access to the platform; manages subsidiary companies and
+  audits overall payments and system configuration.
+- **Company Admin:** manages the providers, the calculation templates and the
+  payrolls of their own company only.
+- **Provider:** may be able to view their own payment receipts or history (where
+  the frontend enables it).
 
-## 3. Principais Features e Lógica
+## 5. Main features and logic
 
-### 3.1. Gestão de Entidades
+### 5.1. Entity management
 
-- **Gestão de Empresas (Companies):** Cadastro de múltiplas empresas (CNPJs) sob controle da mesma conta. Cada empresa pode ter regras customizadas de dias úteis (Ex: Comercial vs Fixo 30 dias).
-- **Gestão de Prestadores (Providers):** Cadastro de contratos, honorários mensais (`monthly_value`), configuração de Vale Transporte (`vt_enabled`, `vt_fare`, `vt_trips_per_day`), e métodos de pagamento padrão.
-- **Templates de Cálculo (Math Templates):** Criação de modelos reutilizáveis contendo regras e variáveis padrão que podem ser aplicadas às folhas, permitindo escalabilidade para times grandes.
+- **Companies:** register several companies (CNPJs) under the same account. Each
+  company can have custom business-day rules (e.g. commercial calendar vs. a
+  fixed 30-day month).
+- **Providers:** register contracts, the monthly fee (`monthly_value`), the
+  transport voucher configuration (`vt_enabled`, `vt_fare`,
+  `vt_trips_per_day`), and the default payment methods.
+- **Math templates:** create reusable models holding the default rules and
+  variables that can be applied to payrolls, which keeps the system workable for
+  large teams.
 
-### 3.2. Lógica de Cálculo da Folha (Payroll Engine)
+### 5.2. Payroll calculation logic (payroll engine)
 
-O motor de cálculo (`CALCULOS_RESUMO_EXECUTIVO.md` / Engine) processa:
+The calculation engine processes:
 
-- **Salário Proporcional:** Baseado em faltas (Absences) e nos dias úteis definidos do mês (Workalendar vs 30 days rule).
-- **Descontos Automáticos:** Faltas, Descontos manuais esporádicos.
-- **Acréscimos Automáticos/Manuais:** Horas Extras (parametrizadas sob % acordado), Bônus, Vale Transporte.
-- **Impostos e Taxas:** Cálculos de INSS/IRRF ou taxas de emissão de NF (caso parametrize retenções).
-- _A lógica é unificada através de serviços robustos no Backend (Django), com forte cobertura de testes (Unitários e E2E) e Clean Architecture._
+- **Proportional salary:** based on absences and on the month's configured
+  business days (Workalendar vs. the 30-day rule).
+- **Automatic discounts:** absences and occasional manual discounts.
+- **Automatic/manual additions:** overtime (parameterized by the agreed
+  percentage), bonuses, transport voucher.
+- **Taxes and fees:** INSS/IRRF computations or invoice-issuing fees, where
+  retentions are configured.
+- _The logic is unified behind robust backend services (Django), with strong
+  test coverage (unit and e2e) and Clean Architecture._
 
-### 3.3. Ciclo de Vida da Folha de Pagamento (Flow)
+### 5.3. Payroll lifecycle (flow)
 
-1. **Configuração Mensal:** O Admin seleciona o mês/ano de referência.
-2. **Geração / Aplicação do Template:** O sistema preenche automaticamente a folha para os prestadores com base no contrato (valor base).
-3. **Lançamentos Variáveis:** O Admin lança as variáveis do mês para cada colaborador (inserção de Horas Extras, Faltas, etc.).
-4. **Validação (Prévia):** Cálculos são simulados on-the-fly. O sistema mostra o valor Líquido a Pagar.
-5. **Auditoria (Payroll Audit Agent):** O agente AI revisa os cálculos contra as políticas de pagamento para garantir zero anomalias.
-6. **Aprovação e Pagamento:** O Admin aprova a folha. O status é alterado para "Paid".
-7. **Disparo de Comunicação:** É enviada notificação (Email Service) com um recibo detalhado (PDF/HTML) ao prestador, confirmando o depósito.
+1. **Monthly setup:** the admin picks the reference month/year.
+2. **Generation / template application:** the system fills the payroll for each
+   provider from their contract (base value).
+3. **Variable entries:** the admin enters the month's variables for each
+   provider (overtime, absences, and so on).
+4. **Validation (preview):** the calculations are simulated on the fly and the
+   system shows the net amount payable.
+5. **Audit:** the calculations are reviewed against the payment policies to
+   ensure there are no anomalies.
+6. **Approval and payment:** the admin approves the payroll and the status moves
+   to "Paid".
+7. **Communication:** a notification (e-mail service) goes out with a detailed
+   receipt (PDF/HTML) to the provider, confirming the deposit.
 
-### 3.4. Arquitetura
+### 5.4. Architecture
 
-A infraestrutura utiliza uma abordagem Monolítica robusta ou separação lógica por domínios:
+The infrastructure uses a robust monolithic approach with logical separation by
+domain:
 
-- **Backend (Django REST Framework):** Rotas separadas (Users API, Core/Site Manage, Auth). Utilização intensiva do padrão `Services/UseCases` e CQRS.
-- **Frontend (React + Vite + TypeScript):** UI rica em componentes customizados (Material UI/Tailwind) e estado gerenciado via React Query.
-- **Email Service:** Módulo/Serviço encarregado do envio de PDFs de fechamento aos provedores. Configurado com MailHog para testes.
+- **Backend (Django REST Framework):** separate route groups (users API,
+  core/site manage, auth). Heavy use of the `Services`/`UseCases` pattern and
+  CQRS.
+- **Frontend (React + Vite + TypeScript):** a UI rich in custom components
+  (Material UI/Tailwind) with server state managed through React Query.
+- **E-mail service:** the module responsible for sending closing PDFs to the
+  providers. Configured with MailHog for testing.
 
-## Testes e Pipeline (Docker)
+## 6. Getting started (development environment)
 
-Todo o build e os testes rodam em containers, de forma reprodutível e isolada da máquina local. O orquestrador é o `docker-compose.test.yml`, com atalhos no `Makefile`.
+The whole stack runs in containers. **Step 0 is not optional:** the backend
+refuses to start without `SECRET_KEY` (see `core/settings.py`), and compose
+aborts with an explicit message when the variable is missing.
 
-### Divisão por ferramenta (frontend)
+```bash
+cp .env.example .env          # step 0 — required; adjust the values
+docker compose up -d          # brings up gateway, backend, frontends, db, redis, mailhog
+docker compose exec backend python manage.py migrate
+docker compose exec backend python manage.py populate_db   # sample data
+```
 
-Cada camada usa a ferramenta mais adequada — não há sobreposição:
+After that: the application at <http://localhost>, the API at
+<http://localhost/api/>, MailHog at <http://localhost:8025>.
 
-- **Vitest** (unitário, jsdom): lógica pura e utilitários, sem navegador.
-- **Cypress 15** (componente, Chrome real): componentes isolados renderizados num navegador de verdade. Cypress 15 é obrigatório porque o Vite 7 é ESM-only (versões anteriores dão `ERR_REQUIRE_ESM`).
-- **Playwright** (e2e, navegadores reais): fluxos ponta a ponta contra o stack completo.
+`.env` is ignored by git (`.gitignore`) and must **never** be committed. Use
+`.env.example` as the only versioned reference for the variables that exist.
+
+Useful commands inside the container (never run `python`/`pytest`/`ruff`
+directly in the host's PowerShell — the project's Python environment only exists
+in the container):
+
+```bash
+docker compose exec backend python manage.py check
+docker compose exec backend python manage.py makemigrations --check --dry-run
+docker compose exec backend ruff check .
+```
+
+## 7. Tests and pipeline (Docker)
+
+The entire build and test run happens in containers, reproducibly and isolated
+from the local machine. The orchestrator is `docker-compose.test.yml`, with
+shortcuts in the `Makefile`.
+
+### Split by tool (frontend)
+
+Each layer uses the tool that fits it best — there is no overlap:
+
+- **Vitest** (unit, jsdom): pure logic and utilities, no browser.
+- **Cypress 15** (component, real Chrome): isolated components rendered in a real
+  browser. Cypress 15 is required because Vite 7 is ESM-only (earlier versions
+  fail with `ERR_REQUIRE_ESM`).
+- **Playwright** (e2e, real browsers): end-to-end flows against the full stack.
 
 ### Backend
 
-`pytest` + `pytest-django` contra um Postgres de teste dedicado e **efêmero** (`db-test`, em `tmpfs` — vive em RAM e é descartado). O banco de teste é criado no início da execução e destruído ao final, então cada rodada começa limpo. Os dados de teste vêm de **factory-boy + Faker** (locale `pt_BR`, seed fixa para reprodutibilidade).
+`pytest` + `pytest-django` against a dedicated, **ephemeral** test Postgres
+(`db-test`, on `tmpfs` — it lives in RAM and is discarded). The test database is
+created at the start of the run and dropped at the end, so every run starts
+clean. Test data comes from **factory-boy + Faker** (`pt_BR` locale, fixed seed
+for reproducibility).
 
-### Comandos
+### Commands
 
 ```bash
 make test                     # backend + frontend (unit + component) + landing
-make test-backend             # pytest no Postgres efêmero
-make test-frontend-unit       # Vitest + build de produção
-make test-frontend-component  # Cypress (Chrome headless)
-make test-landing             # lint + build da landing page
-make test-e2e                 # Playwright contra o stack via api-gateway
+make test-backend             # pytest on the ephemeral Postgres
+make test-frontend-unit       # Vitest + production build
+make test-frontend-component  # Cypress (headless Chrome)
+make test-landing             # lint + build of the landing page
+make test-e2e                 # Playwright against the stack via api-gateway
 ```
 
-O e2e roda contra o **stack completo através do `api-gateway`**, para que navegador e API compartilhem a mesma origem (cookies/JWT funcionam — SameSite=Lax exige mesma origem). O alvo `make test-e2e` sobe o stack, aplica as migrações, popula o usuário de teste (`populate_db` → `admin@techsolutions.com`) e então executa os specs.
+The e2e suite runs against the **full stack through `api-gateway`**, so that the
+browser and the API share one origin (cookies/JWT work — `SameSite=Lax`
+requires the same origin). The `make test-e2e` target brings the stack up,
+applies the migrations, seeds the test user (`populate_db` →
+`admin@techsolutions.com`) and then runs the specs.
 
-> As imagens de componente (`cypress/included`) e e2e (`playwright`) são grandes; o primeiro pull baixa ~1 GB cada. As demais camadas (backend, unit, landing) são leves e rápidas.
+> The component (`cypress/included`) and e2e (`playwright`) images are large; the
+> first pull downloads roughly 1 GB each. The other layers (backend, unit,
+> landing) are light and fast.
 
-## 4. Diferenciais do Produto (Value Proposition)
+## 8. Product differentiators (value proposition)
 
-- **Eliminação de Erros Manuais:** Todo VT, falta e hora extra incide na base diária programada.
-- **Multi-Tenancy Simplificado:** Perfeito para startups/agências com diversos CNPJs ou filiais.
-- **Segurança e Log:** Todas as alterações no cadastro ou cálculos ficam logadas.
-- **Velocidade de Gestão:** Com Templates e ações em massa, fecha-se a folha em minutos.
+- **No manual errors:** every transport voucher, absence and overtime entry
+  applies to the scheduled daily base.
+- **Simple multi-tenancy:** a good fit for startups/agencies with several CNPJs
+  or subsidiaries.
+- **Security and logging:** every change to registration data or to the
+  calculations is logged.
+- **Speed:** with templates and bulk actions, a payroll closes in minutes.

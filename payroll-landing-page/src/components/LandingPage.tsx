@@ -8,16 +8,16 @@ import {
   alpha,
   useTheme,
   Card,
-} from "@mui/material"
-import { keyframes } from "@emotion/react"
-import BoltIcon from "@mui/icons-material/Bolt"
-import BusinessIcon from "@mui/icons-material/Business"
-import NoteAltIcon from "@mui/icons-material/NoteAlt"
-import EmailIcon from "@mui/icons-material/Email"
-import { useState } from "react"
-import Snackbar from "@mui/material/Snackbar"
-import Alert from "@mui/material/Alert"
-import dashboardPreview from "../assets/dashboard-preview.png"
+} from '@mui/material'
+import { keyframes } from '@emotion/react'
+import BoltIcon from '@mui/icons-material/Bolt'
+import BusinessIcon from '@mui/icons-material/Business'
+import NoteAltIcon from '@mui/icons-material/NoteAlt'
+import EmailIcon from '@mui/icons-material/Email'
+import { useState } from 'react'
+import Snackbar from '@mui/material/Snackbar'
+import Alert from '@mui/material/Alert'
+import dashboardPreview from '../assets/dashboard-preview.png'
 
 const float = keyframes`
   0% { transform: translateY(0px) }
@@ -53,33 +53,33 @@ export default function LandingPage() {
       sx={{
         backgroundColor: bgColor,
         color: textPrimary,
-        minHeight: "100vh",
-        width: "100%",
-        display: "flex",
-        flexDirection: "column",
+        minHeight: '100vh',
+        width: '100%',
+        display: 'flex',
+        flexDirection: 'column',
         fontFamily: "'Outfit', 'Inter', sans-serif",
-        overflowX: "hidden",
+        overflowX: 'hidden',
       }}
     >
       {/* Navigation */}
       <Box
         component="nav"
         sx={{
-          position: "fixed",
+          position: 'fixed',
           top: 0,
-          width: "100%",
+          width: '100%',
           zIndex: 100,
           background: alpha(theme.palette.background.default, 0.8),
-          backdropFilter: "blur(20px)",
+          backdropFilter: 'blur(20px)',
           borderBottom: `1px solid ${theme.palette.divider}`,
           py: 2,
           px: { xs: 2, md: 5 },
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
         }}
       >
-        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
           <Box
             sx={{
               width: 24,
@@ -99,41 +99,41 @@ export default function LandingPage() {
             </Box>
           </Typography>
         </Box>
-        <Box sx={{ display: { xs: "none", md: "flex" }, gap: 4 }}>
-          {["Recursos", "Como Funciona", "Auditoria"].map((item) => (
+        <Box sx={{ display: { xs: 'none', md: 'flex' }, gap: 4 }}>
+          {['Recursos', 'Como Funciona', 'Auditoria'].map((item) => (
             <Typography
               key={item}
               component="a"
               href={
-                item === "Como Funciona"
-                  ? "#fluxo"
-                  : item === "Recursos"
-                    ? "#recursos"
-                    : "#"
+                item === 'Como Funciona'
+                  ? '#fluxo'
+                  : item === 'Recursos'
+                    ? '#recursos'
+                    : '#'
               }
-              onClick={item === "Auditoria" ? handleComingSoon : undefined}
+              onClick={item === 'Auditoria' ? handleComingSoon : undefined}
               sx={{
                 color: textSecondary,
-                textDecoration: "none",
+                textDecoration: 'none',
                 fontWeight: 500,
-                fontSize: "0.95rem",
-                cursor: "pointer",
-                transition: "color 0.3s",
-                "&:hover": { color: textPrimary },
+                fontSize: '0.95rem',
+                cursor: 'pointer',
+                transition: 'color 0.3s',
+                '&:hover': { color: textPrimary },
               }}
             >
               {item}
             </Typography>
           ))}
         </Box>
-        <Box sx={{ display: "flex", gap: 2, alignItems: "center" }}>
+        <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
           <Button
             variant="text"
             href="/login"
             sx={{
               color: textPrimary,
               fontWeight: 500,
-              "&:hover": { color: accentLight },
+              '&:hover': { color: accentLight },
             }}
           >
             Entrar
@@ -145,15 +145,15 @@ export default function LandingPage() {
               bgcolor: textPrimary,
               color: bgColor,
               fontWeight: 600,
-              textTransform: "none",
+              textTransform: 'none',
               borderRadius: 2,
               px: 3,
-              "&:hover": {
+              '&:hover': {
                 bgcolor: theme.palette.common.white,
                 boxShadow: `0 0 20px ${alpha(theme.palette.common.white, 0.3)}`,
-                transform: "translateY(-2px)",
+                transform: 'translateY(-2px)',
               },
-              transition: "all 0.3s",
+              transition: 'all 0.3s',
             }}
           >
             Comece Agora
@@ -164,27 +164,27 @@ export default function LandingPage() {
       {/* Hero Section */}
       <Box
         sx={{
-          minHeight: "100vh",
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          justifyContent: "center",
+          minHeight: '100vh',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
           pt: 16,
           pb: 8,
           px: { xs: 2, md: 5 },
-          textAlign: "center",
-          position: "relative",
+          textAlign: 'center',
+          position: 'relative',
         }}
       >
         {/* Glow Effects */}
         <Box
           sx={{
-            position: "absolute",
+            position: 'absolute',
             width: 500,
             height: 500,
             bgcolor: accent,
-            filter: "blur(150px)",
-            borderRadius: "50%",
+            filter: 'blur(150px)',
+            borderRadius: '50%',
             opacity: 0.4,
             zIndex: 0,
             top: -100,
@@ -193,45 +193,45 @@ export default function LandingPage() {
         />
         <Box
           sx={{
-            position: "absolute",
+            position: 'absolute',
             width: 500,
             height: 500,
             bgcolor: theme.palette.secondary.main,
-            filter: "blur(150px)",
-            borderRadius: "50%",
+            filter: 'blur(150px)',
+            borderRadius: '50%',
             opacity: 0.2,
             zIndex: 0,
-            bottom: "10%",
+            bottom: '10%',
             right: -200,
           }}
         />
 
         <Box
           sx={{
-            position: "relative",
+            position: 'relative',
             zIndex: 10,
             maxWidth: 800,
-            mx: "auto",
+            mx: 'auto',
             mb: 8,
           }}
         >
           <Typography
             variant="h1"
             sx={{
-              fontSize: { xs: "3rem", md: "4.5rem" },
+              fontSize: { xs: '3rem', md: '4.5rem' },
               fontWeight: 700,
               lineHeight: 1.1,
               mb: 3,
               letterSpacing: -2,
             }}
           >
-            A evolução da{" "}
+            A evolução da{' '}
             <Box
               component="span"
               sx={{
                 background: `linear-gradient(135deg, ${theme.palette.secondary.main} 0%, ${theme.palette.primary.main} 100%)`,
-                WebkitBackgroundClip: "text",
-                WebkitTextFillColor: "transparent",
+                WebkitBackgroundClip: 'text',
+                WebkitTextFillColor: 'transparent',
               }}
             >
               folha de pagamento PJ
@@ -240,11 +240,11 @@ export default function LandingPage() {
           </Typography>
           <Typography
             sx={{
-              fontSize: "1.25rem",
+              fontSize: '1.25rem',
               color: textSecondary,
               mb: 5,
               maxWidth: 600,
-              mx: "auto",
+              mx: 'auto',
             }}
           >
             Automatize o cálculo de pró-rata, vale transporte, horas extras e
@@ -252,10 +252,10 @@ export default function LandingPage() {
           </Typography>
           <Box
             sx={{
-              display: "flex",
+              display: 'flex',
               gap: 2,
-              justifyContent: "center",
-              flexWrap: "wrap",
+              justifyContent: 'center',
+              flexWrap: 'wrap',
             }}
           >
             <Button
@@ -266,17 +266,17 @@ export default function LandingPage() {
                 bgcolor: textPrimary,
                 color: bgColor,
                 fontWeight: 600,
-                textTransform: "none",
+                textTransform: 'none',
                 borderRadius: 2,
                 px: 4,
                 py: 1.5,
-                fontSize: "1.1rem",
-                "&:hover": {
+                fontSize: '1.1rem',
+                '&:hover': {
                   bgcolor: theme.palette.common.white,
                   boxShadow: `0 0 20px ${alpha(theme.palette.common.white, 0.3)}`,
-                  transform: "translateY(-2px)",
+                  transform: 'translateY(-2px)',
                 },
-                transition: "all 0.3s",
+                transition: 'all 0.3s',
               }}
             >
               Solicitar Acesso
@@ -286,19 +286,19 @@ export default function LandingPage() {
               size="large"
               onClick={() => {
                 document
-                  .getElementById("fluxo")
-                  ?.scrollIntoView({ behavior: "smooth" })
+                  .getElementById('fluxo')
+                  ?.scrollIntoView({ behavior: 'smooth' })
               }}
               sx={{
                 color: textPrimary,
                 borderColor: alpha(theme.palette.common.white, 0.08),
                 fontWeight: 600,
-                textTransform: "none",
+                textTransform: 'none',
                 borderRadius: 2,
                 px: 4,
                 py: 1.5,
-                fontSize: "1.1rem",
-                "&:hover": {
+                fontSize: '1.1rem',
+                '&:hover': {
                   bgcolor: alpha(theme.palette.common.white, 0.05),
                   borderColor: alpha(theme.palette.common.white, 0.2),
                 },
@@ -310,35 +310,35 @@ export default function LandingPage() {
 
           <Box
             sx={{
-              display: "flex",
-              justifyContent: "center",
+              display: 'flex',
+              justifyContent: 'center',
               gap: { xs: 4, md: 8 },
               mt: 6,
               pt: 4,
               borderTop: `1px solid ${theme.palette.divider}`,
-              flexWrap: "wrap",
+              flexWrap: 'wrap',
             }}
           >
             {[
-              { value: "100%", label: "Automatizado" },
-              { value: "Zero", label: "Erros de Cálculo" },
-              { value: "Multi", label: "Empresas em 1 conta" },
+              { value: '100%', label: 'Automatizado' },
+              { value: 'Zero', label: 'Erros de Cálculo' },
+              { value: 'Multi', label: 'Empresas em 1 conta' },
             ].map((stat) => (
               <Box
                 key={stat.label}
-                sx={{ display: "flex", flexDirection: "column" }}
+                sx={{ display: 'flex', flexDirection: 'column' }}
               >
                 <Typography
-                  sx={{ fontSize: "2rem", fontWeight: 700, lineHeight: 1 }}
+                  sx={{ fontSize: '2rem', fontWeight: 700, lineHeight: 1 }}
                 >
                   {stat.value}
                 </Typography>
                 <Typography
                   sx={{
-                    fontSize: "0.85rem",
+                    fontSize: '0.85rem',
                     color: textSecondary,
                     mt: 1,
-                    textTransform: "uppercase",
+                    textTransform: 'uppercase',
                     letterSpacing: 1,
                   }}
                 >
@@ -352,22 +352,22 @@ export default function LandingPage() {
         {/* Mockup Visualization */}
         <Box
           sx={{
-            width: "100%",
+            width: '100%',
             maxWidth: 1000,
-            position: "relative",
+            position: 'relative',
             zIndex: 10,
           }}
         >
           <Box
             sx={{
-              position: "absolute",
+              position: 'absolute',
               top: -50,
               right: -50,
               width: 200,
               height: 200,
               background: `linear-gradient(135deg, ${alpha(theme.palette.common.white, 0.1)}, ${alpha(theme.palette.common.white, 0)})`,
-              backdropFilter: "blur(20px)",
-              borderRadius: "50%",
+              backdropFilter: 'blur(20px)',
+              borderRadius: '50%',
               border: `1px solid ${alpha(theme.palette.common.white, 0.2)}`,
               animation: `${float} 6s ease-in-out infinite`,
               zIndex: 11,
@@ -379,11 +379,11 @@ export default function LandingPage() {
               borderRadius: 3,
               border: `1px solid ${theme.palette.divider}`,
               boxShadow: `0 25px 50px -12px ${alpha(theme.palette.common.black, 0.5)}`,
-              overflow: "hidden",
-              position: "relative",
-              aspectRatio: "16/10",
-              display: "flex",
-              flexDirection: "column",
+              overflow: 'hidden',
+              position: 'relative',
+              aspectRatio: '16/10',
+              display: 'flex',
+              flexDirection: 'column',
             }}
           >
             <Box
@@ -391,8 +391,8 @@ export default function LandingPage() {
                 height: 40,
                 bgcolor: theme.palette.background.default,
                 borderBottom: `1px solid ${theme.palette.divider}`,
-                display: "flex",
-                alignItems: "center",
+                display: 'flex',
+                alignItems: 'center',
                 px: 2,
                 gap: 1,
               }}
@@ -401,7 +401,7 @@ export default function LandingPage() {
                 sx={{
                   width: 12,
                   height: 12,
-                  borderRadius: "50%",
+                  borderRadius: '50%',
                   bgcolor: theme.palette.error.main,
                 }}
               />
@@ -409,7 +409,7 @@ export default function LandingPage() {
                 sx={{
                   width: 12,
                   height: 12,
-                  borderRadius: "50%",
+                  borderRadius: '50%',
                   bgcolor: theme.palette.warning.main,
                 }}
               />
@@ -417,7 +417,7 @@ export default function LandingPage() {
                 sx={{
                   width: 12,
                   height: 12,
-                  borderRadius: "50%",
+                  borderRadius: '50%',
                   bgcolor: theme.palette.success.main,
                 }}
               />
@@ -427,9 +427,9 @@ export default function LandingPage() {
               src={dashboardPreview}
               alt="Dashboard Preview"
               sx={{
-                width: "100%",
-                height: "auto",
-                display: "block",
+                width: '100%',
+                height: 'auto',
+                display: 'block',
               }}
             />
           </Box>
@@ -437,12 +437,12 @@ export default function LandingPage() {
       </Box>
 
       {/* Features Section */}
-      <Container id="recursos" sx={{ py: 12, maxWidth: "1200px !important" }}>
-        <Box sx={{ textAlign: "center", mb: 8 }}>
+      <Container id="recursos" sx={{ py: 12, maxWidth: '1200px !important' }}>
+        <Box sx={{ textAlign: 'center', mb: 8 }}>
           <Typography
             variant="h2"
             sx={{
-              fontSize: { xs: "2.5rem", md: "3rem" },
+              fontSize: { xs: '2.5rem', md: '3rem' },
               fontWeight: 700,
               mb: 2,
               letterSpacing: -1,
@@ -450,7 +450,7 @@ export default function LandingPage() {
           >
             Criado para escalar a sua operação
           </Typography>
-          <Typography sx={{ color: textSecondary, fontSize: "1.125rem" }}>
+          <Typography sx={{ color: textSecondary, fontSize: '1.125rem' }}>
             Tudo o que você precisa em uma única plataforma financeira e de
             gestão de talentos B2B.
           </Typography>
@@ -460,23 +460,23 @@ export default function LandingPage() {
           {[
             {
               icon: <BoltIcon fontSize="large" />,
-              title: "Motor de Cálculo Inteligente",
-              desc: "Calcula instantaneamente pró-rata para admissões/demissões, horas extras e feriados locais baseado no Workalendar.",
+              title: 'Motor de Cálculo Inteligente',
+              desc: 'Calcula instantaneamente pró-rata para admissões/demissões, horas extras e feriados locais baseado no Workalendar.',
             },
             {
               icon: <BusinessIcon fontSize="large" />,
-              title: "Multi-Tenancy Avançado",
-              desc: "Gerencie todos os CNPJs da sua holding ou agência através de uma única conta com permissões granulares.",
+              title: 'Multi-Tenancy Avançado',
+              desc: 'Gerencie todos os CNPJs da sua holding ou agência através de uma única conta com permissões granulares.',
             },
             {
               icon: <NoteAltIcon fontSize="large" />,
-              title: "Templates de Folha (Math Templates)",
-              desc: "Evite trabalhos repetitivos. Crie templates de cálculos e aplique a todos os seus colaboradores em massa.",
+              title: 'Templates de Folha (Math Templates)',
+              desc: 'Evite trabalhos repetitivos. Crie templates de cálculos e aplique a todos os seus colaboradores em massa.',
             },
             {
               icon: <EmailIcon fontSize="large" />,
-              title: "Disparo de Comprovantes",
-              desc: "Ao aprovar os pagamentos, o sistema gera Recibos em PDF e notifica cada prestador por e-mail automaticamente.",
+              title: 'Disparo de Comprovantes',
+              desc: 'Ao aprovar os pagamentos, o sistema gera Recibos em PDF e notifica cada prestador por e-mail automaticamente.',
             },
           ].map((feat, index) => (
             <Grid size={{ xs: 12, md: 6 }} key={index}>
@@ -484,19 +484,19 @@ export default function LandingPage() {
                 sx={{
                   bgcolor: alpha(theme.palette.common.white, 0.03),
                   border: `1px solid ${alpha(theme.palette.common.white, 0.08)}`,
-                  backdropFilter: "blur(12px)",
+                  backdropFilter: 'blur(12px)',
                   borderRadius: 4,
                   p: 4,
-                  height: "100%",
-                  transition: "all 0.3s ease",
-                  "&:hover": {
-                    transform: "translateY(-5px)",
+                  height: '100%',
+                  transition: 'all 0.3s ease',
+                  '&:hover': {
+                    transform: 'translateY(-5px)',
                     bgcolor: alpha(theme.palette.common.white, 0.05),
                     borderColor: alpha(accentLight, 0.3),
                   },
                 }}
               >
-                <CardContent sx={{ p: 0, "&:last-child": { pb: 0 } }}>
+                <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
                   <Box
                     sx={{
                       width: 50,
@@ -504,9 +504,9 @@ export default function LandingPage() {
                       borderRadius: 3,
                       bgcolor: alpha(accentLight, 0.1),
                       color: accentLight,
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
                       mb: 3,
                       border: `1px solid ${alpha(accentLight, 0.2)}`,
                     }}
@@ -536,50 +536,50 @@ export default function LandingPage() {
           borderBottom: `1px solid ${alpha(theme.palette.common.white, 0.05)}`,
         }}
       >
-        <Container sx={{ maxWidth: "1200px !important" }}>
+        <Container sx={{ maxWidth: '1200px !important' }}>
           <Grid container spacing={8} alignItems="center">
             <Grid size={{ xs: 12, md: 6 }}>
               <Typography
                 variant="h2"
-                sx={{ fontSize: "2.5rem", fontWeight: 700, mb: 2 }}
+                sx={{ fontSize: '2.5rem', fontWeight: 700, mb: 2 }}
               >
                 Fluxo Transparente e Lógico
               </Typography>
               <Typography
-                sx={{ color: textSecondary, mb: 6, fontSize: "1.1rem" }}
+                sx={{ color: textSecondary, mb: 6, fontSize: '1.1rem' }}
               >
                 A tecnologia cuidando da burocracia. Do onboarding do fornecedor
                 à liquidação do pagamento.
               </Typography>
 
-              <Box sx={{ display: "flex", flexDirection: "column", gap: 4 }}>
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                 {[
                   {
                     num: 1,
-                    title: "Setup de Contrato",
-                    desc: "Defina honorários, se ele recebe Vale Transporte, dias úteis no mês (Comercial vs Fixo de 30) e método de recebimento.",
+                    title: 'Setup de Contrato',
+                    desc: 'Defina honorários, se ele recebe Vale Transporte, dias úteis no mês (Comercial vs Fixo de 30) e método de recebimento.',
                   },
                   {
                     num: 2,
-                    title: "Aplicação de Variáveis",
-                    desc: "Lance horas extras, descontos ou faltas. Os cálculos são processados on-the-fly pelo backend.",
+                    title: 'Aplicação de Variáveis',
+                    desc: 'Lance horas extras, descontos ou faltas. Os cálculos são processados on-the-fly pelo backend.',
                   },
                   {
                     num: 3,
-                    title: "Auditoria IA e Pagamento",
-                    desc: "Nosso agente audita os totais antes de você fechar a folha. Sem surpresas.",
+                    title: 'Auditoria IA e Pagamento',
+                    desc: 'Nosso agente audita os totais antes de você fechar a folha. Sem surpresas.',
                   },
                 ].map((step) => (
-                  <Box key={step.num} sx={{ display: "flex", gap: 3 }}>
+                  <Box key={step.num} sx={{ display: 'flex', gap: 3 }}>
                     <Box
                       sx={{
                         width: 40,
                         height: 40,
-                        borderRadius: "50%",
+                        borderRadius: '50%',
                         background: `linear-gradient(135deg, ${theme.palette.secondary.main} 0%, ${theme.palette.primary.main} 100%)`,
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
                         fontWeight: 700,
                         flexShrink: 0,
                       }}
@@ -591,7 +591,7 @@ export default function LandingPage() {
                         {step.title}
                       </Typography>
                       <Typography
-                        sx={{ color: textSecondary, fontSize: "0.95rem" }}
+                        sx={{ color: textSecondary, fontSize: '0.95rem' }}
                       >
                         {step.desc}
                       </Typography>
@@ -603,9 +603,9 @@ export default function LandingPage() {
             <Grid size={{ xs: 12, md: 6 }}>
               <Box
                 sx={{
-                  display: "flex",
-                  flexDirection: "column",
-                  alignItems: "center",
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
                   gap: 2,
                 }}
               >
@@ -617,9 +617,9 @@ export default function LandingPage() {
                     borderRadius: 2,
                     border: `1px solid ${theme.palette.divider}`,
                     fontWeight: 600,
-                    textTransform: "uppercase",
+                    textTransform: 'uppercase',
                     letterSpacing: 1,
-                    fontSize: "0.85rem",
+                    fontSize: '0.85rem',
                   }}
                 >
                   Contrato
@@ -638,9 +638,9 @@ export default function LandingPage() {
                     bgcolor: accent,
                     borderRadius: 2,
                     fontWeight: 600,
-                    textTransform: "uppercase",
+                    textTransform: 'uppercase',
                     letterSpacing: 1,
-                    fontSize: "0.85rem",
+                    fontSize: '0.85rem',
                     animation: `${pulse} 2s infinite`,
                     boxShadow: `0 0 20px ${alpha(accent, 0.4)}`,
                   }}
@@ -662,9 +662,9 @@ export default function LandingPage() {
                     borderRadius: 2,
                     border: `1px solid ${theme.palette.divider}`,
                     fontWeight: 600,
-                    textTransform: "uppercase",
+                    textTransform: 'uppercase',
                     letterSpacing: 1,
-                    fontSize: "0.85rem",
+                    fontSize: '0.85rem',
                   }}
                 >
                   Pagamento
@@ -676,30 +676,30 @@ export default function LandingPage() {
       </Box>
 
       {/* CTA Section */}
-      <Box sx={{ py: 16, textAlign: "center", position: "relative" }}>
+      <Box sx={{ py: 16, textAlign: 'center', position: 'relative' }}>
         <Box
           sx={{
-            position: "absolute",
+            position: 'absolute',
             width: 500,
             height: 500,
             bgcolor: theme.palette.info.light,
-            filter: "blur(150px)",
-            borderRadius: "50%",
+            filter: 'blur(150px)',
+            borderRadius: '50%',
             opacity: 0.1,
             zIndex: 0,
-            top: "30%",
-            left: "30%",
+            top: '30%',
+            left: '30%',
           }}
         />
-        <Container sx={{ position: "relative", zIndex: 10, maxWidth: 600 }}>
+        <Container sx={{ position: 'relative', zIndex: 10, maxWidth: 600 }}>
           <Typography
             variant="h2"
-            sx={{ fontSize: "3rem", fontWeight: 700, mb: 3, letterSpacing: -1 }}
+            sx={{ fontSize: '3rem', fontWeight: 700, mb: 3, letterSpacing: -1 }}
           >
             Pronto para revolucionar o seu financeiro?
           </Typography>
           <Typography
-            sx={{ color: textSecondary, fontSize: "1.125rem", mb: 5 }}
+            sx={{ color: textSecondary, fontSize: '1.125rem', mb: 5 }}
           >
             Junte-se a dezenas de empresas inovadoras que já eliminaram as
             planilhas da sua rotina mensal.
@@ -712,15 +712,15 @@ export default function LandingPage() {
               bgcolor: textPrimary,
               color: bgColor,
               fontWeight: 600,
-              textTransform: "none",
+              textTransform: 'none',
               borderRadius: 2,
               px: 4,
               py: 1.5,
-              fontSize: "1.1rem",
-              "&:hover": {
+              fontSize: '1.1rem',
+              '&:hover': {
                 bgcolor: theme.palette.common.white,
                 boxShadow: `0 0 20px ${alpha(theme.palette.common.white, 0.3)}`,
-                transform: "translateY(-2px)",
+                transform: 'translateY(-2px)',
               },
             }}
           >
@@ -737,11 +737,11 @@ export default function LandingPage() {
           bgcolor: theme.palette.background.default,
         }}
       >
-        <Container sx={{ maxWidth: "1200px !important" }}>
+        <Container sx={{ maxWidth: '1200px !important' }}>
           <Grid container spacing={4} sx={{ mb: 8 }}>
             <Grid size={{ xs: 12, md: 6 }}>
               <Box
-                sx={{ display: "flex", alignItems: "center", gap: 1, mb: 2 }}
+                sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}
               >
                 <Box
                   sx={{
@@ -763,15 +763,15 @@ export default function LandingPage() {
                 </Typography>
               </Box>
               <Typography
-                sx={{ color: textSecondary, fontSize: "0.9rem", maxWidth: 300 }}
+                sx={{ color: textSecondary, fontSize: '0.9rem', maxWidth: 300 }}
               >
                 O futuro da gestão de pagamentos corporativos.
               </Typography>
             </Grid>
             <Grid size={{ xs: 12, md: 3 }}>
               <Typography sx={{ fontWeight: 600, mb: 2 }}>Produto</Typography>
-              <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
-                {["Features", "Pricing", "Changelog"].map((link) => (
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+                {['Features', 'Pricing', 'Changelog'].map((link) => (
                   <Typography
                     key={link}
                     component="a"
@@ -779,9 +779,9 @@ export default function LandingPage() {
                     onClick={handleComingSoon}
                     sx={{
                       color: textSecondary,
-                      textDecoration: "none",
-                      fontSize: "0.9rem",
-                      "&:hover": { color: textPrimary },
+                      textDecoration: 'none',
+                      fontSize: '0.9rem',
+                      '&:hover': { color: textPrimary },
                     }}
                   >
                     {link}
@@ -791,8 +791,8 @@ export default function LandingPage() {
             </Grid>
             <Grid size={{ xs: 12, md: 3 }}>
               <Typography sx={{ fontWeight: 600, mb: 2 }}>Legal</Typography>
-              <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
-                {["Privacidade", "Termos de Uso"].map((link) => (
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+                {['Privacidade', 'Termos de Uso'].map((link) => (
                   <Typography
                     key={link}
                     component="a"
@@ -800,9 +800,9 @@ export default function LandingPage() {
                     onClick={handleComingSoon}
                     sx={{
                       color: textSecondary,
-                      textDecoration: "none",
-                      fontSize: "0.9rem",
-                      "&:hover": { color: textPrimary },
+                      textDecoration: 'none',
+                      fontSize: '0.9rem',
+                      '&:hover': { color: textPrimary },
                     }}
                   >
                     {link}
@@ -815,10 +815,10 @@ export default function LandingPage() {
             sx={{
               borderTop: `1px solid ${alpha(theme.palette.common.white, 0.08)}`,
               pt: 4,
-              textAlign: "center",
+              textAlign: 'center',
             }}
           >
-            <Typography sx={{ color: textSecondary, fontSize: "0.85rem" }}>
+            <Typography sx={{ color: textSecondary, fontSize: '0.85rem' }}>
               &copy 2026 Payroll System. All rights reserved.
             </Typography>
           </Box>
@@ -830,13 +830,13 @@ export default function LandingPage() {
         open={comingSoonOpen}
         autoHideDuration={4000}
         onClose={() => setComingSoonOpen(false)}
-        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
       >
         <Alert
           onClose={() => setComingSoonOpen(false)}
           severity="info"
           variant="filled"
-          sx={{ width: "100%", borderRadius: 2 }}
+          sx={{ width: '100%', borderRadius: 2 }}
         >
           Página em construção! Em breve novidades.
         </Alert>

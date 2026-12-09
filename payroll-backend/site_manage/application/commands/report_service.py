@@ -4,6 +4,8 @@ import logging
 from datetime import datetime
 from decimal import Decimal
 
+from django.utils import timezone
+
 from site_manage.infrastructure.models import Payroll
 
 logger = logging.getLogger(__name__)
@@ -12,35 +14,38 @@ logger = logging.getLogger(__name__)
 class ReportService:
     def generate_monthly_summary(self, company_id, reference_month):
         """
-        Gera um relatório CSV com o resumo das folhas de pagamento de um mês específico.
+        Build a CSV report summarising a given month's payrolls.
         """
         logger.info(
-            f"Iniciando geracao de relatorio CSV para empresa {company_id} e mes {reference_month}"
+            f"Starting CSV report generation for company {company_id} and "
+            f"month {reference_month}"
         )
 
         if not reference_month:
-            logger.error("Mes de referencia nao fornecido")
-            raise ValueError("Mês de referência não fornecido")
+            logger.error("Reference month was not provided")
+            raise ValueError("Reference month was not provided")
 
         try:
             ref_date = datetime.strptime(reference_month, "%m/%Y")
-            now = datetime.now()
-            current_month_start = datetime(now.year, now.month, 1)
+            # T-09: "today" comes from the timezone Django is configured with,
+            # not from the process' local clock. Close to midnight on the 1st,
+            # using `datetime.now()` wrongly allowed (or blocked) a month.
+            today = timezone.localdate()
+            current_month_start = datetime(today.year, today.month, 1)
 
             if ref_date >= current_month_start:
                 logger.warning(
-                    f"Tentativa de gerar relatorio para mes nao encerrado: {reference_month}"
+                    f"Attempt to build a report for a month that has not ended: "
+                    f"{reference_month}"
                 )
-                raise ValueError(
-                    "Relatórios só podem ser gerados para meses encerrados."
-                )
+                raise ValueError("Reports can only be generated for months that have ended.")
         except ValueError as e:
-            if "Relatórios" in str(e):
+            if "Reports can only" in str(e):
                 raise
-            logger.error(f"Erro de formato de data: {e}")
-            raise ValueError("Formato de data inválido. Use MM/YYYY")
+            logger.error(f"Invalid date format: {e}")
+            raise ValueError("Invalid date format. Use MM/YYYY")
 
-        # 1. Buscar dados
+        # 1. Fetch the data
         payrolls = (
             Payroll.objects.filter(
                 provider__company_id=company_id, reference_month=reference_month
@@ -50,37 +55,40 @@ class ReportService:
         )
 
         count = payrolls.count()
-        logger.info(f"Encontrados {count} payrolls para o periodo")
+        logger.info(f"Found {count} payrolls for the period")
 
         if count == 0:
-            logger.warning("Nenhum dado encontrado para o periodo")
+            logger.warning("No data found for the period")
 
-        # 2. Criar Buffer CSV
+        # 2. Build the CSV buffer
+        # NOTE: the ";" delimiter and the comma decimal separator are kept on
+        # purpose - they are what Brazilian Excel expects, a locale concern
+        # rather than a language one.
         output = io.StringIO()
         writer = csv.writer(output, delimiter=";", quoting=csv.QUOTE_MINIMAL)
 
-        # 3. Cabeçalho
+        # 3. Header row
         headers = [
-            "Prestador",
-            "Função",
-            "Mês Ref.",
+            "Provider",
+            "Role",
+            "Reference Month",
             "Status",
-            "Valor Base",
-            "Proventos",
-            "Descontos",
-            "Valor Líquido",
-            "Pago Em",
+            "Base Value",
+            "Earnings",
+            "Discounts",
+            "Net Value",
+            "Paid At",
         ]
         writer.writerow(headers)
 
-        # 4. Dados
+        # 4. Data rows
         total_gross = Decimal("0.00")
         total_earnings = Decimal("0.00")
         total_discounts = Decimal("0.00")
         total_net = Decimal("0.00")
 
         for payroll in payrolls:
-            # Acumular totais
+            # Accumulate the totals
             total_gross += payroll.base_value
             total_earnings += payroll.total_earnings
             total_discounts += payroll.total_discounts
@@ -107,11 +115,11 @@ class ReportService:
                 ]
             )
 
-        # 5. Linha de Totais
+        # 5. Totals row
         writer.writerow([])  # Empty line
         writer.writerow(
             [
-                "TOTAIS",
+                "TOTALS",
                 "",
                 "",
                 "",
@@ -123,7 +131,7 @@ class ReportService:
             ]
         )
 
-        # 6. Retornar Buffer Bytes
+        # 6. Return the bytes buffer
         # Convert StringIO to BytesIO for consistency with previous return type
         bytes_output = io.BytesIO()
         bytes_output.write(output.getvalue().encode("utf-8-sig"))  # BOM for Excel
@@ -132,4 +140,4 @@ class ReportService:
 
     def get_filename(self, reference_month):
         month_str = reference_month.replace("/", "-")
-        return f"relatorio_mensal_{month_str}.csv"
+        return f"monthly_report_{month_str}.csv"

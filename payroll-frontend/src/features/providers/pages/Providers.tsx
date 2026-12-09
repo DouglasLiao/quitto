@@ -1,12 +1,5 @@
 import { useState } from 'react'
-import {
-  Box,
-  Typography,
-  Button,
-  IconButton,
-  Card,
-  Container,
-} from '@mui/material'
+import { Button, IconButton, Card } from '@mui/material'
 import { Add, Edit, Delete } from '@mui/icons-material'
 import { GenericTable, type Column } from 'src/shared/components/table'
 import { SearchField } from 'src/shared/components/search'
@@ -23,6 +16,9 @@ import {
   updateProvider,
 } from 'src/features/providers/api/providerApi'
 import type { Provider } from 'src/shared/types'
+import { queryKeys } from 'src/shared/api/queryKeys'
+import { extractApiError } from 'src/shared/api/apiError'
+import { PageContainer, PageHeader } from 'src/shared/components/layout'
 
 const Providers = () => {
   const [open, setOpen] = useState(false)
@@ -42,7 +38,7 @@ const Providers = () => {
     handlePageChange,
     handleRowsPerPageChange,
   } = usePaginatedListQuery({
-    queryKey: ['providers', searchTerm],
+    queryKey: queryKeys.providers.list(searchTerm),
     queryFn: ({ page, pageSize }) =>
       getProviders({
         page,
@@ -54,39 +50,36 @@ const Providers = () => {
   const createMutation = useMutation({
     mutationFn: createProvider,
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['providers'] })
+      queryClient.invalidateQueries({ queryKey: queryKeys.providers.all })
       handleCloseDialog()
       toast.success('Colaborador criado com sucesso')
     },
-    onError: (error: any) => {
-      const message =
-        error.response?.data?.detail ||
-        error.response?.data?.[0] ||
-        (Array.isArray(error.response?.data)
-          ? error.response?.data[0]
-          : null) ||
-        'Erro ao criar colaborador'
-      toast.error(message)
-    },
+    // extractApiError lê o envelope unificado do backend; o encadeamento
+    // manual de fallbacks que existia aqui não cobria `error.field_errors`
+    // e perdia a mensagem real em erros de validação (F-08).
+    onError: (error) => toast.error(extractApiError(error)),
   })
 
   const updateMutation = useMutation({
     mutationFn: ({ id, data }: { id: number; data: Partial<Provider> }) =>
       updateProvider(id, data),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['providers'] })
+      queryClient.invalidateQueries({ queryKey: queryKeys.providers.all })
       handleCloseDialog()
       toast.success('Colaborador atualizado com sucesso')
     },
-    onError: () => toast.error('Erro ao atualizar colaborador'),
+    onError: (error) => toast.error(extractApiError(error)),
   })
 
   const deleteMutation = useMutation({
     mutationFn: deleteProvider,
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['providers'] })
+      queryClient.invalidateQueries({ queryKey: queryKeys.providers.all })
       toast.success('Colaborador removido')
     },
+    // Antes não havia onError: uma remoção recusada pelo backend falhava em
+    // silêncio e o usuário via a linha continuar na tabela sem explicação.
+    onError: (error) => toast.error(extractApiError(error)),
   })
 
   const handleSubmit = (data: ProviderFormInputs) => {
@@ -126,45 +119,40 @@ const Providers = () => {
   }
 
   const rawList: Provider[] =
-    (providersData as any)?.results ||
+    providersData?.results ??
     (Array.isArray(providersData) ? providersData : [])
 
-  const listCount = (providersData as any)?.count || rawList.length
+  const listCount = providersData?.count ?? rawList.length
 
   const isSubmitting = createMutation.isPending || updateMutation.isPending
 
   return (
-    <Container maxWidth="xl" sx={{ py: 2 }}>
+    <PageContainer>
       {confirmDialog}
-      <Box
-        sx={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          mb: 3,
-          flexWrap: 'wrap',
-          gap: 2,
-        }}
-      >
-        <Typography variant="h4">Colaboradores</Typography>
-        <Button
-          variant="contained"
-          startIcon={<Add />}
-          onClick={handleOpenCreateDialog}
-        >
-          Adicionar Colaborador
-        </Button>
-      </Box>
-
-      <Box sx={{ mb: 2 }}>
-        <SearchField
-          onSearch={(val) => {
-            setSearchTerm(val)
-            resetPage()
-          }}
-          placeholder="Buscar por nome ou cargo..."
-          width={300}
-        />
-      </Box>
+      <PageHeader
+        title="Colaboradores"
+        subtitle="Cadastro dos prestadores e seus dados de pagamento"
+        actions={
+          <>
+            <SearchField
+              onSearch={(val) => {
+                setSearchTerm(val)
+                resetPage()
+              }}
+              placeholder="Buscar por nome ou cargo..."
+              ariaLabel="Buscar colaborador por nome ou cargo"
+              width={300}
+            />
+            <Button
+              variant="contained"
+              startIcon={<Add />}
+              onClick={handleOpenCreateDialog}
+            >
+              Adicionar Colaborador
+            </Button>
+          </>
+        }
+      />
 
       <Card sx={{ p: 2 }}>
         <GenericTable<Provider>
@@ -201,12 +189,17 @@ const Providers = () => {
                 align: 'right',
                 render: (p) => (
                   <>
-                    <IconButton size="small" onClick={() => handleEdit(p)}>
+                    <IconButton
+                      size="small"
+                      aria-label={`Editar ${p.name}`}
+                      onClick={() => handleEdit(p)}
+                    >
                       <Edit />
                     </IconButton>
                     <IconButton
                       size="small"
                       color="error"
+                      aria-label={`Excluir ${p.name}`}
                       onClick={() => handleDelete(p.id)}
                     >
                       <Delete />
@@ -226,7 +219,7 @@ const Providers = () => {
         onSubmit={handleSubmit}
         isSubmitting={isSubmitting}
       />
-    </Container>
+    </PageContainer>
   )
 }
 

@@ -1,11 +1,4 @@
-import {
-  Grid,
-  Card,
-  CardContent,
-  Typography,
-  Box,
-  CircularProgress,
-} from '@mui/material'
+import { Grid, Card, CardContent, Typography, Box } from '@mui/material'
 import {
   Business,
   People,
@@ -15,30 +8,32 @@ import {
 } from '@mui/icons-material'
 import { useQuery } from '@tanstack/react-query'
 import { getSuperAdminStats } from 'src/features/admin/api/superAdminApi'
+import { queryKeys } from 'src/shared/api/queryKeys'
+import { extractApiError } from 'src/shared/api/apiError'
+import { PageContainer, PageHeader } from 'src/shared/components/layout'
+import { ErrorState, LoadingState } from 'src/shared/components/feedback'
 
 const Overview = () => {
   const {
     data: stats,
     isLoading,
     error,
+    refetch,
   } = useQuery({
-    queryKey: ['superAdminStats'],
+    queryKey: queryKeys.superAdmin.stats(),
     queryFn: getSuperAdminStats,
   })
 
   if (isLoading) {
-    return (
-      <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
-        <CircularProgress />
-      </Box>
-    )
+    return <LoadingState label="Carregando estatísticas gerais" />
   }
 
   if (error) {
     return (
-      <Box sx={{ p: 4 }}>
-        <Typography color="error">Erro ao carregar estatísticas.</Typography>
-      </Box>
+      <ErrorState
+        message={extractApiError(error, 'Erro ao carregar estatísticas.')}
+        onRetry={refetch}
+      />
     )
   }
 
@@ -79,10 +74,11 @@ const Overview = () => {
   ]
 
   return (
-    <Box>
-      <Typography variant="h4" sx={{ mb: 4, fontWeight: 'bold' }}>
-        Visão Geral - Super Admin
-      </Typography>
+    <PageContainer>
+      <PageHeader
+        title="Visão Geral"
+        subtitle="Super Admin — indicadores consolidados da plataforma"
+      />
 
       <Grid container spacing={3}>
         {statCards.map((card, index) => (
@@ -127,7 +123,7 @@ const Overview = () => {
           </Grid>
         ))}
       </Grid>
-    </Box>
+    </PageContainer>
   )
 }
 

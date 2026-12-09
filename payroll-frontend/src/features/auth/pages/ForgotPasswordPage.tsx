@@ -42,115 +42,107 @@ const ForgotPasswordPage = () => {
         Recuperar Senha
       </Typography>
 
-            {success ? (
-              <Box sx={{ width: '100%', textAlign: 'center' }}>
-                <Alert severity="success" sx={{ mb: 3, mt: 2 }}>
-                  Se o email estiver cadastrado, enviamos as instruções para
-                  você.
-                </Alert>
-                <Typography
-                  variant="body2"
-                  color="text.secondary"
-                  sx={{ mb: 3 }}
-                >
-                  Verifique sua caixa de entrada (e spam).
-                </Typography>
-                <GradientButton
-                  component={Link}
-                  to="/login"
-                  variant="contained"
-                  fullWidth
-                  size="large"
-                  sx={{ py: 1.5, fontSize: '1rem', fontWeight: 600 }}
-                >
-                  Voltar para Login
-                </GradientButton>
-              </Box>
-            ) : (
-              <Box
-                component="form"
-                onSubmit={handleSubmit}
-                sx={{ width: '100%', mt: 1 }}
-              >
-                <Typography
-                  variant="body2"
-                  color="text.secondary"
-                  sx={{ mb: 3, textAlign: 'center' }}
-                >
-                  Digite seu email abaixo e enviaremos um link seguro para você
-                  redefinir sua senha.
-                </Typography>
+      {success ? (
+        <Box sx={{ width: '100%', textAlign: 'center' }}>
+          <Alert severity="success" sx={{ mb: 3, mt: 2 }}>
+            Se o email estiver cadastrado, enviamos as instruções para você.
+          </Alert>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+            Verifique sua caixa de entrada (e spam).
+          </Typography>
+          <GradientButton
+            component={Link}
+            to="/login"
+            variant="contained"
+            fullWidth
+            size="large"
+            sx={{ py: 1.5, fontSize: '1rem', fontWeight: 600 }}
+          >
+            Voltar para Login
+          </GradientButton>
+        </Box>
+      ) : (
+        <Box
+          component="form"
+          onSubmit={handleSubmit}
+          sx={{ width: '100%', mt: 1 }}
+        >
+          <Typography
+            variant="body2"
+            color="text.secondary"
+            sx={{ mb: 3, textAlign: 'center' }}
+          >
+            Digite seu email abaixo e enviaremos um link seguro para você
+            redefinir sua senha.
+          </Typography>
 
-                {resetMutation.isError && (
-                  <Alert severity="error" sx={{ mb: 2 }}>
-                    {extractApiError(resetMutation.error)}
-                  </Alert>
-                )}
+          {resetMutation.isError && (
+            <Alert severity="error" sx={{ mb: 2 }}>
+              {extractApiError(resetMutation.error)}
+            </Alert>
+          )}
 
-                <TextField
-                  margin="normal"
-                  required
-                  fullWidth
-                  id="email"
-                  label="Endereço de Email"
-                  name="email"
-                  autoComplete="email"
-                  autoFocus
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  disabled={resetMutation.isPending}
-                  sx={{
-                    mb: 3,
-                    '& .MuiOutlinedInput-root': {
-                      backgroundColor: alpha(
-                        theme.palette.background.paper,
-                        0.9
-                      ),
-                      '& fieldset': {
-                        borderColor: alpha(theme.palette.common.black, 0.23),
-                      },
-                      '&:hover fieldset': {
-                        borderColor: alpha(theme.palette.common.black, 0.5),
-                      },
-                      '&.Mui-focused fieldset': {
-                        borderColor: theme.palette.primary.main,
-                      },
-                    },
-                  }}
-                />
+          <TextField
+            margin="normal"
+            required
+            fullWidth
+            id="email"
+            label="Endereço de Email"
+            name="email"
+            autoComplete="email"
+            autoFocus
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            disabled={resetMutation.isPending}
+            sx={{
+              mb: 3,
+              '& .MuiOutlinedInput-root': {
+                backgroundColor: alpha(theme.palette.background.paper, 0.9),
+                '& fieldset': {
+                  borderColor: alpha(theme.palette.common.black, 0.23),
+                },
+                '&:hover fieldset': {
+                  borderColor: alpha(theme.palette.common.black, 0.5),
+                },
+                '&.Mui-focused fieldset': {
+                  borderColor: theme.palette.primary.main,
+                },
+              },
+            }}
+          />
 
-                <GradientButton
-                  type="submit"
-                  fullWidth
-                  variant="contained"
-                  size="large"
-                  disabled={resetMutation.isPending}
-                  sx={{ py: 1.5, fontSize: '1rem', fontWeight: 600 }}
-                >
-                  {resetMutation.isPending
-                    ? 'Enviando...'
-                    : 'Enviar Link de Recuperação'}
-                </GradientButton>
+          <GradientButton
+            type="submit"
+            fullWidth
+            variant="contained"
+            size="large"
+            disabled={resetMutation.isPending}
+            sx={{ py: 1.5, fontSize: '1rem', fontWeight: 600 }}
+          >
+            {resetMutation.isPending
+              ? 'Enviando...'
+              : 'Enviar Link de Recuperação'}
+          </GradientButton>
 
-                <Box sx={{ textAlign: 'center', mt: 3 }}>
-                  <MuiLink
-                    component={Link}
-                    to="/login"
-                    variant="body2"
-                    sx={{
-                      color: theme.palette.primary.main,
-                      textDecoration: 'none',
-                      fontWeight: 600,
-                      '&:hover': {
-                        textDecoration: 'underline',
-                      },
-                    }}
-                  >
-                    Voltar para Login
-                  </MuiLink>
-                </Box>
-              </Box>
-            )}
+          <Box sx={{ textAlign: 'center', mt: 3 }}>
+            <MuiLink
+              component={Link}
+              to="/login"
+              variant="body2"
+              sx={{
+                color: theme.palette.primary.main,
+                textDecoration: 'none',
+                fontWeight: 600,
+                '&:hover': {
+                  textDecoration: 'underline',
+                },
+              }}
+            >
+              Voltar para Login
+            </MuiLink>
+          </Box>
+        </Box>
+      )}
     </AuthCard>
   )
 }

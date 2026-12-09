@@ -64,8 +64,11 @@ export interface BulkVTFareResult {
 export const bulkUpdateVTFare = async (
   vtFare: string
 ): Promise<BulkVTFareResult> => {
-  const { data } = await api.post<BulkVTFareResult>('/providers/bulk-vt-fare/', {
-    vt_fare: vtFare,
-  })
+  const { data } = await api.post<BulkVTFareResult>(
+    '/providers/bulk-vt-fare/',
+    {
+      vt_fare: vtFare,
+    }
+  )
   return data
 }

@@ -9,7 +9,10 @@ import {
 } from '@mui/material'
 import ReactApexChart from 'react-apexcharts'
 
-import { getChartColors, getBaseChartOptions } from 'src/shared/utils/chartHelpers'
+import {
+  getChartColors,
+  getBaseChartOptions,
+} from 'src/shared/utils/chartHelpers'
 import { formatCurrency } from 'src/shared/utils/formatters'
 import { getLastNMonthsFromData } from 'src/shared/utils/dashboardCalculations'
 import type { EnhancedDashboardStats, ChartPeriod } from 'src/shared/types'

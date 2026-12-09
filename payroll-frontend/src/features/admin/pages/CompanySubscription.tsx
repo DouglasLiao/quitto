@@ -14,12 +14,8 @@ import {
   Card,
   CardContent,
   Alert,
-  CircularProgress,
 } from '@mui/material'
-import {
-  ArrowBack as ArrowBackIcon,
-  CheckCircle as CheckCircleIcon,
-} from '@mui/icons-material'
+import { CheckCircle as CheckCircleIcon } from '@mui/icons-material'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useToast } from 'src/shared/hooks/useToast'
 import {
@@ -28,6 +24,10 @@ import {
   getCompany,
 } from 'src/features/admin/api/superAdminApi'
 import { CustomMenuItem } from 'src/shared/components/menu'
+import { queryKeys } from 'src/shared/api/queryKeys'
+import { extractApiError } from 'src/shared/api/apiError'
+import { PageContainer, PageHeader } from 'src/shared/components/layout'
+import { ErrorState, LoadingState } from 'src/shared/components/feedback'
 
 const CompanySubscription = () => {
   const { id } = useParams()
@@ -43,14 +43,14 @@ const CompanySubscription = () => {
 
   // Fetch Company Info
   const { data: company, isLoading: isLoadingCompany } = useQuery({
-    queryKey: ['company', companyId],
+    queryKey: queryKeys.companies.detail(companyId),
     queryFn: () => getCompany(companyId),
     enabled: !!companyId,
   })
 
   // Fetch Subscription
   const { data: subscription, isLoading: isLoadingSub } = useQuery({
-    queryKey: ['subscription', companyId],
+    queryKey: queryKeys.subscriptions.detail(companyId),
     queryFn: () => getSubscription(companyId),
     enabled: !!companyId,
   })
@@ -84,10 +84,12 @@ const CompanySubscription = () => {
       ),
     onSuccess: () => {
       toast.success('Assinatura atualizada com sucesso!')
-      queryClient.invalidateQueries({ queryKey: ['subscription', companyId] })
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.subscriptions.detail(companyId),
+      })
     },
-    onError: () => {
-      toast.error('Erro ao atualizar assinatura.')
+    onError: (error) => {
+      toast.error(extractApiError(error, 'Erro ao atualizar assinatura.'))
     },
   })
 
@@ -100,34 +102,21 @@ const CompanySubscription = () => {
   }
 
   if (isLoadingCompany || isLoadingSub) {
-    return (
-      <Box sx={{ p: 4, display: 'flex', justifyContent: 'center' }}>
-        <CircularProgress />
-      </Box>
-    )
+    return <LoadingState label="Carregando assinatura da empresa" />
   }
 
   if (!company) {
-    return (
-      <Box sx={{ p: 4 }}>
-        <Typography color="error">Empresa não encontrada.</Typography>
-      </Box>
-    )
+    return <ErrorState message="Empresa não encontrada." />
   }
 
   return (
-    <Box>
-      <Box sx={{ mb: 4, display: 'flex', alignItems: 'center', gap: 2 }}>
-        <Button
-          startIcon={<ArrowBackIcon />}
-          onClick={() => navigate('/super-admin/companies')}
-        >
-          Voltar
-        </Button>
-        <Typography variant="h4" fontWeight="bold">
-          Assinatura de: {company.name}
-        </Typography>
-      </Box>
+    <PageContainer>
+      <PageHeader
+        title="Assinatura"
+        subtitle={company.name}
+        onBack={() => navigate('/super-admin/companies')}
+        backLabel="Voltar para Empresas"
+      />
 
       <Grid container spacing={3}>
         <Grid size={{ xs: 12, md: 6 }}>
@@ -250,7 +239,7 @@ const CompanySubscription = () => {
                   label="Nova Data de Vencimento"
                   type="date"
                   fullWidth
-                  InputLabelProps={{ shrink: true }}
+                  slotProps={{ inputLabel: { shrink: true } }}
                   value={formData.end_date}
                   onChange={(e) =>
                     setFormData({ ...formData, end_date: e.target.value })
@@ -273,7 +262,7 @@ const CompanySubscription = () => {
           </Paper>
         </Grid>
       </Grid>
-    </Box>
+    </PageContainer>
   )
 }
 

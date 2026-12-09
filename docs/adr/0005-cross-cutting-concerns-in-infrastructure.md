@@ -1,45 +1,46 @@
-# 0005 — Concerns transversais vivem em `infrastructure/`
+# 0005 — Cross-cutting concerns live in `infrastructure/`
 
-- **Status:** Aceito
-- **Data:** 2026-12-07
+- **Status:** Accepted
+- **Date:** 2026-12-07
 
-## Contexto
+## Context
 
-O app `site_manage` mantinha concerns transversais (autenticação, paginação,
-permissões, signals) soltos na raiz do app, misturados com a configuração do
-app. Isso contrariava a estrutura em camadas do ADR 0001, onde detalhes técnicos
-de framework pertencem à camada de infraestrutura.
+The `site_manage` app kept its cross-cutting concerns (authentication,
+pagination, permissions, signals) loose at the app root, mixed in with the app's
+configuration. That contradicted the layered structure of ADR 0001, where
+technical framework detail belongs to the infrastructure layer.
 
-## Decisão
+## Decision
 
-Concerns transversais passam a residir em `site_manage/infrastructure/`:
+Cross-cutting concerns now live in `site_manage/infrastructure/`:
 
-- `authentication.py` — `JWTCookieAuthentication` (lê o JWT de cookie e header).
+- `authentication.py` — `JWTCookieAuthentication` (reads the JWT from a cookie
+  and from the header).
 - `pagination.py` — `CustomPageNumberPagination`.
-- `permissions.py` — classes de permissão do DRF.
+- `permissions.py` — the DRF permission classes.
 
-> **Atualização (follow-up):** `signals.py` foi **removido**. Era um receiver
-> órfão (recalculava folhas DRAFT ao salvar um Provider) nunca registrado em
-> `AppConfig.ready()`. Optou-se por apagar o código morto em vez de registrá-lo;
-> o recálculo continua explícito via endpoint.
+> **Update (follow-up):** `signals.py` was **removed**. It held an orphaned
+> receiver (which recalculated DRAFT payrolls when a Provider was saved) that was
+> never registered in `AppConfig.ready()`. The dead code was deleted rather than
+> registered; recalculation stays explicit, through the endpoint.
 
-As strings de caminho pontilhado em `core/settings.py` foram atualizadas (ex.:
-`DEFAULT_PAGINATION_CLASS` e a classe de autenticação apontam para
-`site_manage.infrastructure.*`), e todos os importadores foram ajustados.
+The dotted-path strings in `core/settings.py` were updated (e.g.
+`DEFAULT_PAGINATION_CLASS` and the authentication class now point at
+`site_manage.infrastructure.*`), and every importer was adjusted.
 
-## Consequências
+## Consequences
 
-- A raiz do app fica enxuta; detalhes de framework ficam concentrados na camada
-  de infraestrutura, coerente com o ADR 0001.
-- Mover esses arquivos exige atualizar settings e importadores em conjunto —
-  caminhos pontilhados em settings são acoplamento por string e não são
-  verificados pelo type checker.
-- O `signals.py` órfão (receiver não registrado em `AppConfig.ready()`) foi
-  removido num follow-up posterior; ver nota acima.
+- The app root stays lean; framework detail is concentrated in the
+  infrastructure layer, consistent with ADR 0001.
+- Moving these files requires updating settings and importers together — dotted
+  paths in settings are string-based coupling and are not checked by the type
+  checker.
+- The orphaned `signals.py` (a receiver never registered in
+  `AppConfig.ready()`) was removed in a later follow-up; see the note above.
 
-## Alternativas consideradas
+## Alternatives considered
 
-- **Manter os concerns na raiz do app:** rejeitado; inconsistente com a camada
-  de infraestrutura.
-- **Criar um app separado para concerns compartilhados:** rejeitado; esses
-  concerns são específicos de `site_manage`, não globais.
+- **Keeping the concerns at the app root:** rejected; inconsistent with the
+  infrastructure layer.
+- **Creating a separate app for shared concerns:** rejected; these concerns are
+  specific to `site_manage`, not global.

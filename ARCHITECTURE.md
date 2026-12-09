@@ -1,107 +1,131 @@
-# Arquitetura — Quitto (Folha de Pagamento PJ)
+# Architecture — Quitto (PJ Payroll)
 
-Este documento é a visão geral da arquitetura do monorepo **Quitto**. Para o
-mapa de funcionalidades e fluxos de negócio, ver
-[`FLUXO_E_FEATURES.md`](FLUXO_E_FEATURES.md) e [`README.md`](README.md). Para as
-decisões que levaram a esta estrutura, ver os
+This document is the architectural overview of the **Quitto** monorepo. For the
+feature map and the business flows, see
+[`FLOW_AND_FEATURES.md`](FLOW_AND_FEATURES.md) and [`README.md`](README.md). For
+the decisions that led to this structure, see the
 [ADRs](docs/adr/README.md).
 
-## Visão geral do monorepo
+## Monorepo overview
 
-O repositório é um monorepo que isola responsabilidades por pilar:
+The repository is a monorepo that isolates responsibilities per pillar:
 
 ```
 quitto/
-├── payroll-backend/          # API Django REST Framework (Python)
-├── payroll-frontend/         # Aplicação React + Vite + TypeScript
+├── payroll-backend/          # Django REST Framework API (Python)
+├── payroll-frontend/         # React + Vite + TypeScript application
 ├── payroll-landing-page/     # Landing page
-├── payroll-design-system/    # Design system compartilhado (@payroll/design-system)
+├── payroll-design-system/    # Shared design system (@payroll/design-system)
 ├── payroll-nginx/            # Reverse proxy (nginx.conf)
-├── docker-compose.yml        # Orquestração dos serviços
+├── docker-compose.yml        # Service orchestration
 ├── Makefile
 └── docs/adr/                 # Architecture Decision Records
 ```
 
 ## Backend (`payroll-backend`)
 
-Django REST Framework organizado por apps. Apps com regra de negócio relevante
-seguem camadas (Clean Architecture / DDD + CQRS); apps triviais permanecem flat.
+Django REST Framework organized by app. Apps with meaningful business rules are
+layered (Clean Architecture / DDD + CQRS); trivial apps stay flat.
 
-Apps: `users`, `site_manage`, `app_emails`, `core` (config do projeto) e
-`utils` (helpers compartilhados).
+Apps: `users`, `site_manage`, `app_emails`, `core` (project configuration) and
+`utils` (shared helpers).
 
-### Diagrama de camadas por app (apps com regra de negócio)
+### Per-app layer diagram (apps with business rules)
 
 ```
-site_manage/                     # app em camadas (exemplo completo)
-├── models.py                    # shim: re-export de infrastructure/models.py (ADR 0002)
-├── apps.py                      # AppConfig.ready() importa infrastructure.models
+site_manage/                     # layered app (the complete example)
+├── models.py                    # shim: re-exports infrastructure/models.py (ADR 0002)
+├── apps.py                      # AppConfig.ready() imports infrastructure.models
 ├── admin.py
-├── api/                         # entrega HTTP
+├── api/                         # HTTP delivery
 │   ├── views.py
 │   ├── serializers.py
 │   └── urls.py
-├── application/                 # orquestração (CQRS)
-│   ├── commands/                # escritas: payroll/report/csv/excel/email services
-│   └── queries/                 # leituras: selectors.py
-├── domain/                      # lógica pura — SÓ quando existe (ADR 0001)
+├── application/                 # orchestration (CQRS)
+│   ├── commands/                # writes: payroll/report/csv/excel/email services
+│   └── queries/                 # reads: selectors.py
+├── domain/                      # pure logic — ONLY when it exists (ADR 0001)
 │   └── payroll_calculator.py
-├── infrastructure/              # detalhes técnicos (ADR 0005)
-│   ├── models.py                # modelos ORM reais
+├── infrastructure/              # technical detail (ADR 0005)
+│   ├── models.py                # the real ORM models
 │   ├── authentication.py        # JWTCookieAuthentication
 │   ├── pagination.py
 │   └── permissions.py
 ├── management/commands/
-│   └── populate_db.py           # seeder único (ADR 0004)
+│   └── populate_db.py           # the single seeder (ADR 0004)
 ├── migrations/
-└── tests/                       # pacote de testes (ADR 0003)
+└── tests/                       # test package (ADR 0003)
 
-users/                           # app em camadas, SEM domain/ (não há lógica de domínio)
-├── models.py                    # shim de re-export (ADR 0002)
+users/                           # layered app, WITHOUT domain/ (no domain logic)
+├── models.py                    # re-export shim (ADR 0002)
 ├── api/            (views, serializers, urls, permissions)
 ├── application/    (commands/, queries/)
 ├── infrastructure/ (models.py)
 └── tests/
 
-app_emails/                      # app trivial: permanece FLAT (ADR 0001)
+app_emails/                      # trivial app: stays FLAT (ADR 0001)
 ├── models.py  services.py  views.py  admin.py  tests.py  migrations/
 
-utils/                           # pacote de helpers compartilhados (não é app em camadas)
+utils/                           # shared helper package (not a layered app)
 └── redis_publisher.py
 
-core/                            # configuração do projeto Django
+core/                            # Django project configuration
 └── settings.py  urls.py  asgi.py  wsgi.py
 ```
 
-### Convenções do backend
+### Backend conventions
 
-- **Camadas (apps com negócio):** `api/` (HTTP) → `application/` (`commands/`
-  escritas, `queries/` leituras — CQRS) → `domain/` (negócio puro, só quando
-  existe) → `infrastructure/` (ORM + concerns transversais).
-- **`domain/` é condicional:** existe apenas quando há lógica de domínio real
-  (ex.: `site_manage/domain/payroll_calculator.py`). `users` não tem `domain/`.
-- **`models.py` é shim de re-export** sobre `infrastructure/models.py`, com
-  imports explícitos + `__all__`, preservando o `app_label` do Django (ADR 0002).
-- **Apps triviais permanecem flat** por decisão explícita (`app_emails`) —
-  layering um app quase vazio seria over-engineering (ADR 0001).
-- **`utils/`** é pacote de helpers compartilhados, não um app em camadas.
-- **Concerns transversais** (auth, paginação, permissões) vivem em
-  `infrastructure/`; caminhos pontilhados em `core/settings.py` apontam para lá
+- **Layers (apps with business rules):** `api/` (HTTP) → `application/`
+  (`commands/` writes, `queries/` reads — CQRS) → `domain/` (pure business
+  logic, only when it exists) → `infrastructure/` (ORM + cross-cutting
+  concerns).
+- **`domain/` is conditional:** it exists only where there is real domain logic
+  (e.g. `site_manage/domain/payroll_calculator.py`). `users` has no `domain/`.
+- **`models.py` is a re-export shim** over `infrastructure/models.py`, with
+  explicit imports plus `__all__`, preserving Django's `app_label` (ADR 0002).
+- **Trivial apps stay flat** by explicit decision (`app_emails`) — layering an
+  almost empty app would be over-engineering (ADR 0001).
+- **`utils/`** is a shared helper package, not a layered app.
+- **Cross-cutting concerns** (auth, pagination, permissions) live in
+  `infrastructure/`; the dotted paths in `core/settings.py` point there
   (ADR 0005).
-- **Testes** vivem só no pacote `tests/` de cada app; sem `tests.py` sombreador
+- **Tests** live only in each app's `tests/` package; no shadowing `tests.py`
   (ADR 0003).
-- **Seeding** só via `manage.py populate_db` (ADR 0004).
+- **Seeding** only via `manage.py populate_db` (ADR 0004).
+- **Whoever owns the model owns the write.** The payroll configuration views and
+  service live in `site_manage`, not in `users`, even though they serve URLs
+  under `/users/` — `users/api/urls.py` includes
+  `site_manage/api/config_urls.py` (ADR 0009).
+- **The dependency between the domain apps runs one way only:**
+  `site_manage` → `users`. The domain and application layers of `users` **do not
+  import `site_manage`**; whatever they need from the other app is **injected**
+  by the API layer, always through the public `integration` interface and with a
+  top-level import. The suite enforces this with AST-based locks (ADR 0009).
+- **Selectors do not write.** Guaranteeing that configuration data exists is the
+  job of a data migration and of the seeder, never of a `GET` (ADR 0009).
+- **Payroll ordering is chronological, via a derived field.**
+  `Payroll.reference_date` (internal, indexed) does the ordering;
+  `reference_month` (`"MM/YYYY"`) remains the public field and the uniqueness
+  key (ADR 0008).
+- **Always use Django's timezone for dates** (`timezone.localdate()` /
+  `localtime()` / `now()`), never `datetime.now()`: the project runs with
+  `USE_TZ=True` and `TIME_ZONE="America/Sao_Paulo"` in UTC containers. A test
+  scans production code to guard against the regression.
+- **Requirements split per environment:**
+  `requirements/{base,development,production}.txt`, with pinned versions. Test
+  and lint tooling does not enter the production image; the `requirements.txt`
+  at the backend root is only a compatibility shim.
 
 ## Frontend (`payroll-frontend/src`)
 
-Organização **feature-first**: cada feature co-localiza sua `api/`,
-`components/`, `hooks/` e `pages/`; o que é genérico vive em `shared/`.
+A **feature-first** layout: each feature co-locates its `api/`, `components/`,
+`hooks/` and `pages/`; anything generic lives in `shared/`.
 
-### Diagrama feature-first
+### Feature-first diagram
 
 ```
 src/
-├── App.tsx  main.tsx  App.css  index.css      # entradas na raiz
+├── App.tsx  main.tsx  App.css  index.css      # entry points at the root
 ├── features/
 │   ├── auth/         api/  context/  pages/
 │   ├── dashboard/    api/  components/  hooks/  pages/
@@ -111,8 +135,8 @@ src/
 │   ├── reports/      pages/
 │   └── settings/     pages/
 └── shared/
-    ├── api/          client.ts            # instância base do axios
-    ├── components/   buttons/ dialogs/ table/ routing/ ... (UI genérica)
+    ├── api/          client.ts            # the base axios instance
+    ├── components/   buttons/ dialogs/ table/ routing/ ... (generic UI)
     ├── contexts/     ThemeContext.tsx
     ├── hooks/        useToast.ts
     ├── layouts/      MainLayout.tsx
@@ -121,45 +145,77 @@ src/
     └── utils/        formatters, validators, calendarUtils, ...
 ```
 
-### Convenções do frontend
+### Frontend conventions
 
-- **Feature-first:** código de uma feature fica junto em
-  `src/features/<feature>/`; o genuinamente compartilhado vai para `src/shared/`.
-- **Imports via path alias** `src/...` do TypeScript.
-- **Instância base de API:** `src/shared/api/client.ts`; cada feature tem seu
-  `api/` com os clients específicos (ex.: `features/dashboard/api/dashboardApi.ts`).
-- **Prefixo `use*` só para React hooks reais.** Um cálculo puro antes nomeado
-  `usePayrollCalculations` foi renomeado para `calculatePayroll` em
+- **Feature-first:** a feature's code stays together in
+  `src/features/<feature>/`; what is genuinely shared goes to `src/shared/`.
+- **Imports through the TypeScript path alias** `src/...`.
+- **Base API instance:** `src/shared/api/client.ts`; each feature has its own
+  `api/` with the specific clients (e.g.
+  `features/dashboard/api/dashboardApi.ts`).
+- **The `use*` prefix is for real React hooks only.** A pure calculation
+  formerly named `usePayrollCalculations` was renamed to `calculatePayroll` in
   `features/payroll/calculations/payrollCalculations.ts` (ADR 0006).
 
-## Decisões arquiteturais (ADRs)
+## Architectural decisions (ADRs)
 
-As decisões que moldaram esta estrutura estão em [`docs/adr/`](docs/adr/README.md):
+The decisions that shaped this structure live in
+[`docs/adr/`](docs/adr/README.md):
 
-- 0001 — Estrutura em camadas do backend
-- 0002 — `models.py` como shim de re-export
-- 0003 — Organização de testes
-- 0004 — Seeder único via management command
-- 0005 — Concerns transversais em `infrastructure/`
-- 0006 — Frontend feature-first
-- 0007 — Token de reset cifrado para o worker de e-mail
+- 0001 — Backend layered structure
+- 0002 — `models.py` as a re-export shim
+- 0003 — Test organization
+- 0004 — A single seeder via management command
+- 0005 — Cross-cutting concerns in `infrastructure/`
+- 0006 — Feature-first frontend
+- 0007 — Encrypted reset token for the e-mail worker
+- 0008 — Chronological ordering via a derived field
+- 0009 — Domain boundary between `users` and `site_manage`, and the direction of
+  the dependency
 
 ## Known issues / follow-ups
 
-Problemas conhecidos aflorados durante o refactor estrutural. Todos já
-**resolvidos** nos follow-ups de segurança; registro mantido para histórico.
+Known problems surfaced during the structural refactor. All of them are already
+**resolved** in the security follow-ups; the record is kept for history.
 
-- **`site_manage/infrastructure/signals.py` órfão.** ✅ Resolvido: o receiver
-  `update_draft_payrolls_on_provider_change` nunca era registrado em
-  `AppConfig.ready()`. Optou-se por remover o código morto (ADR 0005, nota de
-  follow-up); o recálculo continua explícito via endpoint.
+- **Orphaned `site_manage/infrastructure/signals.py`.** ✅ Resolved: the
+  `update_draft_payrolls_on_provider_change` receiver was never registered in
+  `AppConfig.ready()`. The dead code was removed (ADR 0005, follow-up note);
+  recalculation stays explicit, through the endpoint.
 - **`tests/test_config_integration.py::test_get_configuration` (`4 != 1`).**
-  ✅ Resolvido: a resposta do endpoint é **paginada** (`{count, next, previous,
-  results}` = 4 chaves), e o teste lia `len(response.data)` sobre o envelope em
-  vez de `results`. O selector `payroll_config_list(company_id=...)` sempre
-  filtrou corretamente; a correção foi no teste.
-- **Token de reset vs. worker de e-mail.** ✅ Resolvido: ver ADR 0007 — o token
-  bruto é cifrado (Fernet) e só o ciphertext trafega no evento Redis; o banco
-  continua guardando apenas o hash.
-- **Recibo para SUPER_ADMIN.** ✅ Decidido: deny-by-default (um SUPER_ADMIN sem
-  empresa recebe 404), travado por teste de regressão.
+  ✅ Resolved: the endpoint's response is **paginated** (`{count, next,
+  previous, results}` = 4 keys), and the test read `len(response.data)` over the
+  envelope instead of `results`. The selector
+  `payroll_config_list(company_id=...)` always filtered correctly; the fix was
+  in the test.
+- **Reset token vs. the e-mail worker.** ✅ Resolved: see ADR 0007 — the raw
+  token is encrypted (Fernet) and only the ciphertext travels in the Redis
+  event; the database still stores only the hash.
+- **Receipts for SUPER_ADMIN.** ✅ Decided: deny-by-default (a SUPER_ADMIN with
+  no company gets a 404), locked by a regression test.
+
+### Surfaced in the F1–F3 refactor (2026-12-09)
+
+Resolved:
+
+- **The dev stack would not start.** ✅ `docker-compose.yml` did not pass
+  `SECRET_KEY`; it now fails with an actionable message when it is missing, and
+  `DEBUG` has a development default (with `DEBUG=0` the settings required
+  `ALLOWED_HOSTS` and turned on `SECURE_SSL_REDIRECT`, which made the HTTP
+  gateway unusable).
+- **Payroll listings out of order at a year boundary.** ✅ ADR 0008.
+- **A `GET` that wrote to the database.** ✅ ADR 0009.
+- **Exception text leaking in 500 responses.** ✅ The `except Exception` blocks
+  in the export/report/e-mail views were narrowed to the domain error; any other
+  exception propagates to `core.exceptions.custom_exception_handler`, which logs
+  it with `exc_info` and returns the standard envelope with no internal detail.
+- **Naive dates with `USE_TZ=True`.** ✅ See the conventions above.
+
+**Open, recorded in characterization tests and awaiting a business decision**
+(detail in [`TASK_TRACKER.md`](TASK_TRACKER.md), N-1 to N-6): the night-shift
+premium pays the whole hour at 1.2× instead of a 20% premium; the business-day
+proportionality for mid-month hiring diverges from the docstring and changes the
+transport voucher; a provider without a transport voucher still loses
+R$ 4.60/month; supplying a hiring date on a payroll whose advance is already
+paid returns a 500; and `POST /users/payroll-configs/` is unreachable by
+construction.

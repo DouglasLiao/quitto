@@ -35,15 +35,15 @@ _STATUS_CODE = {
 }
 
 _DEFAULT_MESSAGE = {
-    "validation_error": "Dados inválidos.",
-    "not_authenticated": "Autenticação necessária.",
-    "permission_denied": "Você não tem permissão para esta ação.",
-    "not_found": "Recurso não encontrado.",
-    "method_not_allowed": "Método não permitido.",
-    "conflict": "Conflito com o estado atual do recurso.",
-    "throttled": "Muitas requisições. Tente novamente mais tarde.",
-    "server_error": "Erro interno. Tente novamente.",
-    "error": "Ocorreu um erro.",
+    "validation_error": "Invalid data.",
+    "not_authenticated": "Authentication required.",
+    "permission_denied": "You do not have permission to perform this action.",
+    "not_found": "Resource not found.",
+    "method_not_allowed": "Method not allowed.",
+    "conflict": "Conflict with the resource's current state.",
+    "throttled": "Too many requests. Please try again later.",
+    "server_error": "Internal error. Please try again.",
+    "error": "An error occurred.",
 }
 
 

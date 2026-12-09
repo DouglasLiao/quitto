@@ -1,23 +1,25 @@
-import { useState } from 'react'
-import { Box, Typography, Button, Container, Card } from '@mui/material'
+import { useCallback, useState } from 'react'
+import { Box, Typography, Button, Card } from '@mui/material'
 import { Add, Visibility } from '@mui/icons-material'
-import { GenericTable } from 'src/shared/components/table'
-import { StatusChip } from 'src/shared/components/table'
+import { GenericTable, StatusChip } from 'src/shared/components/table'
 import {
   PayrollFiltersComponent,
   type PayrollFilters,
 } from 'src/shared/components/filters'
-import { PayrollFormDialog } from 'src/shared/components/dialogs'
-import { PayrollDetailDialog } from 'src/shared/components/dialogs'
+import {
+  PayrollFormDialog,
+  PayrollDetailDialog,
+} from 'src/shared/components/dialogs'
 import { PayrollStats } from 'src/shared/components/stats'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useToast } from 'src/shared/hooks/useToast'
 import { usePaginatedListQuery } from 'src/shared/hooks/usePaginatedListQuery'
+import { queryKeys } from 'src/shared/api/queryKeys'
+import { extractApiError } from 'src/shared/api/apiError'
 import type {
   Payroll,
   PayrollCreateData,
   PayrollDetail,
-  PaginatedResponse,
 } from 'src/shared/types'
 import { formatCurrency } from 'src/shared/utils/formatters'
 import {
@@ -31,6 +33,14 @@ import {
   downloadPayrollFile,
 } from 'src/features/payroll/api/payrollApi'
 import { getProviders } from 'src/features/providers/api/providerApi'
+import { PageContainer, PageHeader } from 'src/shared/components/layout'
+
+/**
+ * Quantos prestadores carregar para o seletor do formulário. Entra na chave de
+ * cache (queryKeys.providers.full) para não colidir com a lista de 1000 que a
+ * tela de Configurações usa.
+ */
+const PROVIDERS_PAGE_SIZE = 100
 
 const Payrolls = () => {
   const [openForm, setOpenForm] = useState(false)
@@ -56,132 +66,75 @@ const Payrolls = () => {
     handlePageChange,
     handleRowsPerPageChange,
   } = usePaginatedListQuery({
-    queryKey: ['payrolls', filters],
+    queryKey: queryKeys.payrolls.list(filters),
     queryFn: ({ page, pageSize }) =>
       getPayrolls({ ...filters, page, page_size: pageSize }),
   })
 
   const { data: providersData } = useQuery({
-    queryKey: ['providers'],
-    queryFn: () => getProviders({ page_size: 100 }),
+    queryKey: queryKeys.providers.full(PROVIDERS_PAGE_SIZE),
+    queryFn: () => getProviders({ page_size: PROVIDERS_PAGE_SIZE }),
   })
 
   const { data: payrollDetail } = useQuery({
-    queryKey: ['payroll-detail', selectedPayroll],
+    queryKey: queryKeys.payrolls.detail(selectedPayroll),
     queryFn: () => getPayrollDetail(selectedPayroll!),
     enabled: !!selectedPayroll && openDetail,
   })
 
+  /**
+   * Invalida folhas (lista + detalhe) de uma vez.
+   *
+   * Substitui o par `setQueryData` + `invalidateQueries` que existia em cada
+   * mutation: o invalidate disparava refetch imediato e descartava a
+   * atualização manual, então as ~30 linhas de update otimista eram trabalho
+   * jogado fora — e a chave `['payrolls', filters, page, rowsPerPage]`
+   * replicava à mão a composição interna de usePaginatedListQuery (F-09).
+   */
+  const invalidatePayrolls = useCallback(() => {
+    queryClient.invalidateQueries({ queryKey: queryKeys.payrolls.all })
+  }, [queryClient])
+
+  /**
+   * Opções compartilhadas pelas transições de status da folha.
+   *
+   * close/markAsPaid/reopen eram três blocos textualmente idênticos de ~35
+   * linhas, variando apenas a mensagem de sucesso (F-09). É uma fábrica de
+   * options — não um hook — para que os três useMutation continuem sendo
+   * chamadas diretas e incondicionais no corpo do componente.
+   */
+  const statusMutationOptions = (
+    mutationFn: (id: number) => Promise<PayrollDetail>,
+    successMessage: string
+  ) => ({
+    mutationFn,
+    onSuccess: () => {
+      invalidatePayrolls()
+      toast.success(successMessage)
+    },
+    onError: (error: unknown) => toast.error(extractApiError(error)),
+  })
+
+  const closeMutation = useMutation(
+    statusMutationOptions(closePayroll, 'Folha fechada com sucesso!')
+  )
+  const markPaidMutation = useMutation(
+    statusMutationOptions(markPayrollAsPaid, 'Folha marcada como paga!')
+  )
+  const reopenMutation = useMutation(
+    statusMutationOptions(reopenPayroll, 'Folha reaberta com sucesso!')
+  )
+
   const createMutation = useMutation({
     mutationFn: createPayroll,
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['payrolls'] })
+      invalidatePayrolls()
       setOpenForm(false)
       toast.success('Folha criada com sucesso!')
     },
-    onError: (error: Error) => toast.error(error.message),
-  })
-
-  const closeMutation = useMutation({
-    mutationFn: closePayroll,
-    onSuccess: (updatedPayroll) => {
-      // Manual cache update for list
-      queryClient.setQueryData(
-        ['payrolls', filters, page, rowsPerPage],
-        (old: PaginatedResponse<Payroll> | undefined) => {
-          if (!old) return old
-          return {
-            ...old,
-            results: old.results.map((p) =>
-              p.id === updatedPayroll.id
-                ? { ...p, status: 'CLOSED', status_display: 'Fechada' }
-                : p
-            ),
-          }
-        }
-      )
-
-      // Manual cache update for detail
-      queryClient.setQueryData(
-        ['payroll-detail', selectedPayroll],
-        (old: PayrollDetail | undefined) => {
-          if (!old || old.id !== updatedPayroll.id) return old
-          return { ...old, status: 'CLOSED', status_display: 'Fechada' }
-        }
-      )
-
-      queryClient.invalidateQueries({ queryKey: ['payrolls'] })
-      queryClient.invalidateQueries({ queryKey: ['payroll-detail'] })
-      toast.success('Folha fechada com sucesso!')
-    },
-  })
-
-  const markPaidMutation = useMutation({
-    mutationFn: markPayrollAsPaid,
-    onSuccess: (updatedPayroll) => {
-      // Manual cache update for list
-      queryClient.setQueryData(
-        ['payrolls', filters, page, rowsPerPage],
-        (old: PaginatedResponse<Payroll> | undefined) => {
-          if (!old) return old
-          return {
-            ...old,
-            results: old.results.map((p) =>
-              p.id === updatedPayroll.id
-                ? { ...p, status: 'PAID', status_display: 'Paga' }
-                : p
-            ),
-          }
-        }
-      )
-
-      // Manual cache update for detail
-      queryClient.setQueryData(
-        ['payroll-detail', selectedPayroll],
-        (old: PayrollDetail | undefined) => {
-          if (!old || old.id !== updatedPayroll.id) return old
-          return { ...old, status: 'PAID', status_display: 'Paga' }
-        }
-      )
-
-      queryClient.invalidateQueries({ queryKey: ['payrolls'] })
-      queryClient.invalidateQueries({ queryKey: ['payroll-detail'] })
-      toast.success('Folha marcada como paga!')
-    },
-  })
-
-  const reopenMutation = useMutation({
-    mutationFn: reopenPayroll,
-    onSuccess: (updatedPayroll) => {
-      // Manual cache update for list
-      queryClient.setQueryData(
-        ['payrolls', filters, page, rowsPerPage],
-        (old: PaginatedResponse<Payroll> | undefined) => {
-          if (!old) return old
-          return {
-            ...old,
-            results: old.results.map((p) =>
-              p.id === updatedPayroll.id
-                ? { ...p, status: 'DRAFT', status_display: 'Rascunho' }
-                : p
-            ),
-          }
-        }
-      )
-
-      // Manual cache update for detail
-      queryClient.setQueryData(
-        ['payroll-detail', selectedPayroll],
-        (old: PayrollDetail | undefined) => {
-          if (!old || old.id !== updatedPayroll.id) return old
-          return { ...old, status: 'DRAFT', status_display: 'Rascunho' }
-        }
-      )
-
-      queryClient.invalidateQueries({ queryKey: ['payrolls'] })
-      queryClient.invalidateQueries({ queryKey: ['payroll-detail'] })
-      toast.success('Folha reaberta com sucesso!')
-    },
+    // extractApiError mostra a mensagem real do backend em vez de
+    // "Request failed with status code 400" (F-08).
+    onError: (error) => toast.error(extractApiError(error)),
   })
 
   const updateMutation = useMutation({
@@ -192,32 +145,13 @@ const Payrolls = () => {
       id: number
       data: Partial<PayrollCreateData>
     }) => updatePayroll(id, data),
-    onSuccess: (updatedData) => {
-      // Update payrolls list cache manually for immediate feedback
-      queryClient.setQueryData(
-        ['payrolls', filters, page, rowsPerPage],
-        (old: PaginatedResponse<Payroll>) => {
-          if (!old) return old
-          return {
-            ...old,
-            results: old.results.map((p: Payroll) =>
-              p.id === updatedData.id ? { ...p, ...updatedData } : p
-            ),
-          }
-        }
-      )
-
-      // Invalidate both queries to ensure total sync with backend
-      queryClient.invalidateQueries({ queryKey: ['payrolls'] })
-      queryClient.invalidateQueries({ queryKey: ['payroll-detail'] })
-
+    onSuccess: () => {
+      invalidatePayrolls()
       setEditingPayroll(null)
       setOpenForm(false)
       toast.success('Folha atualizada com sucesso!')
     },
-    onError: (error: Error) => {
-      toast.error(error.message)
-    },
+    onError: (error) => toast.error(extractApiError(error)),
   })
 
   const handleFormSubmit = (data: PayrollCreateData) => {
@@ -248,25 +182,26 @@ const Payrolls = () => {
     }
   }
 
-  const rawList: Payroll[] =
-    (payrollsData as any)?.results ||
-    (Array.isArray(payrollsData) ? payrollsData : [])
+  // getPayrolls() já declara Promise<PaginatedResponse<Payroll>>, então o
+  // `as any` que existia aqui descartava uma tipagem correta (F-15).
+  const rawList: Payroll[] = payrollsData?.results ?? []
 
   return (
-    <Container maxWidth="xl" sx={{ py: 2 }}>
-      {/* Header */}
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 3 }}>
-        <Typography variant="h4">Folhas de Pagamento</Typography>
-        <Button
-          variant="contained"
-          startIcon={<Add />}
-          onClick={() => setOpenForm(true)}
-        >
-          Nova Folha
-        </Button>
-      </Box>
+    <PageContainer>
+      <PageHeader
+        title="Folhas de Pagamento"
+        subtitle="Emissão, fechamento e pagamento das folhas"
+        actions={
+          <Button
+            variant="contained"
+            startIcon={<Add />}
+            onClick={() => setOpenForm(true)}
+          >
+            Nova Folha
+          </Button>
+        }
+      />
 
-      {/* Stats Cards */}
       <PayrollStats />
 
       {/* Filters */}
@@ -276,7 +211,7 @@ const Payrolls = () => {
           setFilters(newFilters)
           resetPage()
         }}
-        providers={(providersData as any)?.results || providersData || []}
+        providers={providersData?.results ?? []}
       />
       <Card sx={{ p: 2 }}>
         {/* Table */}
@@ -348,7 +283,7 @@ const Payrolls = () => {
               ),
             },
           ]}
-          totalCount={(payrollsData as any)?.count || rawList.length}
+          totalCount={payrollsData?.count ?? rawList.length}
           page={page}
           rowsPerPage={rowsPerPage}
           onPageChange={handlePageChange}
@@ -364,7 +299,7 @@ const Payrolls = () => {
           setEditingPayroll(null)
         }}
         onSubmit={handleFormSubmit}
-        providers={(providersData as any)?.results || providersData || []}
+        providers={providersData?.results ?? []}
         isPending={createMutation.isPending || updateMutation.isPending}
         editingPayroll={editingPayroll}
       />
@@ -383,7 +318,7 @@ const Payrolls = () => {
         isMarkingPaid={markPaidMutation.isPending}
         isReopening={reopenMutation.isPending}
       />
-    </Container>
+    </PageContainer>
   )
 }
 

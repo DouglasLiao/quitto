@@ -75,15 +75,26 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
     const events = ['mousedown', 'keydown', 'scroll', 'touchstart']
 
+    // `scroll` dispara dezenas de vezes por gesto, e cada chamada fazia um
+    // clearTimeout + setTimeout. Reagendar o timer no máximo uma vez por
+    // segundo é indistinguível para o usuário (a janela de inatividade é de
+    // minutos) e elimina o churn.
+    const THROTTLE_MS = 1000
+    let lastReset = 0
+
     const handleActivity = () => {
+      const now = Date.now()
+      if (now - lastReset < THROTTLE_MS) return
+      lastReset = now
       resetInactivityTimer()
     }
 
     events.forEach((event) => {
-      document.addEventListener(event, handleActivity)
+      document.addEventListener(event, handleActivity, { passive: true })
     })
 
     // Iniciar timer
+    lastReset = Date.now()
     resetInactivityTimer()
 
     return () => {

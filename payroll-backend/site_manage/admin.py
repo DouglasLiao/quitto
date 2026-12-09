@@ -16,9 +16,9 @@ class ProviderAdmin(admin.ModelAdmin):
     list_filter = ["advance_enabled", "payment_method"]
     search_fields = ["name", "role", "email"]
     fieldsets = (
-        ("Informações Básicas", {"fields": ("name", "role", "email", "description")}),
+        ("Basic Details", {"fields": ("name", "role", "email", "description")}),
         (
-            "Configurações Contratuais PJ",
+            "PJ Contract Settings",
             {
                 "fields": (
                     "monthly_value",
@@ -30,7 +30,7 @@ class ProviderAdmin(admin.ModelAdmin):
             },
         ),
         (
-            "Dados de Pagamento",
+            "Payment Details",
             {
                 "fields": (
                     "payment_method",
@@ -98,9 +98,9 @@ class PayrollAdmin(admin.ModelAdmin):
     ]
 
     fieldsets = (
-        ("Identificação", {"fields": ("provider", "reference_month", "status")}),
+        ("Identification", {"fields": ("provider", "reference_month", "status")}),
         (
-            "Valores Base",
+            "Base Amounts",
             {
                 "fields": (
                     "base_value",
@@ -111,14 +111,14 @@ class PayrollAdmin(admin.ModelAdmin):
             },
         ),
         (
-            "Horas Trabalhadas",
+            "Hours Worked",
             {
                 "fields": ("overtime_hours_50", "holiday_hours", "night_hours"),
                 "description": "Horas extras, feriados e noturnas (regras contratuais PJ)",
             },
         ),
         (
-            "Descontos Variáveis",
+            "Variable Discounts",
             {
                 "fields": (
                     "late_minutes",
@@ -129,7 +129,7 @@ class PayrollAdmin(admin.ModelAdmin):
             },
         ),
         (
-            "Proventos Calculados",
+            "Computed Earnings",
             {
                 "fields": (
                     "overtime_amount",
@@ -142,7 +142,7 @@ class PayrollAdmin(admin.ModelAdmin):
             },
         ),
         (
-            "Descontos Calculados",
+            "Computed Discounts",
             {
                 "fields": (
                     "late_discount",
@@ -154,14 +154,14 @@ class PayrollAdmin(admin.ModelAdmin):
             },
         ),
         (
-            "Valores Finais",
+            "Final Amounts",
             {
                 "fields": ("gross_value", "net_value"),
                 "description": "Valores calculados automaticamente",
             },
         ),
         (
-            "Observações e Datas",
+            "Notes and Dates",
             {
                 "fields": ("notes", "closed_at", "paid_at", "created_at", "updated_at"),
                 "classes": ("collapse",),
@@ -173,7 +173,7 @@ class PayrollAdmin(admin.ModelAdmin):
     date_hierarchy = "created_at"
 
     def get_readonly_fields(self, request, obj=None):
-        """Torna todos os campos readonly se a folha estiver fechada ou paga"""
+        """Make every field read-only once the payroll is closed or paid."""
         readonly = list(self.readonly_fields)
         if obj and obj.status in ["CLOSED", "PAID"]:
             return [f.name for f in obj._meta.fields if f.name != "status"]

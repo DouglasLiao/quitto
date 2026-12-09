@@ -1,36 +1,34 @@
-# 0004 — Seeder único via management command
+# 0004 — A single seeder via management command
 
-- **Status:** Aceito
-- **Data:** 2026-12-07
+- **Status:** Accepted
+- **Date:** 2026-12-07
 
-## Contexto
+## Context
 
-Existiam duas formas de popular o banco com dados de teste: um script
-standalone (`seed_db_script.py`) e um management command do Django
-(`populate_db`). Manter dois seeders em paralelo gera divergência de dados,
-confusão sobre qual é o canônico e risco de um ficar desatualizado.
+There were two ways to populate the database with test data: a standalone script
+(`seed_db_script.py`) and a Django management command (`populate_db`). Keeping
+two seeders in parallel causes data divergence, confusion about which one is
+canonical, and the risk that one of them goes stale.
 
-## Decisão
+## Decision
 
-A semeadura do banco é feita **exclusivamente** pelo management command
-`manage.py populate_db`, localizado em
+Seeding the database is done **exclusively** by the management command
+`manage.py populate_db`, located at
 `site_manage/management/commands/populate_db.py`.
 
-- O script standalone duplicado `seed_db_script.py` foi removido.
-- O `recreate_db.sh` invoca o command (`manage.py populate_db`).
+- The duplicated standalone script `seed_db_script.py` was removed.
+- `recreate_db.sh` invokes the command (`manage.py populate_db`).
 
-## Consequências
+## Consequences
 
-- Uma única fonte de verdade para dados de seed.
-- Integração natural com o Django (acesso ao ORM, settings e app registry sem
-  bootstrap manual).
-- Qualquer automação de recriação de banco deve chamar o command, não um script
-  avulso.
+- A single source of truth for seed data.
+- Natural integration with Django (access to the ORM, settings and app registry
+  without manual bootstrapping).
+- Any database-recreation automation must call the command, not a loose script.
 
-## Alternativas consideradas
+## Alternatives considered
 
-- **Manter o script standalone:** rejeitado; duplica lógica e sai do ciclo de
-  vida do Django.
-- **Fixtures (`loaddata`):** não adotado neste momento; o command permite lógica
-  procedural (relacionamentos, cálculos) que fixtures estáticas não expressam
-  bem.
+- **Keeping the standalone script:** rejected; it duplicates logic and steps
+  outside Django's lifecycle.
+- **Fixtures (`loaddata`):** not adopted for now; the command allows procedural
+  logic (relationships, calculations) that static fixtures express poorly.

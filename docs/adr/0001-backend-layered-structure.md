@@ -1,50 +1,49 @@
-# 0001 — Estrutura em camadas do backend (DDD/CQRS por app)
+# 0001 — Backend layered structure (DDD/CQRS per app)
 
-- **Status:** Aceito
-- **Data:** 2026-12-07
+- **Status:** Accepted
+- **Date:** 2026-12-07
 
-## Contexto
+## Context
 
-O backend Django (`payroll-backend`) evoluiu do padrão tradicional "Fat Models /
-Fat Views" para uma organização por camadas inspirada em Clean Architecture e
-DDD. Com o crescimento das regras de negócio da folha de pagamento PJ, era
-preciso codificar uma convenção clara de onde cada tipo de código reside,
-evitando que apps diferentes adotassem layouts divergentes.
+The Django backend (`payroll-backend`) evolved from the traditional "fat models /
+fat views" pattern into a layered layout inspired by Clean Architecture and DDD.
+As the PJ payroll business rules grew, a clear convention was needed for where
+each kind of code lives, so that different apps would not adopt divergent
+layouts.
 
-## Decisão
+## Decision
 
-Apps que contêm regra de negócio relevante (`users`, `site_manage`) seguem o
-layout em camadas, da borda para o núcleo:
+Apps that hold meaningful business rules (`users`, `site_manage`) follow the
+layered layout, from the edge inwards:
 
-- **`api/`** — entrega HTTP: `views.py`, `serializers.py`, `urls.py`. Única
-  responsabilidade é expor endpoints e fazer a ponte HTTP.
-- **`application/`** — orquestração em estilo CQRS: `commands/` (escritas:
-  services que mutam estado) e `queries/` (leituras: `selectors.py`).
-- **`domain/`** — lógica de negócio pura, sem dependência de ORM/framework.
-  **Existe apenas quando há lógica de domínio real** (ex.:
-  `site_manage/domain/payroll_calculator.py`). O app `users` não possui `domain/`.
-- **`infrastructure/`** — detalhes técnicos: modelos ORM (`models.py`),
-  concerns transversais (auth, paginação, permissões, signals), Redis e
-  gateways de e-mail.
+- **`api/`** — HTTP delivery: `views.py`, `serializers.py`, `urls.py`. Its only
+  responsibility is to expose endpoints and bridge HTTP.
+- **`application/`** — CQRS-style orchestration: `commands/` (writes: services
+  that mutate state) and `queries/` (reads: `selectors.py`).
+- **`domain/`** — pure business logic, with no ORM/framework dependency. It
+  **exists only where there is real domain logic** (e.g.
+  `site_manage/domain/payroll_calculator.py`). The `users` app has no `domain/`.
+- **`infrastructure/`** — technical detail: ORM models (`models.py`),
+  cross-cutting concerns (auth, pagination, permissions, signals), Redis and
+  e-mail gateways.
 
-Apps triviais, sem regra de negócio significativa, **permanecem flat** de
-propósito. O `app_emails` usa o layout Django padrão (`models.py`,
-`services.py`, `views.py`, `admin.py`) — adicionar camadas a um app quase vazio
-seria over-engineering. `utils/` é um pacote de helpers compartilhados, não um
-app em camadas.
+Trivial apps, with no significant business rule, **stay flat** on purpose.
+`app_emails` uses the standard Django layout (`models.py`, `services.py`,
+`views.py`, `admin.py`) — adding layers to an almost empty app would be
+over-engineering. `utils/` is a shared helper package, not a layered app.
 
-## Consequências
+## Consequences
 
-- Localização previsível do código; separação clara entre entrega, aplicação,
-  domínio e infraestrutura.
-- Inconsistência deliberada e documentada: nem todo app é em camadas. A regra é
-  "camadas proporcionais à complexidade", não "camadas em todo lugar".
-- A ausência de `domain/` em um app é sinal intencional de que ele não tem
-  lógica de domínio própria, não um esquecimento.
+- Predictable code location; a clear separation between delivery, application,
+  domain and infrastructure.
+- A deliberate, documented inconsistency: not every app is layered. The rule is
+  "layers proportional to complexity", not "layers everywhere".
+- The absence of `domain/` in an app is an intentional signal that it has no
+  domain logic of its own, not an oversight.
 
-## Alternativas consideradas
+## Alternatives considered
 
-- **Layout Django padrão em todos os apps:** rejeitado para apps com regra de
-  negócio; mistura HTTP, persistência e lógica no mesmo arquivo.
-- **Camadas uniformes em todos os apps (inclusive triviais):** rejeitado por
-  over-engineering em apps como `app_emails`.
+- **The standard Django layout in every app:** rejected for apps with business
+  rules; it mixes HTTP, persistence and logic in the same file.
+- **Uniform layers in every app (trivial ones included):** rejected as
+  over-engineering for apps such as `app_emails`.

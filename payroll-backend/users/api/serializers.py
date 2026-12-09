@@ -8,7 +8,7 @@ from users.models import Company, Subscription, User
 
 
 class UserSerializer(serializers.ModelSerializer):
-    """Serializer para usuário com informações da empresa"""
+    """User serializer, including the company details."""
 
     company_name = serializers.CharField(source="company.name", read_only=True)
     company_cnpj = serializers.CharField(source="company.cnpj", read_only=True)
@@ -34,7 +34,7 @@ class UserSerializer(serializers.ModelSerializer):
 
 
 class CompanySerializer(serializers.ModelSerializer):
-    """Serializer para empresa"""
+    """Company serializer."""
 
     admin_count = serializers.SerializerMethodField()
     provider_count = serializers.SerializerMethodField()
@@ -75,7 +75,7 @@ class CompanySerializer(serializers.ModelSerializer):
 
 
 class SubscriptionSerializer(serializers.ModelSerializer):
-    """Serializer para assinaturas"""
+    """Subscription serializer."""
 
     plan_type_display = serializers.CharField(
         source="get_plan_type_display", read_only=True

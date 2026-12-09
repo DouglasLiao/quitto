@@ -1,30 +1,32 @@
 # Architecture Decision Records (ADRs)
 
-Este diretório registra as decisões arquiteturais do monorepo **Quitto**. Cada
-ADR documenta uma decisão tomada, o contexto que a motivou, suas consequências e
-as alternativas descartadas. Visão geral da arquitetura: ver
-[`../../ARCHITECTURE.md`](../../ARCHITECTURE.md).
+This directory records the architectural decisions of the **Quitto** monorepo.
+Each ADR documents a decision that was taken, the context that motivated it, its
+consequences and the alternatives that were rejected. For the architectural
+overview, see [`../../ARCHITECTURE.md`](../../ARCHITECTURE.md).
 
-## Índice
+## Index
 
-| # | Título | Resumo |
-|---|--------|--------|
-| [0001](0001-estrutura-em-camadas-do-backend.md) | Estrutura em camadas do backend | DDD/CQRS por app; `domain/` só quando há lógica real; apps triviais permanecem flat. |
-| [0002](0002-models-shim-de-reexport.md) | `models.py` como shim de re-export | `models.py` re-exporta explicitamente os modelos de `infrastructure/models.py`, preservando o `app_label` do Django. |
-| [0003](0003-organizacao-de-testes.md) | Organização de testes | Testes vivem só no pacote `tests/` por app; removido o `tests.py` que sombreava o pacote. |
-| [0004](0004-seeder-unico-via-management-command.md) | Seeder único | Semeadura só via `manage.py populate_db`; script standalone duplicado removido. |
-| [0005](0005-concerns-transversais-em-infrastructure.md) | Concerns transversais em `infrastructure/` | Auth, paginação, permissões e signals movidos para `site_manage/infrastructure/`. |
-| [0006](0006-frontend-feature-first.md) | Frontend feature-first | `src/features/` + `src/shared/`; `use*` reservado a hooks reais. |
-| [0007](0007-token-reset-cifrado-para-worker-email.md) | Token de reset cifrado para o worker | Token de reset cifrado (Fernet) no evento Redis; banco guarda só o hash. |
+| # | Title | Summary |
+|---|-------|---------|
+| [0001](0001-backend-layered-structure.md) | Backend layered structure | DDD/CQRS per app; `domain/` only where there is real logic; trivial apps stay flat. |
+| [0002](0002-models-re-export-shim.md) | `models.py` as a re-export shim | `models.py` explicitly re-exports the models from `infrastructure/models.py`, preserving Django's `app_label`. |
+| [0003](0003-test-organization.md) | Test organization | Tests live only in each app's `tests/` package; the `tests.py` that shadowed the package was removed. |
+| [0004](0004-single-seeder-via-management-command.md) | A single seeder | Seeding only via `manage.py populate_db`; the duplicated standalone script was removed. |
+| [0005](0005-cross-cutting-concerns-in-infrastructure.md) | Cross-cutting concerns in `infrastructure/` | Auth, pagination, permissions and signals moved to `site_manage/infrastructure/`. |
+| [0006](0006-frontend-feature-first.md) | Feature-first frontend | `src/features/` + `src/shared/`; `use*` reserved for real hooks. |
+| [0007](0007-encrypted-reset-token-for-email-worker.md) | Encrypted reset token for the worker | The reset token is encrypted (Fernet) in the Redis event; the database stores only the hash. |
+| [0008](0008-chronological-ordering-by-derived-field.md) | Chronological ordering via a derived field | `Payroll.reference_date` (internal, indexed) orders the payrolls; `reference_month` remains the public field. |
+| [0009](0009-domain-boundary-and-dependency-direction.md) | Domain boundary and dependency direction | Payroll configuration moves to `site_manage`; `users` stops importing `site_manage` in its inner layers (injection). |
 
-## Como adicionar um novo ADR
+## How to add a new ADR
 
-1. Copie o número seguinte da sequência (`0007-...`), com um slug curto e
-   descritivo no nome do arquivo.
-2. Siga o formato padrão (MADR simplificado): **Título**, **Status**
-   (Proposto / Aceito / Substituído / Obsoleto), **Data**, **Contexto**,
-   **Decisão**, **Consequências** e **Alternativas consideradas**.
-3. Documente o que **é**, não aspirações; descreva o estado real do código.
-4. Adicione a linha correspondente na tabela de índice acima.
-5. Ao substituir uma decisão, não apague o ADR antigo: marque seu status como
-   "Substituído por 000X" e referencie o novo.
+1. Take the next number in the sequence (`0010-...`), with a short, descriptive
+   slug in the file name.
+2. Follow the standard format (simplified MADR): **Title**, **Status**
+   (Proposed / Accepted / Superseded / Deprecated), **Date**, **Context**,
+   **Decision**, **Consequences** and **Alternatives considered**.
+3. Document what **is**, not aspirations; describe the real state of the code.
+4. Add the matching row to the index table above.
+5. When superseding a decision, do not delete the old ADR: mark its status as
+   "Superseded by 000X" and reference the new one.

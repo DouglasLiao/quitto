@@ -2,10 +2,11 @@ import { Grid } from '@mui/material'
 import { StatCard } from 'src/shared/components/stats/StatCard'
 import { useQuery } from '@tanstack/react-query'
 import { getPayrollStats } from 'src/features/payroll/api/payrollApi'
+import { queryKeys } from 'src/shared/api/queryKeys'
 
 export const PayrollStats = () => {
   const { data, isLoading } = useQuery({
-    queryKey: ['payroll-stats'],
+    queryKey: queryKeys.payrolls.stats(),
     queryFn: getPayrollStats,
   })
 

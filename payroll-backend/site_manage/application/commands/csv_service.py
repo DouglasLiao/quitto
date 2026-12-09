@@ -1,6 +1,7 @@
 """
-Serviço de geração de arquivos CSV para folhas de pagamento.
-Substitui o antigo ExcelService conforme solicitação de uso de formatos abertos.
+CSV export service for payrolls.
+
+Replaces the former ExcelService, following the request to use open formats.
 """
 
 import csv
@@ -9,7 +10,7 @@ from io import StringIO
 
 
 class CsvService:
-    """Serviço para geração de arquivos CSV de folhas de pagamento."""
+    """Service that builds payroll CSV files."""
 
     def __init__(self):
         self.output = StringIO()
@@ -19,47 +20,50 @@ class CsvService:
     @staticmethod
     def _format_currency(value):
         """
-        Formata valor Decimal para string em formato brasileiro.
+        Format a Decimal as a string using the Brazilian convention.
+
+        NOTE: the comma decimal separator is kept on purpose - a locale concern
+        rather than a language one.
         """
         if value is None:
             return "0,00"
 
-        # Converter para float para formatação
+        # Convert to float for formatting
         float_value = float(value)
 
-        # Formatar com separadores brasileiros
+        # Apply the Brazilian thousand/decimal separators
         return (
             f"{float_value:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
         )
 
     def generate_payroll_csv(self, payroll):
         """
-        Gera um arquivo CSV completo para a folha de pagamento.
+        Build the complete CSV file for a payroll.
         """
-        # Cabeçalho
-        self.writer.writerow(["FOLHA DE PAGAMENTO"])
-        self.writer.writerow([f"Mês de Referência: {payroll.reference_month}"])
+        # Header
+        self.writer.writerow(["PAYROLL"])
+        self.writer.writerow([f"Reference Month: {payroll.reference_month}"])
         self.writer.writerow([])
 
-        # Dados do Prestador
-        self.writer.writerow(["DADOS DO PRESTADOR"])
-        self.writer.writerow(["Nome:", payroll.provider.name])
-        self.writer.writerow(["Função:", payroll.provider.role])
+        # Provider details
+        self.writer.writerow(["PROVIDER DETAILS"])
+        self.writer.writerow(["Name:", payroll.provider.name])
+        self.writer.writerow(["Role:", payroll.provider.role])
         self.writer.writerow(
-            ["Salário Base Mensal:", self._format_currency(payroll.base_value)]
+            ["Monthly Base Salary:", self._format_currency(payroll.base_value)]
         )
         self.writer.writerow(
-            ["Valor por Hora:", self._format_currency(payroll.hourly_rate)]
+            ["Hourly Rate:", self._format_currency(payroll.hourly_rate)]
         )
         self.writer.writerow([])
 
-        # Proventos
-        self.writer.writerow(["PROVENTOS"])
-        self.writer.writerow(["Descrição", "Valor"])
+        # Earnings
+        self.writer.writerow(["EARNINGS"])
+        self.writer.writerow(["Description", "Amount"])
 
         self.writer.writerow(
             [
-                "Salário base (após adiantamento)",
+                "Base salary (after the advance)",
                 self._format_currency(payroll.remaining_value),
             ]
         )
@@ -67,7 +71,7 @@ class CsvService:
         if payroll.overtime_hours_50 > 0:
             self.writer.writerow(
                 [
-                    f"Horas extras 50% ({payroll.overtime_hours_50}h)",
+                    f"Overtime +50% ({payroll.overtime_hours_50}h)",
                     self._format_currency(payroll.overtime_amount),
                 ]
             )
@@ -75,7 +79,7 @@ class CsvService:
         if payroll.holiday_hours > 0:
             self.writer.writerow(
                 [
-                    f"Feriados trabalhados ({payroll.holiday_hours}h)",
+                    f"Holidays worked ({payroll.holiday_hours}h)",
                     self._format_currency(payroll.holiday_amount),
                 ]
             )
@@ -91,23 +95,23 @@ class CsvService:
         if payroll.night_hours > 0:
             self.writer.writerow(
                 [
-                    f"Adicional noturno ({payroll.night_hours}h)",
+                    f"Night-shift premium ({payroll.night_hours}h)",
                     self._format_currency(payroll.night_shift_amount),
                 ]
             )
 
         self.writer.writerow(
-            ["TOTAL PROVENTOS", self._format_currency(payroll.total_earnings)]
+            ["TOTAL EARNINGS", self._format_currency(payroll.total_earnings)]
         )
         self.writer.writerow([])
 
-        # Descontos
-        self.writer.writerow(["DESCONTOS"])
-        self.writer.writerow(["Descrição", "Valor"])
+        # Discounts
+        self.writer.writerow(["DISCOUNTS"])
+        self.writer.writerow(["Description", "Amount"])
 
         self.writer.writerow(
             [
-                f"Adiantamento quinzenal ({float(payroll.advance_value / payroll.base_value * 100):.0f}%)",
+                f"Mid-month advance ({float(payroll.advance_value / payroll.base_value * 100):.0f}%)",
                 self._format_currency(payroll.advance_value),
             ]
         )
@@ -115,7 +119,7 @@ class CsvService:
         if payroll.late_minutes > 0:
             self.writer.writerow(
                 [
-                    f"Atrasos ({payroll.late_minutes} minutos)",
+                    f"Lateness ({payroll.late_minutes} minutes)",
                     self._format_currency(payroll.late_discount),
                 ]
             )
@@ -123,65 +127,67 @@ class CsvService:
         if payroll.absence_hours > 0:
             self.writer.writerow(
                 [
-                    f"Faltas ({payroll.absence_hours}h)",
+                    f"Absences ({payroll.absence_hours}h)",
                     self._format_currency(payroll.absence_discount),
                 ]
             )
 
         if payroll.vt_discount > 0:
             self.writer.writerow(
-                ["Vale transporte", self._format_currency(payroll.vt_discount)]
+                ["Transport voucher", self._format_currency(payroll.vt_discount)]
             )
 
         if payroll.manual_discounts > 0:
             self.writer.writerow(
-                ["Descontos manuais", self._format_currency(payroll.manual_discounts)]
+                ["Manual discounts", self._format_currency(payroll.manual_discounts)]
             )
 
         self.writer.writerow(
-            ["TOTAL DESCONTOS", self._format_currency(payroll.total_discounts)]
+            ["TOTAL DISCOUNTS", self._format_currency(payroll.total_discounts)]
         )
         self.writer.writerow([])
 
-        # Valor Líquido
+        # Net amount
         self.writer.writerow(
-            ["VALOR LÍQUIDO A PAGAR", self._format_currency(payroll.net_value)]
+            ["NET AMOUNT PAYABLE", self._format_currency(payroll.net_value)]
         )
         self.writer.writerow([])
 
-        # Observações
+        # Notes
         if payroll.advance_value > 0:
             self.writer.writerow(
                 [
-                    f"Nota: Adiantamento de {self._format_currency(payroll.advance_value)} já foi pago anteriormente."
+                    f"Note: an advance of "
+                    f"{self._format_currency(payroll.advance_value)} was already "
+                    f"paid earlier."
                 ]
             )
 
         if payroll.notes:
-            self.writer.writerow(["Observações:", payroll.notes])
+            self.writer.writerow(["Notes:", payroll.notes])
 
         self.writer.writerow([])
         self.writer.writerow(
-            ["Documento gerado automaticamente pelo Sistema de Folha de Pagamento PJ"]
+            ["Document generated automatically by the PJ Payroll System"]
         )
 
-        # Retornar valor do StringIO
+        # Return the StringIO contents
         return self.output.getvalue().encode(
             "utf-8-sig"
-        )  # UTF-8 com BOM para Excel abrir corretamente acentos
+        )  # UTF-8 with BOM so Excel renders accented characters correctly
 
     @staticmethod
     def get_filename(payroll):
         """
-        Gera nome do arquivo CSV.
+        Build the CSV file name.
         """
-        # Normalizar nome do prestador
+        # Normalise the provider name
         provider_name = payroll.provider.name.lower()
         provider_name = unicodedata.normalize("NFKD", provider_name)
         provider_name = provider_name.encode("ascii", "ignore").decode("ascii")
         provider_name = provider_name.replace(" ", "_")
 
-        # Normalizar mês
+        # Normalise the month
         month = payroll.reference_month.replace("/", "_")
 
-        return f"folha_{provider_name}_{month}.csv"
+        return f"payroll_{provider_name}_{month}.csv"

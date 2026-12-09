@@ -74,10 +74,9 @@ export const authApi = {
   },
 
   requestPasswordReset: async (email: string): Promise<{ message: string }> => {
-    const { data } = await api.post(
-      '/users/auth/password-reset/request/',
-      { email }
-    )
+    const { data } = await api.post('/users/auth/password-reset/request/', {
+      email,
+    })
     return data
   },
 
@@ -86,14 +85,11 @@ export const authApi = {
     newPassword: string,
     confirmPassword: string
   ): Promise<{ message: string }> => {
-    const { data } = await api.post(
-      '/users/auth/password-reset/confirm/',
-      {
-        token,
-        new_password: newPassword,
-        new_password_confirm: confirmPassword,
-      }
-    )
+    const { data } = await api.post('/users/auth/password-reset/confirm/', {
+      token,
+      new_password: newPassword,
+      new_password_confirm: confirmPassword,
+    })
     return data
   },
 
@@ -108,10 +104,7 @@ export const authApi = {
     company_cnpj: string
     company_phone?: string
   }): Promise<{ message: string; user: User }> => {
-    const { data: response } = await api.post(
-      '/users/auth/register/',
-      data
-    )
+    const { data: response } = await api.post('/users/auth/register/', data)
     return response
   },
 }

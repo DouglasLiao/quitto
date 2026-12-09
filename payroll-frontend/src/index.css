@@ -1,13 +1,17 @@
-:root {
-  font-family: system-ui, Avenir, Helvetica, Arial, sans-serif;
-  line-height: 1.5;
-  font-weight: 400;
-
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
+/**
+ * CSS global — mínimo, de propósito.
+ *
+ * Antes este arquivo era o boilerplate do `create-vite` e competia com o tema
+ * MUI (F-14 em docs/audit/FRONTEND_AUDIT.md):
+ *
+ *   • `:root { font-family: system-ui, Avenir, Helvetica, ... }` disputava com
+ *     `theme.typography.fontFamily`;
+ *   • `h1 { font-size: 3.2em }` sobrescrevia o variant `h1` do tema (2.5rem)
+ *     para qualquer <h1> nativo — dois valores para o mesmo elemento.
+ *
+ * Tudo que é tipografia, cor e espaçamento agora vem do tema. Aqui ficam só as
+ * regras de layout da raiz, que o tema não cobre.
+ */
 
 body {
   margin: 0;
@@ -18,9 +22,4 @@ body {
 #root {
   width: 100%;
   min-height: 100vh;
-}
-
-h1 {
-  font-size: 3.2em;
-  line-height: 1.1;
 }

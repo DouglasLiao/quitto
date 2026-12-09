@@ -29,9 +29,8 @@ export const CPFInput = forwardRef<HTMLInputElement, TextFieldProps>(
         value={value}
         onChange={handleChange}
         placeholder="000.000.000-00"
-        inputProps={{
-          maxLength: 14,
-          ...props.inputProps,
+        slotProps={{
+          htmlInput: { maxLength: 14, ...props.slotProps?.htmlInput },
         }}
       />
     )
@@ -66,9 +65,8 @@ export const CNPJInput = forwardRef<HTMLInputElement, TextFieldProps>(
         value={value}
         onChange={handleChange}
         placeholder="00.000.000/0000-00"
-        inputProps={{
-          maxLength: 18,
-          ...props.inputProps,
+        slotProps={{
+          htmlInput: { maxLength: 18, ...props.slotProps?.htmlInput },
         }}
       />
     )
@@ -123,9 +121,11 @@ export const CurrencyInput = forwardRef<HTMLInputElement, TextFieldProps>(
         value={value}
         onChange={handleChange}
         placeholder="0,00"
-        InputProps={{
-          startAdornment: <span style={{ marginRight: 4 }}>R$</span>,
-          ...props.InputProps,
+        slotProps={{
+          input: {
+            startAdornment: <span style={{ marginRight: 4 }}>R$</span>,
+            ...props.slotProps?.input,
+          },
         }}
       />
     )
@@ -171,9 +171,8 @@ export const PhoneInput = forwardRef<HTMLInputElement, TextFieldProps>(
         value={value}
         onChange={handleChange}
         placeholder="(00) 00000-0000"
-        inputProps={{
-          maxLength: 15,
-          ...props.inputProps,
+        slotProps={{
+          htmlInput: { maxLength: 15, ...props.slotProps?.htmlInput },
         }}
       />
     )

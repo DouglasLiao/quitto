@@ -15,6 +15,9 @@ import { SearchField } from 'src/shared/components/search'
 import { GenericTable } from 'src/shared/components/table'
 import { useConfirmDialog } from 'src/shared/hooks/useConfirmDialog'
 import { usePaginatedListQuery } from 'src/shared/hooks/usePaginatedListQuery'
+import { queryKeys } from 'src/shared/api/queryKeys'
+import { extractApiError } from 'src/shared/api/apiError'
+import { PageContainer, PageHeader } from 'src/shared/components/layout'
 
 const Approvals = () => {
   const toast = useToast()
@@ -31,7 +34,7 @@ const Approvals = () => {
     handlePageChange,
     handleRowsPerPageChange,
   } = usePaginatedListQuery({
-    queryKey: ['pendingCompanies', search],
+    queryKey: queryKeys.companies.pending(search),
     queryFn: ({ page, pageSize }) =>
       getCompanies({
         is_active: false,
@@ -47,12 +50,11 @@ const Approvals = () => {
     mutationFn: approveCompany,
     onSuccess: () => {
       toast.success('Empresa aprovada com sucesso!')
-      queryClient.invalidateQueries({ queryKey: ['pendingCompanies'] })
-      queryClient.invalidateQueries({ queryKey: ['companies'] })
-      queryClient.invalidateQueries({ queryKey: ['superAdminStats'] })
+      queryClient.invalidateQueries({ queryKey: queryKeys.companies.all })
+      queryClient.invalidateQueries({ queryKey: queryKeys.superAdmin.all })
     },
-    onError: () => {
-      toast.error('Erro ao aprovar empresa.')
+    onError: (error) => {
+      toast.error(extractApiError(error, 'Erro ao aprovar empresa.'))
     },
   })
 
@@ -70,12 +72,11 @@ const Approvals = () => {
     mutationFn: rejectCompany,
     onSuccess: () => {
       toast.success('Empresa rejeitada com sucesso!')
-      queryClient.invalidateQueries({ queryKey: ['pendingCompanies'] })
-      queryClient.invalidateQueries({ queryKey: ['companies'] })
-      queryClient.invalidateQueries({ queryKey: ['superAdminStats'] })
+      queryClient.invalidateQueries({ queryKey: queryKeys.companies.all })
+      queryClient.invalidateQueries({ queryKey: queryKeys.superAdmin.all })
     },
-    onError: () => {
-      toast.error('Erro ao rejeitar empresa.')
+    onError: (error) => {
+      toast.error(extractApiError(error, 'Erro ao rejeitar empresa.'))
     },
   })
 
@@ -91,33 +92,23 @@ const Approvals = () => {
   }
 
   return (
-    <Box>
+    <PageContainer>
       {confirmDialog}
-      <Box
-        sx={{
-          mb: 4,
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-        }}
-      >
-        <Box>
-          <Typography variant="h4" fontWeight="bold">
-            Aprovações Pendentes
-          </Typography>
-          <Typography color="textSecondary">
-            Empresas que se cadastraram e aguardam liberação.
-          </Typography>
-        </Box>
-        <SearchField
-          onSearch={(value) => {
-            setSearch(value)
-            resetPage()
-          }}
-          placeholder="Buscar empresa..."
-          width={300}
-        />
-      </Box>
+      <PageHeader
+        title="Aprovações Pendentes"
+        subtitle="Empresas que se cadastraram e aguardam liberação."
+        actions={
+          <SearchField
+            onSearch={(value) => {
+              setSearch(value)
+              resetPage()
+            }}
+            placeholder="Buscar empresa..."
+            ariaLabel="Buscar empresa aguardando aprovação"
+            width={300}
+          />
+        }
+      />
 
       <GenericTable
         data={pendingCompanies}
@@ -187,7 +178,7 @@ const Approvals = () => {
           },
         ]}
       />
-    </Box>
+    </PageContainer>
   )
 }
 

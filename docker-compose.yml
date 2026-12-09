@@ -21,8 +21,20 @@ services:
       - "8000:8000"
     volumes:
       - ./payroll-backend:/app
+    # Optional: everything in the repo-root .env reaches the container.
+    # `required: false` keeps `docker compose config` working before the file
+    # exists, so the SECRET_KEY guard below is what reports the real problem.
+    env_file:
+      - path: .env
+        required: false
     environment:
-      - DEBUG=${DEBUG:-0}
+      # Fail fast with an actionable message instead of a Django stacktrace.
+      # settings.py raises ValueError when SECRET_KEY is unset (core/settings.py:39).
+      - SECRET_KEY=${SECRET_KEY:?SECRET_KEY nao definido. Rode "cp .env.example .env" na raiz do repo antes de "docker compose up".}
+      # Dev stack: DEBUG=1. With DEBUG=0 settings.py requires ALLOWED_HOSTS and
+      # turns on SECURE_SSL_REDIRECT, which makes the plain-HTTP gateway loop.
+      - DEBUG=${DEBUG:-1}
+      - ALLOWED_HOSTS=${ALLOWED_HOSTS:-localhost,127.0.0.1,backend,api-gateway}
       - DB_ENGINE=${DB_ENGINE:-django.db.backends.postgresql}
       - DB_NAME=${DB_NAME:-payroll}
       - DB_USER=${DB_USER:-postgres}

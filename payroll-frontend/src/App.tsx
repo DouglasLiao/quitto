@@ -1,16 +1,15 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
-import { CssBaseline, ThemeProvider } from '@mui/material'
+import { CssBaseline } from '@mui/material'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { SnackbarProvider } from 'notistack'
 import { ThemeContextProvider } from 'src/shared/contexts/ThemeContext'
 import { AuthProvider } from 'src/features/auth/context/AuthContext'
-import { getTheme } from '@payroll/design-system'
 import dayjs from 'dayjs'
 import 'dayjs/locale/pt-br'
 
 // Layouts & Pages
-// Layouts & Pages
 import MainLayout from 'src/shared/layouts/MainLayout'
+import AuthLayout from 'src/shared/layouts/AuthLayout'
 import Dashboard from 'src/features/dashboard/pages/Dashboard'
 import Providers from 'src/features/providers/pages/Providers'
 import Payrolls from 'src/features/payroll/pages/Payrolls'
@@ -29,18 +28,46 @@ import SuperAdminApprovals from 'src/features/admin/pages/Approvals'
 import SuperAdminSubscriptions from 'src/features/admin/pages/Subscriptions'
 import MathTemplateManager from 'src/features/admin/pages/MathTemplateManager'
 import ProviderPayments from 'src/features/providers/pages/ProviderPayments'
+import EmployeeView from 'src/features/providers/pages/EmployeeView'
 import LandingPage from 'src/shared/pages/LandingPage'
 import { ProtectedRoute } from 'src/shared/components/routing'
 
-const EmployeeView = () => <div>Employee View (Coming Soon)</div>
-
-const queryClient = new QueryClient()
+/**
+ * Defaults explícitos do cache.
+ *
+ * Antes era `new QueryClient()` puro: com `staleTime: 0`, toda query refazia
+ * request a cada mount e a cada foco de janela, e só useDashboardData definia
+ * um staleTime próprio (F-11). Os valores abaixo são conservadores — mantêm os
+ * dados frescos sem a tempestade de refetch.
+ */
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      // Folha de pagamento muda por ação do usuário, não sozinha: 30s evita
+      // refetch a cada navegação entre telas sem servir dado velho.
+      staleTime: 30_000,
+      gcTime: 5 * 60_000,
+      // Voltar para a aba não é motivo para refazer tudo; as mutations já
+      // invalidam o que mudou.
+      refetchOnWindowFocus: false,
+      // 401/403/404 não melhoram com retry — só atrasam o erro na tela.
+      retry: (failureCount, error) => {
+        const status = (error as { response?: { status?: number } })?.response
+          ?.status
+        if (status && status >= 400 && status < 500) return false
+        return failureCount < 2
+      },
+    },
+    mutations: {
+      // Mutation repetida pode duplicar efeito no backend; o usuário reage ao
+      // toast de erro e tenta de novo se quiser.
+      retry: false,
+    },
+  },
+})
 
 // Configure dayjs to use Brazilian Portuguese locale globally
 dayjs.locale('pt-br')
-
-// Fixed light theme for login page
-const loginTheme = getTheme('light')
 
 function App() {
   return (
@@ -63,43 +90,17 @@ function App() {
                 }
               />
 
-              {/* Public Routes - Auth pages with fixed light theme */}
-              <Route
-                path="/login"
-                element={
-                  <ThemeProvider theme={loginTheme}>
-                    <CssBaseline />
-                    <LoginPage />
-                  </ThemeProvider>
-                }
-              />
-              <Route
-                path="/register"
-                element={
-                  <ThemeProvider theme={loginTheme}>
-                    <CssBaseline />
-                    <RegisterPage />
-                  </ThemeProvider>
-                }
-              />
-              <Route
-                path="/forgot-password"
-                element={
-                  <ThemeProvider theme={loginTheme}>
-                    <CssBaseline />
-                    <ForgotPasswordPage />
-                  </ThemeProvider>
-                }
-              />
-              <Route
-                path="/reset-password"
-                element={
-                  <ThemeProvider theme={loginTheme}>
-                    <CssBaseline />
-                    <ResetPasswordPage />
-                  </ThemeProvider>
-                }
-              />
+              {/* Rotas públicas de autenticação — tema claro fixo,
+                  aplicado uma única vez pela layout route. */}
+              <Route element={<AuthLayout />}>
+                <Route path="/login" element={<LoginPage />} />
+                <Route path="/register" element={<RegisterPage />} />
+                <Route
+                  path="/forgot-password"
+                  element={<ForgotPasswordPage />}
+                />
+                <Route path="/reset-password" element={<ResetPasswordPage />} />
+              </Route>
 
               {/* All other routes with dynamic theme */}
               <Route

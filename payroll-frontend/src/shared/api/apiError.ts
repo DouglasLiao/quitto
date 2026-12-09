@@ -7,7 +7,7 @@
  */
 import { AxiosError } from 'axios'
 
-interface ApiErrorEnvelope {
+export interface ApiErrorEnvelope {
   error?: {
     code?: string
     message?: string
@@ -23,8 +23,19 @@ export function getFieldErrors(err: unknown): Record<string, string[]> {
   return data?.error?.field_errors ?? {}
 }
 
-/** A single human-readable message for alerts/toasts. */
-export function extractApiError(err: unknown): string {
+/**
+ * A single human-readable message for alerts/toasts.
+ *
+ * Ordem de preferência:
+ *   1. `error.message` do envelope do backend (o mais específico);
+ *   2. o primeiro `field_errors`;
+ *   3. `fallback` do chamador — use para dar contexto da ação
+ *      ("Erro ao aprovar empresa."), em vez de descartar o item 1
+ *      passando a mensagem fixa direto para o toast;
+ *   4. a mensagem de transporte do axios;
+ *   5. a mensagem genérica.
+ */
+export function extractApiError(err: unknown, fallback?: string): string {
   const axiosErr = err as AxiosError<ApiErrorEnvelope>
   const envelope = axiosErr?.response?.data?.error
 
@@ -36,6 +47,7 @@ export function extractApiError(err: unknown): string {
     if (first && first.length > 0) return first[0]
   }
 
+  if (fallback) return fallback
   if (axiosErr?.message) return axiosErr.message
   return GENERIC_MESSAGE
 }

@@ -1,35 +1,38 @@
-# 0007 — Token de reset cifrado para o worker de e-mail
+# 0007 — Encrypted reset token for the e-mail worker
 
-- **Status:** Aceito
-- **Data:** 2026-12-07
+- **Status:** Accepted
+- **Date:** 2026-12-07
 
-## Contexto
+## Context
 
-O endpoint de reset de senha persiste apenas o **hash SHA-256** do token
-(fix-10) — o token em texto plano nunca é gravado. O e-mail de redefinição,
-porém, é enviado por um **worker assíncrono externo** que consome o canal Redis
-`payroll.events`. Como o worker precisa do token bruto para montar o link, e o
-banco só tem o hash, o worker ficava sem como obtê-lo: o evento carregava apenas
-o `token_id` (id opaco da linha), insuficiente para reconstruir o link.
+The password-reset endpoint persists only the **SHA-256 hash** of the token
+(fix-10) — the plaintext token is never stored. The reset e-mail, however, is
+sent by an **external asynchronous worker** that consumes the Redis channel
+`payroll.events`. Because the worker needs the raw token to build the link, and
+the database holds only the hash, the worker had no way to obtain it: the event
+carried only `token_id` (the row's opaque id), which is not enough to
+reconstruct the link.
 
-Decidiu-se **manter o worker assíncrono** (em vez de enviar o e-mail de forma
-síncrona no request) e resolver a entrega do token por um canal protegido.
+The decision was to **keep the asynchronous worker** (rather than send the
+e-mail synchronously in the request) and solve token delivery over a protected
+channel.
 
-## Decisão
+## Decision
 
-O token bruto é **cifrado** (Fernet, AES simétrico autenticado) e somente o
-**ciphertext** trafega no evento Redis. O banco continua guardando apenas o
-hash; o texto plano nunca é persistido nem transmitido em claro.
+The raw token is **encrypted** (Fernet, authenticated symmetric AES) and only
+the **ciphertext** travels in the Redis event. The database still stores only
+the hash; the plaintext is never persisted and never transmitted in the clear.
 
-- `utils/token_crypto.py` expõe `encrypt_reset_token` / `decrypt_reset_token`.
-- A chave vem de `EMAIL_TOKEN_ENCRYPTION_KEY` (chave Fernet, base64 url-safe de
-  32 bytes). Se não definida, é **derivada de `SECRET_KEY`**
-  (`urlsafe_b64encode(sha256(SECRET_KEY))`), para funcionar em dev e permitir
-  que o worker reproduza a mesma chave a partir do segredo compartilhado.
-- O evento `user.password_reset_requested` passa a incluir `token_ciphertext`
-  (além de `token_id`, `email`, `user_name`, `tenant_id`).
+- `utils/token_crypto.py` exposes `encrypt_reset_token` /
+  `decrypt_reset_token`.
+- The key comes from `EMAIL_TOKEN_ENCRYPTION_KEY` (a Fernet key: 32 bytes,
+  url-safe base64). When it is not set, it is **derived from `SECRET_KEY`**
+  (`urlsafe_b64encode(sha256(SECRET_KEY))`), so it works in development and lets
+  the worker reproduce the same key from the shared secret.
+- The `user.password_reset_requested` event now includes `token_ciphertext`
+  (alongside `token_id`, `email`, `user_name`, `tenant_id`).
 
-### Contrato do evento (para o worker)
+### Event contract (for the worker)
 
 ```json
 {
@@ -38,29 +41,31 @@ hash; o texto plano nunca é persistido nem transmitido em claro.
     "email": "user@example.com",
     "token_id": 123,
     "token_ciphertext": "<Fernet token>",
-    "user_name": "Fulano",
+    "user_name": "Jane Doe",
     "tenant_id": "42"
   }
 }
 ```
 
-O worker obtém o token bruto com `Fernet(key).decrypt(token_ciphertext)`, usando
-a mesma chave (`EMAIL_TOKEN_ENCRYPTION_KEY` ou derivada de `SECRET_KEY`).
+The worker obtains the raw token with
+`Fernet(key).decrypt(token_ciphertext)`, using the same key
+(`EMAIL_TOKEN_ENCRYPTION_KEY`, or the one derived from `SECRET_KEY`).
 
-## Consequências
+## Consequences
 
-- O token bruto nunca é persistido nem trafega em texto plano; quem tiver apenas
-  acesso ao Redis (sem a chave) não consegue montar o link de reset.
-- Backend e worker passam a **compartilhar um segredo** (a chave Fernet, ou o
-  `SECRET_KEY` que a deriva) — é preciso provisioná-lo em ambos.
-- Adiciona a dependência `cryptography` ao backend (e ao worker).
-- A cifra Fernet embute timestamp; o worker pode validar TTL, mas a expiração de
-  verdade continua no `PasswordResetToken` (1h), checada no confirm.
+- The raw token is never persisted and never travels in plaintext; anyone with
+  Redis access alone (without the key) cannot build the reset link.
+- The backend and the worker now **share a secret** (the Fernet key, or the
+  `SECRET_KEY` that derives it) — it has to be provisioned in both.
+- It adds the `cryptography` dependency to the backend (and to the worker).
+- The Fernet ciphertext embeds a timestamp; the worker may validate a TTL, but
+  real expiry still lives on `PasswordResetToken` (1h), checked at confirm time.
 
-## Alternativas consideradas
+## Alternatives considered
 
-- **Enviar o e-mail de forma síncrona no request** (com o token em mãos, sem
-  Redis): rejeitado — acoplaria o request ao SMTP e mudaria a arquitetura de
-  envio assíncrono já adotada.
-- **Colocar o token bruto em claro no evento:** rejeitado — reintroduz o segredo
-  no canal Redis, anulando o objetivo do fix-10.
+- **Sending the e-mail synchronously in the request** (with the token in hand, no
+  Redis): rejected — it would couple the request to SMTP and change the
+  asynchronous delivery architecture already in place.
+- **Putting the raw token in the clear in the event:** rejected — it
+  reintroduces the secret into the Redis channel, defeating the purpose of
+  fix-10.

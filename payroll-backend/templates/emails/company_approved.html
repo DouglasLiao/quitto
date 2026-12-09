@@ -4,11 +4,11 @@
     <meta charset="utf-8" />
   </head>
   <body>
-    <h2>Cadastro Aprovado!</h2>
-    <p>Olá <strong>{{ first_name }}</strong>,</p>
+    <h2>Registration Approved</h2>
+    <p>Hello <strong>{{ first_name }}</strong>,</p>
     <p>
-      Temos o prazer de informar que o cadastro da empresa
-      <strong>{{ company_name }}</strong> foi aprovado!
+      We are pleased to let you know that the registration for
+      <strong>{{ company_name }}</strong> has been approved.
     </p>
     <div
       style="
@@ -18,14 +18,12 @@
         margin: 20px 0;
       "
     >
-      <p style="margin: 0; color: #155724"><strong>Status:</strong> Ativo</p>
+      <p style="margin: 0; color: #155724"><strong>Status:</strong> Active</p>
       <p style="margin: 0; color: #155724">
-        <strong>Plano:</strong> Trial (90 dias)
+        <strong>Plan:</strong> Trial (90 days)
       </p>
     </div>
-    <p>
-      Você já pode acessar o sistema utilizando seu email e senha cadastrados.
-    </p>
+    <p>You can now sign in using your registered email and password.</p>
     <br />
     <a
       href="{{ login_url }}"
@@ -36,9 +34,9 @@
         text-decoration: none;
         border-radius: 5px;
       "
-      >Acessar Sistema</a
+      >Sign in</a
     >
     <hr />
-    <p>Atenciosamente,<br />Equipe Payroll System</p>
+    <p>Best regards,<br />The Payroll System team</p>
   </body>
 </html>

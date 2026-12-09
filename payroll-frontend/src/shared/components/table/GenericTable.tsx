@@ -25,6 +25,7 @@ interface GenericTableProps<T> {
   data: T[] | undefined
   columns: Column<T>[]
   keyExtractor: (item: T) => string | number
+  /** Texto do estado vazio, na voz do domínio: "Nenhuma folha encontrada". */
   emptyMessage?: string
   loading?: boolean
   // Pagination props
@@ -40,7 +41,7 @@ export function GenericTable<T>({
   data,
   columns,
   keyExtractor,
-  emptyMessage = 'No data available',
+  emptyMessage = 'Nenhum registro encontrado',
   loading = false,
   totalCount,
   page = 0,
@@ -90,7 +91,7 @@ export function GenericTable<T>({
                   align="center"
                   sx={{ py: 3 }}
                 >
-                  <Typography color="textSecondary">{emptyMessage}</Typography>
+                  <Typography color="text.secondary">{emptyMessage}</Typography>
                 </TableCell>
               </TableRow>
             ) : (

@@ -1,4 +1,4 @@
-import { Grid, Box, Typography } from '@mui/material'
+import { Grid } from '@mui/material'
 import { useDashboardData } from 'src/features/dashboard/hooks/useDashboardData'
 import {
   DashboardMetricsGrid,
@@ -8,26 +8,18 @@ import {
   RecentActivityCard,
   RecentPayrollsCard,
 } from 'src/features/dashboard/components'
+import { PageContainer, PageHeader } from 'src/shared/components/layout'
 
 const Dashboard = () => {
   const { stats, monthlyData, trends, recentActivity, isLoading } =
     useDashboardData({ period: '1y' })
 
   return (
-    <Box sx={{ maxWidth: '100%', width: '100%' }}>
-      {/* Header with Period Filter */}
-      <Box
-        sx={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          mb: 4,
-          flexWrap: 'wrap',
-          gap: 2,
-        }}
-      >
-        <Typography variant="h4">Dashboard</Typography>
-      </Box>
+    <PageContainer>
+      <PageHeader
+        title="Dashboard"
+        subtitle="Visão consolidada dos últimos 12 meses"
+      />
 
       <Grid container spacing={3}>
         {/* Metrics Grid - 8 cards */}
@@ -69,7 +61,7 @@ const Dashboard = () => {
           />
         </Grid>
       </Grid>
-    </Box>
+    </PageContainer>
   )
 }
 

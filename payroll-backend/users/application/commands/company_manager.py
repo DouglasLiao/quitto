@@ -27,14 +27,14 @@ logger = logging.getLogger(__name__)
 
 class CompanyManager:
     """
-    Serviço responsável pela lógica de negócio de empresas.
+    Service that owns the companies' business rules.
 
-    Responsabilidades:
-    - Registro de nova empresa (com config e assinatura trial)
-    - Aprovação de empresa pendente
-    - Rejeição de empresa
-    - Alternância de status ativo/inativo
-    - Notificações de email relacionadas ao ciclo de vida da empresa
+    Responsibilities:
+    - Register a new company (with its config and a trial subscription)
+    - Approve a pending company
+    - Reject a company
+    - Toggle the active/inactive status
+    - Send the email notifications tied to the company lifecycle
     """
 
     @staticmethod
@@ -51,20 +51,24 @@ class CompanyManager:
         admin_last_name: str = "",
     ) -> tuple[Company, User]:
         if User.objects.filter(email=admin_email).exists():
-            raise EmailAlreadyExistsError(f"Email '{admin_email}' já está cadastrado.")
+            raise EmailAlreadyExistsError(
+                f"Email '{admin_email}' is already registered."
+            )
 
         if User.objects.filter(username=admin_username).exists():
-            raise UsernameAlreadyExistsError(f"Username '{admin_username}' já existe.")
+            raise UsernameAlreadyExistsError(
+                f"Username '{admin_username}' already exists."
+            )
 
         # Enforce the configured password-strength validators (AUTH_PASSWORD_VALIDATORS).
         try:
             validate_password(admin_password)
         except DjangoValidationError as e:
             raise InvalidPasswordError(
-                e.messages[0] if e.messages else "Senha inválida."
+                e.messages[0] if e.messages else "Invalid password."
             )
 
-        # 1. Empresa (inativa até aprovação)
+        # 1. Company (inactive until approved)
         company = Company.objects.create(
             name=company_name,
             cnpj=company_cnpj,
@@ -73,10 +77,11 @@ class CompanyManager:
             is_active=False,
         )
 
-        # 2. Configuração de folha com defaults (via integration para não acoplar model do site_manage)
+        # 2. Payroll configuration with defaults (through the integration
+        #    module, so the site_manage model stays uncoupled)
         create_default_payroll_config(company_id=company.id)
 
-        # 3. Assinatura Trial (90 dias)
+        # 3. Trial subscription (90 days)
         trial_defaults = Subscription.get_plan_defaults(PlanType.TRIAL)
         Subscription.objects.create(
             company=company,
@@ -100,8 +105,8 @@ class CompanyManager:
         )
 
         logger.info(
-            f"[CompanyManager] Empresa registrada: {company.name} (CNPJ: {company.cnpj}) "
-            f"| Admin: {user.username}"
+            f"[CompanyManager] Company registered: {company.name} "
+            f"(CNPJ: {company.cnpj}) | Admin: {user.username}"
         )
         return company, user
 
@@ -109,12 +114,14 @@ class CompanyManager:
     @transaction.atomic
     def approve_company(*, company: Company) -> Company:
         if company.is_active:
-            raise CompanyAlreadyActiveError(f"Empresa '{company.name}' já está ativa.")
+            raise CompanyAlreadyActiveError(
+                f"Company '{company.name}' is already active."
+            )
 
         company.is_active = True
         company.save(update_fields=["is_active", "updated_at"])
 
-        # Ativa assinatura existente ou cria uma nova
+        # Activate the existing subscription, or create a new one
         try:
             subscription = company.subscription
             if not subscription.is_active:
@@ -135,18 +142,18 @@ class CompanyManager:
                 is_active=True,
             )
 
-        # Garante que a configuração de folha existe (via integration)
+        # Make sure the payroll configuration exists (through integration)
         create_default_payroll_config(company_id=company.id)
 
-        logger.info(f"[CompanyManager] Empresa aprovada: {company.name}")
+        logger.info(f"[CompanyManager] Company approved: {company.name}")
         return company
 
     @staticmethod
     def toggle_company_status(*, company: Company) -> Company:
         company.is_active = not company.is_active
         company.save(update_fields=["is_active", "updated_at"])
-        status_str = "ativada" if company.is_active else "desativada"
-        logger.info(f"[CompanyManager] Empresa {status_str}: {company.name}")
+        status_str = "activated" if company.is_active else "deactivated"
+        logger.info(f"[CompanyManager] Company {status_str}: {company.name}")
         return company
 
     @staticmethod
@@ -154,7 +161,9 @@ class CompanyManager:
     def reject_company(*, company: Company) -> str:
         company_name = company.name
         company.delete()
-        logger.info(f"[CompanyManager] Empresa rejeitada e removida: {company_name}")
+        logger.info(
+            f"[CompanyManager] Company rejected and removed: {company_name}"
+        )
         return company_name
 
     @staticmethod
@@ -170,34 +179,38 @@ class CompanyManager:
                 if admin_email:
                     sender.send_email(
                         to_email=admin_email,
-                        subject=f"Novo Cadastro (Pendente): {company.name}",
+                        subject=f"New Registration (Pending): {company.name}",
                         text_content=(
-                            f"Novo cadastro aguardando aprovação:\n\n"
-                            f"Empresa: {company.name} (CNPJ: {company.cnpj})\n"
-                            f"Usuário: {user.username} ({user.email})"
+                            f"A new registration is awaiting approval:\n\n"
+                            f"Company: {company.name} (CNPJ: {company.cnpj})\n"
+                            f"User: {user.username} ({user.email})"
                         ),
                         html_content=(
-                            f"<h2>Novo Cadastro (Pendente)</h2>"
-                            f"<p><strong>Empresa:</strong> {company.name} — CNPJ: {company.cnpj}</p>"
-                            f"<p><strong>Usuário:</strong> {user.username} ({user.email})</p>"
+                            f"<h2>New Registration (Pending)</h2>"
+                            f"<p><strong>Company:</strong> {company.name} - "
+                            f"CNPJ: {company.cnpj}</p>"
+                            f"<p><strong>User:</strong> {user.username} "
+                            f"({user.email})</p>"
                         ),
                     )
             sender.send_email(
                 to_email=user.email,
-                subject="Cadastro Recebido - Aguardando Aprovação",
+                subject="Registration Received - Awaiting Approval",
                 text_content=(
-                    f"Olá {user.first_name},\n\nRecebemos seu cadastro para {company.name}.\n"
-                    f"Aguardando aprovação. Você será notificado por email."
+                    f"Hello {user.first_name},\n\nWe have received your "
+                    f"registration for {company.name}.\n"
+                    f"It is awaiting approval. You will be notified by email."
                 ),
                 html_content=(
-                    f"<h2>Cadastro Recebido!</h2>"
-                    f"<p>Olá <strong>{user.first_name}</strong>,</p>"
-                    f"<p>Seu cadastro para <strong>{company.name}</strong> está aguardando aprovação.</p>"
+                    f"<h2>Registration Received</h2>"
+                    f"<p>Hello <strong>{user.first_name}</strong>,</p>"
+                    f"<p>Your registration for <strong>{company.name}</strong> "
+                    f"is awaiting approval.</p>"
                 ),
             )
         except Exception as e:
             logger.error(
-                f"[CompanyManager.notify_registration] Falha ao enviar email: {e}"
+                f"[CompanyManager.notify_registration] Failed to send email: {e}"
             )
 
     @staticmethod
@@ -209,11 +222,11 @@ class CompanyManager:
             if admin_user and admin_user.email:
                 EmailSender().send_email(
                     to_email=admin_user.email,
-                    subject=f"Cadastro Aprovado! - {company.name}",
+                    subject=f"Registration Approved - {company.name}",
                     text_content=(
-                        f"Olá {admin_user.first_name},\n\n"
-                        f"O cadastro da empresa {company.name} foi aprovado!\n"
-                        f"Você já pode acessar o sistema."
+                        f"Hello {admin_user.first_name},\n\n"
+                        f"The registration for {company.name} has been "
+                        f"approved.\nYou can now sign in to the system."
                     ),
                     html_content=render_to_string(
                         "emails/company_approved.html",
@@ -225,7 +238,9 @@ class CompanyManager:
                     ),
                 )
         except Exception as e:
-            logger.error(f"[CompanyManager.notify_approval] Falha ao enviar email: {e}")
+            logger.error(
+                f"[CompanyManager.notify_approval] Failed to send email: {e}"
+            )
 
     @staticmethod
     def notify_rejection(*, company: Company) -> None:
@@ -236,10 +251,10 @@ class CompanyManager:
             if admin_user and admin_user.email:
                 EmailSender().send_email(
                     to_email=admin_user.email,
-                    subject=f"Cadastro Reprovado - {company.name}",
+                    subject=f"Registration Rejected - {company.name}",
                     text_content=(
-                        f"Olá {admin_user.first_name},\n\n"
-                        f"O cadastro da empresa {company.name} não foi aprovado."
+                        f"Hello {admin_user.first_name},\n\n"
+                        f"The registration for {company.name} was not approved."
                     ),
                     html_content=render_to_string(
                         "emails/company_rejected.html",
@@ -251,5 +266,5 @@ class CompanyManager:
                 )
         except Exception as e:
             logger.error(
-                f"[CompanyManager.notify_rejection] Falha ao enviar email: {e}"
+                f"[CompanyManager.notify_rejection] Failed to send email: {e}"
             )

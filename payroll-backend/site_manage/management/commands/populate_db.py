@@ -1,11 +1,11 @@
 """
-Comando Django para popular o banco de dados com dados de teste.
+Django command that seeds the database with test data.
 
-Recria o ambiente de testes com:
-- Empresas (Super Admin, Cliente, Dummy)
-- Usuários (Super Admin, Customer Admin)
-- Prestadores
-- Folhas de Pagamento (histórico 2025-2026)
+Rebuilds the test environment with:
+- Companies (Super Admin, Customer, Dummy)
+- Users (Super Admin, Customer Admin)
+- Providers
+- Payrolls (2025-2026 history)
 """
 
 import random
@@ -19,6 +19,7 @@ from site_manage.application.commands.payroll_service import PayrollService
 from site_manage.infrastructure.models import (
     Payroll,
     PayrollConfiguration,
+    PayrollMathTemplate,
     PayrollStatus,
     Provider,
 )
@@ -44,7 +45,7 @@ def date_range(start_date, end_date):
 
 
 class Command(BaseCommand):
-    help = "Popula o banco de dados com dados fictícios de prestadores e folhas de pagamento"
+    help = "Seed the database with fake providers and payrolls"
 
     def handle(self, *args, **options):
         self.stdout.write(self.style.WARNING("Cleaning database..."))
@@ -84,6 +85,32 @@ class Command(BaseCommand):
             self.stdout.write("  ✓ Companies deleted")
         except Exception as e:
             self.stdout.write(self.style.ERROR(f"  ⚠ Companies: {e}"))
+
+        # ==============================================================================
+        # 0. DEFAULT CALCULATION TEMPLATE (T-07)
+        # ==============================================================================
+        # The default template is system configuration, not test data: data
+        # migration 0006 already guarantees it. We only re-assert it here,
+        # idempotently, because the cleanup block above may have wiped data, and
+        # because before T-07 this template came into existence as a side effect
+        # of a GET - which no longer happens.
+        self.stdout.write("\nEnsuring default PayrollMathTemplate...")
+        _, template_created = PayrollMathTemplate.objects.get_or_create(
+            name="Default",
+            defaults={
+                "description": "The system's immutable default template.",
+                "is_default": True,
+                "overtime_percentage": Decimal("50.00"),
+                "night_shift_percentage": Decimal("20.00"),
+                "holiday_percentage": Decimal("100.00"),
+                "advance_percentage": Decimal("40.00"),
+            },
+        )
+        self.stdout.write(
+            "  ✓ Default template created"
+            if template_created
+            else "  ✓ Default template already present"
+        )
 
         # ==============================================================================
         # 1. SUPER ADMIN COMPANY (ID=1)

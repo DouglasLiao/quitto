@@ -3,13 +3,6 @@ import {
   Box,
   Typography,
   Button,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  Paper,
   IconButton,
   Dialog,
   DialogTitle,
@@ -22,6 +15,7 @@ import {
   Select,
 } from '@mui/material'
 import { CustomMenuItem } from 'src/shared/components/menu'
+import { GenericTable } from 'src/shared/components/table'
 import {
   Add as AddIcon,
   Edit as EditIcon,
@@ -42,6 +36,9 @@ import type {
   TransportVoucherType,
   BusinessDaysRule,
 } from 'src/shared/types'
+import { queryKeys } from 'src/shared/api/queryKeys'
+import { extractApiError } from 'src/shared/api/apiError'
+import { PageContainer, PageHeader } from 'src/shared/components/layout'
 
 const MathTemplateManager = () => {
   const [openDialog, setOpenDialog] = useState(false)
@@ -64,7 +61,7 @@ const MathTemplateManager = () => {
 
   // Fetch Templates
   const { data, isLoading } = useQuery({
-    queryKey: ['mathTemplates'],
+    queryKey: queryKeys.mathTemplates.list(),
     queryFn: getMathTemplates,
   })
 
@@ -109,10 +106,11 @@ const MathTemplateManager = () => {
     mutationFn: createMathTemplate,
     onSuccess: () => {
       toast.success('Template criado com sucesso!')
-      queryClient.invalidateQueries({ queryKey: ['mathTemplates'] })
+      queryClient.invalidateQueries({ queryKey: queryKeys.mathTemplates.all })
       setOpenDialog(false)
     },
-    onError: () => toast.error('Erro ao criar template.'),
+    onError: (error) =>
+      toast.error(extractApiError(error, 'Erro ao criar template.')),
   })
 
   // Update Mutation
@@ -121,10 +119,11 @@ const MathTemplateManager = () => {
       updateMathTemplate(selectedTemplate!.id, data),
     onSuccess: () => {
       toast.success('Template atualizado!')
-      queryClient.invalidateQueries({ queryKey: ['mathTemplates'] })
+      queryClient.invalidateQueries({ queryKey: queryKeys.mathTemplates.all })
       setOpenDialog(false)
     },
-    onError: () => toast.error('Erro ao atualizar template.'),
+    onError: (error) =>
+      toast.error(extractApiError(error, 'Erro ao atualizar template.')),
   })
 
   // Delete Mutation
@@ -132,9 +131,10 @@ const MathTemplateManager = () => {
     mutationFn: deleteMathTemplate,
     onSuccess: () => {
       toast.success('Template removido!')
-      queryClient.invalidateQueries({ queryKey: ['mathTemplates'] })
+      queryClient.invalidateQueries({ queryKey: queryKeys.mathTemplates.all })
     },
-    onError: () => toast.error('Erro ao remover template.'),
+    onError: (error) =>
+      toast.error(extractApiError(error, 'Erro ao remover template.')),
   })
 
   const handleSubmit = () => {
@@ -156,119 +156,123 @@ const MathTemplateManager = () => {
   }
 
   return (
-    <Box>
+    <PageContainer>
       {confirmDialog}
-      <Box
-        sx={{
-          mb: 4,
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-        }}
-      >
-        <Typography variant="h4" fontWeight="bold">
-          Gerenciamento de Templates
-        </Typography>
-        <Button
-          variant="contained"
-          startIcon={<AddIcon />}
-          onClick={handleOpenCreate}
-        >
-          Novo Template
-        </Button>
-      </Box>
+      <PageHeader
+        title="Templates de Cálculo"
+        subtitle="Percentuais padrão aplicáveis às folhas das empresas"
+        actions={
+          <Button
+            variant="contained"
+            startIcon={<AddIcon />}
+            onClick={handleOpenCreate}
+          >
+            Novo Template
+          </Button>
+        }
+      />
 
-      <TableContainer component={Paper}>
-        <Table>
-          <TableHead>
-            <TableRow>
-              <TableCell>Nome</TableCell>
-              <TableCell>Extras (%)</TableCell>
-              <TableCell>Feriado (%)</TableCell>
-              <TableCell>Noturno (%)</TableCell>
-              <TableCell>Adiant. (%)</TableCell>
-              <TableCell>VT</TableCell>
-              <TableCell align="right">Ações</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {isLoading ? (
-              <TableRow>
-                <TableCell colSpan={7} align="center">
-                  Carregando...
-                </TableCell>
-              </TableRow>
-            ) : templates.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={7} align="center">
-                  Nenhum template encontrado.
-                </TableCell>
-              </TableRow>
-            ) : (
-              templates.map((t: PayrollMathTemplate) => (
-                <TableRow key={t.id}>
-                  <TableCell>
-                    <Typography
-                      variant="subtitle2"
-                      sx={{ display: 'flex', alignItems: 'center' }}
+      <GenericTable<PayrollMathTemplate>
+        data={templates}
+        loading={isLoading}
+        keyExtractor={(t) => t.id}
+        emptyMessage="Nenhum template encontrado."
+        columns={[
+          {
+            id: 'name',
+            label: 'Nome',
+            render: (t) => (
+              <>
+                <Typography
+                  variant="subtitle2"
+                  sx={{ display: 'flex', alignItems: 'center' }}
+                >
+                  {t.name}
+                  {t.is_default && (
+                    <Box
+                      component="span"
+                      sx={{
+                        ml: 1,
+                        px: 1,
+                        py: 0.25,
+                        bgcolor: 'primary.main',
+                        color: 'primary.contrastText',
+                        borderRadius: 1,
+                        fontSize: '0.65rem',
+                        fontWeight: 'bold',
+                        textTransform: 'uppercase',
+                      }}
                     >
-                      {t.name}
-                      {t.is_default && (
-                        <Box
-                          component="span"
-                          sx={{
-                            ml: 1,
-                            px: 1,
-                            py: 0.25,
-                            bgcolor: 'primary.main',
-                            color: 'primary.contrastText',
-                            borderRadius: 1,
-                            fontSize: '0.65rem',
-                            fontWeight: 'bold',
-                            textTransform: 'uppercase',
-                          }}
-                        >
-                          Padrão
-                        </Box>
-                      )}
-                    </Typography>
-                    <Typography variant="caption" color="textSecondary">
-                      {t.description}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>{t.overtime_percentage}%</TableCell>
-                  <TableCell>{t.holiday_percentage}%</TableCell>
-                  <TableCell>{t.night_shift_percentage}%</TableCell>
-                  <TableCell>{t.advance_percentage}%</TableCell>
-                  <TableCell>{t.transport_voucher_type}</TableCell>
-                  <TableCell align="right">
-                    <IconButton
-                      size="small"
-                      onClick={() => handleOpenEdit(t)}
-                      title={t.is_default ? 'Visualizar' : 'Editar'}
-                    >
-                      {t.is_default ? <VisibilityIcon /> : <EditIcon />}
-                    </IconButton>
-                    <IconButton
-                      size="small"
-                      color="error"
-                      onClick={() => handleDelete(t.id)}
-                      disabled={t.is_default}
-                      title={
-                        t.is_default
-                          ? 'Template padrão não pode ser excluído'
-                          : 'Excluir'
-                      }
-                    >
-                      <DeleteIcon />
-                    </IconButton>
-                  </TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
+                      Padrão
+                    </Box>
+                  )}
+                </Typography>
+                <Typography variant="caption" color="text.secondary">
+                  {t.description}
+                </Typography>
+              </>
+            ),
+          },
+          {
+            id: 'overtime_percentage',
+            label: 'Extras (%)',
+            render: (t) => `${t.overtime_percentage}%`,
+          },
+          {
+            id: 'holiday_percentage',
+            label: 'Feriado (%)',
+            render: (t) => `${t.holiday_percentage}%`,
+          },
+          {
+            id: 'night_shift_percentage',
+            label: 'Noturno (%)',
+            render: (t) => `${t.night_shift_percentage}%`,
+          },
+          {
+            id: 'advance_percentage',
+            label: 'Adiant. (%)',
+            render: (t) => `${t.advance_percentage}%`,
+          },
+          {
+            id: 'transport_voucher_type',
+            label: 'VT',
+            accessor: 'transport_voucher_type',
+          },
+          {
+            id: 'actions',
+            label: 'Ações',
+            align: 'right',
+            render: (t) => (
+              <>
+                <IconButton
+                  size="small"
+                  aria-label={`${
+                    t.is_default ? 'Visualizar' : 'Editar'
+                  } template ${t.name}`}
+                  onClick={() => handleOpenEdit(t)}
+                  title={t.is_default ? 'Visualizar' : 'Editar'}
+                >
+                  {t.is_default ? <VisibilityIcon /> : <EditIcon />}
+                </IconButton>
+                <IconButton
+                  size="small"
+                  color="error"
+                  aria-label={`Excluir template ${t.name}`}
+                  onClick={() => handleDelete(t.id)}
+                  disabled={t.is_default}
+                  title={
+                    t.is_default
+                      ? 'Template padrão não pode ser excluído'
+                      : 'Excluir'
+                  }
+                >
+                  <DeleteIcon />
+                </IconButton>
+              </>
+            ),
+          },
+        ]}
+      />
 
       {/* Dialog */}
       <Dialog
@@ -276,8 +280,9 @@ const MathTemplateManager = () => {
         onClose={() => setOpenDialog(false)}
         maxWidth="md"
         fullWidth
+        aria-labelledby="math-template-dialog-title"
       >
-        <DialogTitle>
+        <DialogTitle id="math-template-dialog-title">
           {selectedTemplate?.is_default
             ? 'Visualizar Template Padrão'
             : selectedTemplate
@@ -431,7 +436,7 @@ const MathTemplateManager = () => {
           )}
         </DialogActions>
       </Dialog>
-    </Box>
+    </PageContainer>
   )
 }
 

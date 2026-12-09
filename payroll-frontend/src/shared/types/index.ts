@@ -13,6 +13,13 @@ export type ItemType = 'CREDIT' | 'DEBIT'
 export interface Provider {
   id: number
   name: string
+  /**
+   * CPF (11 dígitos) ou CNPJ (14 dígitos), sem formatação.
+   * Nullable no backend (infrastructure/models.py: null=True, blank=True), por
+   * isso opcional aqui. Antes faltava no tipo e os consumidores usavam
+   * `(provider as any).document` (F-15).
+   */
+  document?: string | null
   role: string
   salary_base?: string // Mantido por compatibilidade
   monthly_value: string

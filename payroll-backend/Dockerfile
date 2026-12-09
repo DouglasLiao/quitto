@@ -1,6 +1,10 @@
 # syntax=docker/dockerfile:1
 
-# ── Base: system deps + Python requirements ──────────────────────────────────
+# ── Base: system deps + dependências de RUNTIME ──────────────────────────────
+#
+# Tarefa T-05: a base instala apenas `requirements/base.txt`. pytest, ruff,
+# factory-boy e Faker ficam nos targets `dev`/`test`, e não mais na camada que
+# uma imagem de produção herdaria.
 FROM python:3.11-slim AS base
 
 # System dependencies for WeasyPrint/ReportLab (PDF/receipt rendering).
@@ -21,16 +25,21 @@ RUN apt-get update && apt-get install -y \
 
 WORKDIR /app
 
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# Copiado antes do código: mudança no código não invalida a camada de deps.
+COPY requirements/ requirements/
+RUN pip install --no-cache-dir -r requirements/base.txt
 
 COPY . .
 
 RUN useradd -m appuser && chown -R appuser:appuser /app
 USER appuser
 
-# ── Dev/prod runtime (default target) ────────────────────────────────────────
+# ── Dev runtime (default target) ─────────────────────────────────────────────
 FROM base AS dev
+
+USER root
+RUN pip install --no-cache-dir -r requirements/development.txt
+USER appuser
 
 EXPOSE 8000
 CMD ["python", "manage.py", "runserver", "0.0.0.0:8000"]
@@ -38,5 +47,8 @@ CMD ["python", "manage.py", "runserver", "0.0.0.0:8000"]
 # ── Test: runs the pytest suite against the test database ────────────────────
 FROM base AS test
 
-# pytest / pytest-django / pytest-cov / factory-boy / Faker come from requirements.txt.
+USER root
+RUN pip install --no-cache-dir -r requirements/development.txt
+USER appuser
+
 CMD ["pytest"]

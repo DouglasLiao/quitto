@@ -9,28 +9,28 @@ from rest_framework.response import Response
 
 
 class IsSuperAdmin(permissions.BasePermission):
-    """Permissão para Super Admin apenas"""
+    """Super Admin only."""
 
     def has_permission(self, request, view):
         return request.user.is_authenticated and request.user.role == "SUPER_ADMIN"
 
 
 class IsCustomerAdmin(permissions.BasePermission):
-    """Permissão para Customer Admin apenas"""
+    """Customer Admin only."""
 
     def has_permission(self, request, view):
         return request.user.is_authenticated and request.user.role == "CUSTOMER_ADMIN"
 
 
 class IsProvider(permissions.BasePermission):
-    """Permissão para Provider apenas"""
+    """Provider only."""
 
     def has_permission(self, request, view):
         return request.user.is_authenticated and request.user.role == "PROVIDER"
 
 
 class IsCustomerAdminOrReadOnly(permissions.BasePermission):
-    """Permite leitura para todos autenticados, escrita apenas para Customer Admin"""
+    """Reads for any authenticated user; writes for Customer Admin only."""
 
     def has_permission(self, request, view):
         if request.method in permissions.SAFE_METHODS:
@@ -39,15 +39,15 @@ class IsCustomerAdminOrReadOnly(permissions.BasePermission):
 
 
 # ==============================================================================
-# DECORATORS PARA VALIDAÇÃO DE ROLE
+# ROLE VALIDATION DECORATORS
 # ==============================================================================
 
 
 def require_role(*allowed_roles):
     """
-    Decorator para validar role do usuário em function-based views.
+    Decorator that validates the user's role in function-based views.
 
-    Uso:
+    Usage:
         @api_view(['GET'])
         @require_role('SUPER_ADMIN')
         def my_view(request):
@@ -64,14 +64,14 @@ def require_role(*allowed_roles):
         def wrapper(request, *args, **kwargs):
             if not request.user.is_authenticated:
                 return Response(
-                    {"error": "Autenticação necessária"},
+                    {"error": "Authentication required"},
                     status=status.HTTP_401_UNAUTHORIZED,
                 )
 
             if request.user.role not in allowed_roles:
                 return Response(
                     {
-                        "error": f"Acesso negado. Roles permitidas: {', '.join(allowed_roles)}"
+                        "error": f"Access denied. Allowed roles: {', '.join(allowed_roles)}"
                     },
                     status=status.HTTP_403_FORBIDDEN,
                 )
@@ -84,20 +84,20 @@ def require_role(*allowed_roles):
 
 
 def super_admin_only(view_func):
-    """Decorator para endpoints exclusivos de Super Admin"""
+    """Decorator for Super Admin-only endpoints."""
     return require_role("SUPER_ADMIN")(view_func)
 
 
 def customer_admin_only(view_func):
-    """Decorator para endpoints exclusivos de Customer Admin"""
+    """Decorator for Customer Admin-only endpoints."""
     return require_role("CUSTOMER_ADMIN")(view_func)
 
 
 def provider_only(view_func):
-    """Decorator para endpoints exclusivos de Provider"""
+    """Decorator for Provider-only endpoints."""
     return require_role("PROVIDER")(view_func)
 
 
 def admin_only(view_func):
-    """Decorator para endpoints de Super Admin ou Customer Admin"""
+    """Decorator for Super Admin or Customer Admin endpoints."""
     return require_role("SUPER_ADMIN", "CUSTOMER_ADMIN")(view_func)

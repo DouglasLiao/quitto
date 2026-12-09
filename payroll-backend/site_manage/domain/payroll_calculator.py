@@ -1,782 +1,844 @@
 """
-Módulo de cálculos de folha de pagamento para Pessoa Jurídica (PJ)
+Payroll calculation module for Brazilian service providers (PJ / "Pessoa Jurídica").
 
-Este módulo contém funções puras para cálculo de valores de folha de pagamento
-seguindo regras contratuais customizadas que incluem conceitos como horas extras,
-DSR e adicional noturno (não obrigatórios legalmente para PJ, apenas contratuais).
+This module holds pure functions that compute payroll amounts following custom
+contractual rules. Those rules include concepts such as overtime, DSR (weekly
+paid rest) and night-shift premium, which are NOT legal obligations for a PJ
+contract — here they are purely contractual.
 
-IMPORTANTE: Este sistema é para PJ (Pessoa Jurídica), não CLT.
-Os conceitos de "horas extras" e "DSR" são tratados apenas como regras
-contratuais/comerciais, sem amparo legal trabalhista.
+IMPORTANT: this system targets PJ contracts, not CLT employment. "Overtime" and
+"DSR" are handled as commercial/contractual rules only, with no Brazilian labour
+law backing.
 """
 
 from calendar import monthrange
+from datetime import date
 from decimal import Decimal
 from typing import Dict
 
 # ==============================================================================
-# CONSTANTES PADRÃO (Legado/Defaults)
+# DEFAULT CONSTANTS (legacy / fallbacks)
 # ==============================================================================
 
-CARGA_HORARIA_PADRAO = 220  # horas/mês
-PERCENTUAL_ADIANTAMENTO_PADRAO = Decimal("40.00")  # 40%
+DEFAULT_MONTHLY_HOURS = 220  # hours/month
+DEFAULT_ADVANCE_PERCENTAGE = Decimal("40.00")  # 40%
 
-# Defaults para retrocompatibilidade
-DEFAULT_MULT_HORA_EXTRA = Decimal("1.5")
-DEFAULT_MULT_FERIADO = Decimal("2.0")
-DEFAULT_MULT_NOTURNO = Decimal("1.20")
+# Defaults kept for backwards compatibility
+DEFAULT_OVERTIME_MULTIPLIER = Decimal("1.5")
+DEFAULT_HOLIDAY_MULTIPLIER = Decimal("2.0")
+DEFAULT_NIGHT_SHIFT_MULTIPLIER = Decimal("1.20")
 
 
 # ==============================================================================
-# FUNÇÕES BASE
+# BASE FUNCTIONS
 # ==============================================================================
 
 
-def calcular_salario_proporcional(
-    salario_mensal: Decimal,
-    data_inicio,  # date object
+def reference_month_to_date(reference_month: str) -> date:
+    """
+    Convert the reference month into a `date` on the first day of that month.
+
+    `reference_month` is a `CharField` ("MM/YYYY"), so it sorts as TEXT:
+    `['12/2025', '11/2025', '02/2026', '01/2026']`. This function produces the
+    chronological key stored in `Payroll.reference_date` (task T-06).
+
+    Accepts both formats the rest of this module accepts.
+
+    Args:
+        reference_month: "MM/YYYY" or "YYYY-MM"
+
+    Returns:
+        `date(year, month, 1)`
+
+    Raises:
+        ValueError: if the format or the values are invalid
+
+    Example:
+        >>> reference_month_to_date('01/2026')
+        datetime.date(2026, 1, 1)
+        >>> reference_month_to_date('2026-01')
+        datetime.date(2026, 1, 1)
+    """
+    if not reference_month or not isinstance(reference_month, str):
+        raise ValueError(f"Invalid reference month: {reference_month!r}")
+
+    text = reference_month.strip()
+
+    try:
+        if "/" in text:
+            month_str, year_str = text.split("/")
+        elif "-" in text:
+            year_str, month_str = text.split("-")
+        else:
+            raise ValueError
+        month, year = int(month_str), int(year_str)
+    except (ValueError, TypeError):
+        raise ValueError(
+            f"Invalid reference month format: {reference_month!r}. "
+            "Use MM/YYYY or YYYY-MM."
+        ) from None
+
+    if not 1 <= month <= 12:
+        raise ValueError(f"Month out of the 1-12 range: {reference_month!r}")
+
+    return date(year, month, 1)
+
+
+def calculate_proportional_salary(
+    monthly_salary: Decimal,
+    start_date,  # date object
     reference_month: str,
 ) -> tuple:
     """
-    Calcula salário proporcional baseado na data de início do trabalho no mês.
+    Compute the proportional salary based on the start date within the month.
 
-    Quando um funcionário inicia no meio do mês, o salário deve ser proporcional
-    aos dias efetivamente trabalhados.
+    When a provider starts mid-month, the salary must be proportional to the days
+    actually worked.
 
     Args:
-        salario_mensal: Salário mensal cheio contratado
-        data_inicio: Data que o funcionário começou (objeto date)
-        reference_month: Mês de referência (formato: MM/YYYY ou YYYY-MM)
+        monthly_salary: full monthly salary agreed in the contract
+        start_date: the date the provider started (date object)
+        reference_month: reference month (format: MM/YYYY or YYYY-MM)
 
     Returns:
-        Tupla com (salario_proporcional, dias_trabalhados, dias_totais_mes)
+        Tuple of (proportional_salary, worked_days, total_month_days)
 
     Raises:
-        ValueError: Se a data de início não pertence ao mês de referência
+        ValueError: if the start date does not belong to the reference month
 
-    Exemplo:
+    Example:
         >>> from datetime import date
-        >>> # Funcionário iniciou dia 20/01, mês tem 31 dias
-        >>> calcular_salario_proporcional(Decimal('2200'), date(2026, 1, 20), '01/2026')
-        (Decimal('851.61'), 12, 31)  # 12 dias trabalhados de 31
+        >>> # Provider started on 01/20, the month has 31 days
+        >>> calculate_proportional_salary(Decimal('2200'), date(2026, 1, 20), '01/2026')
+        (Decimal('851.61'), 12, 31)  # 12 worked days out of 31
     """
-    # Parsear reference_month
+    # Parse reference_month
     if "/" in reference_month:
-        mes, ano = reference_month.split("/")
-        mes = int(mes)
-        ano = int(ano)
+        month, year = reference_month.split("/")
+        month = int(month)
+        year = int(year)
     else:
-        ano, mes = reference_month.split("-")
-        ano = int(ano)
-        mes = int(mes)
+        year, month = reference_month.split("-")
+        year = int(year)
+        month = int(month)
 
-    # Verificar se a data de início está no mês correto
-    if data_inicio.month != mes or data_inicio.year != ano:
+    # Check that the start date falls in the right month
+    if start_date.month != month or start_date.year != year:
         raise ValueError(
-            f"Data de início {data_inicio} não pertence ao mês {reference_month}"
+            f"Start date {start_date} does not belong to month {reference_month}"
         )
 
-    # Calcular dias totais do mês
-    dias_totais_mes = monthrange(ano, mes)[1]
+    # Total days in the month
+    total_month_days = monthrange(year, month)[1]
 
-    # Calcular dias trabalhados (do dia de início até o final do mês, inclusive)
-    # Exemplo: iniciou dia 20, mês tem 31 dias → trabalhou dias 20, 21, ..., 31 = 12 dias
-    dias_trabalhados = dias_totais_mes - data_inicio.day + 1
+    # Worked days (from the start day through the end of the month, inclusive)
+    # Example: started on the 20th, month has 31 days -> days 20, 21, ..., 31 = 12 days
+    worked_days = total_month_days - start_date.day + 1
 
-    # Calcular salário proporcional
-    # Fórmula: (salário × dias_trabalhados) / dias_totais_mes
-    salario_proporcional = (
-        salario_mensal * Decimal(dias_trabalhados) / Decimal(dias_totais_mes)
+    # Proportional salary
+    # Formula: (salary x worked_days) / total_month_days
+    proportional_salary = (
+        monthly_salary * Decimal(worked_days) / Decimal(total_month_days)
     ).quantize(Decimal("0.01"))
 
-    return salario_proporcional, dias_trabalhados, dias_totais_mes
+    return proportional_salary, worked_days, total_month_days
 
 
-def calcular_dias_trabalhados(
+def calculate_worked_days(
     reference_month: str,
     absence_days: int = 0,
     hired_date=None,
 ) -> int:
     """
-    Calcula dias efetivamente trabalhados considerando faltas e admissão mid-month.
+    Compute the days actually worked, accounting for absences and mid-month hiring.
 
-    Esta função integra-se com o cálculo de Vale Transporte, pois o VT deve ser
-    proporcional aos dias que o colaborador efetivamente compareceu ao trabalho.
+    This function feeds the transport voucher calculation, since the voucher must
+    be proportional to the days the provider actually showed up for work.
 
     Args:
-        reference_month: Mês de referência (MM/YYYY ou YYYY-MM)
-        absence_days: Número de dias de falta no mês
-        hired_date: Data de admissão (date object), se admitido no meio do mês
+        reference_month: reference month (MM/YYYY or YYYY-MM)
+        absence_days: number of absence days in the month
+        hired_date: hiring date (date object), when hired mid-month
 
     Returns:
-        Número de dias efetivamente trabalhados (para fins de VT)
+        Number of days actually worked (used for the transport voucher)
 
     Raises:
-        ValueError: Se dados inválidos
+        ValueError: on invalid input
 
-    Exemplo:
-        >>> # Mês normal, sem faltas, sem admissão mid-month
-        >>> calcular_dias_trabalhados('01/2026')
-        25  # 25 dias úteis em janeiro/2026
+    Example:
+        >>> # Regular month, no absences, no mid-month hiring
+        >>> calculate_worked_days('01/2026')
+        25  # 25 business days in January 2026
 
-        >>> # Mês com 1 falta
-        >>> calcular_dias_trabalhados('01/2026', absence_days=1)
-        24  # 25 - 1 = 24 dias
+        >>> # Month with 1 absence
+        >>> calculate_worked_days('01/2026', absence_days=1)
+        24  # 25 - 1 = 24 days
 
-        >>> # Admitido dia 20 (12 dias restantes)
+        >>> # Hired on the 20th (12 days left)
         >>> from datetime import date
-        >>> calcular_dias_trabalhados('01/2026', hired_date=date(2026, 1, 20))
-        12  # Trabalhou apenas de 20 a 31
+        >>> calculate_worked_days('01/2026', hired_date=date(2026, 1, 20))
+        12  # Worked only from the 20th to the 31st
     """
 
     if absence_days < 0:
-        raise ValueError("Dias de falta não podem ser negativos")
+        raise ValueError("Absence days cannot be negative")
 
     # Parse reference month
     if "/" in reference_month:
-        mes, ano = reference_month.split("/")
-        mes, ano = int(mes), int(ano)
+        month, year = reference_month.split("/")
+        month, year = int(month), int(year)
     else:
-        ano, mes = reference_month.split("-")
-        ano, mes = int(ano), int(mes)
+        year, month = reference_month.split("-")
+        year, month = int(year), int(month)
 
     # Get total business days in month
-    # Import here to avoid circular dependency
-    from site_manage.application.commands.payroll_service import calcular_dias_mes
+    # Import here to avoid a circular dependency
+    from site_manage.application.commands.payroll_service import calculate_month_days
 
-    # calcular_dias_mes returns (dias_uteis, domingos_e_feriados)
-    # We need format as string for the function
-    reference_str = f"{mes:02d}/{ano}" if "/" in reference_month else f"{ano}-{mes:02d}"
-    dias_uteis, _ = calcular_dias_mes(reference_str)
+    # calculate_month_days returns (business_days, sundays_and_holidays)
+    # The function takes the reference as a string
+    reference_str = (
+        f"{month:02d}/{year}" if "/" in reference_month else f"{year}-{month:02d}"
+    )
+    business_days, _ = calculate_month_days(reference_str)
 
-    # If hired mid-month, calculate proportional worked days
+    # If hired mid-month, compute proportional worked days
     if hired_date:
-        # Use proportional salary function to get worked calendar days
-        _, worked_calendar_days, total_calendar_days = calcular_salario_proporcional(
+        # Reuse the proportional salary helper to get worked calendar days
+        _, worked_calendar_days, total_calendar_days = calculate_proportional_salary(
             Decimal("0"),  # Dummy value
             hired_date,
             reference_month,
         )
 
         # Convert to proportional business days
-        # Example: worked 12 of 31 calendar days → ~10 of 25 business days
-        dias_uteis = int((worked_calendar_days / total_calendar_days) * dias_uteis)
+        # Example: worked 12 of 31 calendar days -> ~10 of 25 business days
+        business_days = int(
+            (worked_calendar_days / total_calendar_days) * business_days
+        )
 
     # Subtract absences
-    dias_trabalhados = max(0, dias_uteis - absence_days)
+    worked_days = max(0, business_days - absence_days)
 
-    return dias_trabalhados
+    return worked_days
 
 
-def calcular_vale_transporte(
-    viagens_por_dia: int,
-    tarifa_passagem: Decimal,
-    dias_trabalhados: int,
+def calculate_transport_voucher(
+    trips_per_day: int,
+    fare: Decimal,
+    worked_days: int,
 ) -> Decimal:
     """
-    Calcula o valor do Vale Transporte baseado em dias efetivamente trabalhados.
+    Compute the transport voucher amount from the days actually worked.
 
-    Fórmula: VT = viagens_por_dia × tarifa × dias_trabalhados
+    Formula: voucher = trips_per_day x fare x worked_days
 
-    Esta é a nova lógica dinâmica que substitui o valor fixo mensal.
-    O VT é automaticamente ajustado quando há faltas ou admissão mid-month.
+    This is the dynamic rule that replaced the fixed monthly amount. The voucher
+    is adjusted automatically when there are absences or mid-month hiring.
 
     Args:
-        viagens_por_dia: Número de viagens por dia (2, 4, ou 6)
-            - 2: Apenas ida OU volta (casos especiais)
-            - 4: Ida e volta, 2 transportes cada (padrão)
-            - 6: Casos especiais (integração, 3 transportes)
-        tarifa_passagem: Valor da passagem de ônibus (ex: R$ 4,60 em Belém)
-        dias_trabalhados: Dias que o colaborador efetivamente compareceu
+        trips_per_day: number of trips per day (2, 4 or 6)
+            - 2: outbound OR return only (special cases)
+            - 4: outbound and return, 2 rides each (default)
+            - 6: special cases (connections, 3 rides)
+        fare: single-ride fare (e.g. R$ 4.60 in Belém)
+        worked_days: days the provider actually showed up
 
     Returns:
-        Valor total do VT a ser descontado
+        Total voucher amount to be charged
 
     Raises:
-        ValueError: Se parâmetros inválidos
+        ValueError: on invalid parameters
 
-    Exemplos:
-        >>> # Mês completo, 4 viagens/dia (ida e volta)
-        >>> calcular_vale_transporte(4, Decimal('4.60'), 22)
-        Decimal('404.80')  # 4 × 4.60 × 22
+    Examples:
+        >>> # Full month, 4 trips/day (outbound and return)
+        >>> calculate_transport_voucher(4, Decimal('4.60'), 22)
+        Decimal('404.80')  # 4 x 4.60 x 22
 
-        >>> # Com 1 falta
-        >>> calcular_vale_transporte(4, Decimal('4.60'), 21)
-        Decimal('386.40')  # 4 × 4.60 × 21
+        >>> # With 1 absence
+        >>> calculate_transport_voucher(4, Decimal('4.60'), 21)
+        Decimal('386.40')  # 4 x 4.60 x 21
 
-        >>> # Admissão mid-month (11 dias)
-        >>> calcular_vale_transporte(4, Decimal('4.60'), 11)
-        Dec imal('202.40')  # 4 × 4.60 × 11
+        >>> # Mid-month hiring (11 days)
+        >>> calculate_transport_voucher(4, Decimal('4.60'), 11)
+        Decimal('202.40')  # 4 x 4.60 x 11
     """
     # Validations
-    if viagens_por_dia <= 0:
-        raise ValueError("viagens_por_dia must be a positive integer")
+    if trips_per_day <= 0:
+        raise ValueError("trips_per_day must be a positive integer")
 
-    if tarifa_passagem <= 0:
-        raise ValueError("tarifa_passagem must be positive")
+    if fare <= 0:
+        raise ValueError("fare must be positive")
 
-    if dias_trabalhados < 0:
-        raise ValueError("dias_trabalhados cannot be negative")
+    if worked_days < 0:
+        raise ValueError("worked_days cannot be negative")
 
-    # Calculate VT
-    vt_total = (
-        Decimal(viagens_por_dia) * tarifa_passagem * Decimal(dias_trabalhados)
-    ).quantize(Decimal("0.01"))
+    # Calculate the voucher
+    vt_total = (Decimal(trips_per_day) * fare * Decimal(worked_days)).quantize(
+        Decimal("0.01")
+    )
 
     return vt_total
 
 
-def calcular_estorno_vt(
-    viagens_por_dia: int,
-    tarifa_passagem: Decimal,
-    dias_falta: int,
+def calculate_transport_voucher_refund(
+    trips_per_day: int,
+    fare: Decimal,
+    absence_days: int,
 ) -> Decimal:
     """
-    Calcula o estorno de Vale Transporte baseado nos dias de falta.
+    Compute the transport voucher refund based on absence days.
 
-    O VT é considerado um benefício pago à parte/antecipado.
-    Na folha, apenas descontamos (estornamos) o valor referente aos dias NÃO trabalhados.
+    The voucher is treated as a benefit paid separately/in advance. On the payroll
+    we only charge back (refund) the amount covering the days NOT worked.
 
-    Fórmula: Estorno = viagens_por_dia × tarifa × dias_falta
+    Formula: refund = trips_per_day x fare x absence_days
 
     Args:
-        viagens_por_dia: Número de viagens por dia
-        tarifa_passagem: Valor da passagem
-        dias_falta: Número de dias que o colaborador faltou
+        trips_per_day: number of trips per day
+        fare: single-ride fare
+        absence_days: number of days the provider was absent
 
     Returns:
-        Valor a ser descontado (estornado) da folha
+        Amount to be charged back (refunded) on the payroll
     """
-    if dias_falta <= 0:
+    if absence_days <= 0:
         return Decimal("0.00")
 
-    if viagens_por_dia <= 0 or tarifa_passagem <= 0:
+    if trips_per_day <= 0 or fare <= 0:
         return Decimal("0.00")
 
-    estorno = (
-        Decimal(viagens_por_dia) * tarifa_passagem * Decimal(dias_falta)
-    ).quantize(Decimal("0.01"))
+    refund = (Decimal(trips_per_day) * fare * Decimal(absence_days)).quantize(
+        Decimal("0.01")
+    )
 
-    return estorno
+    return refund
 
 
-def calcular_valor_hora(
-    valor_contrato_mensal: Decimal, carga_horaria_mensal: int = CARGA_HORARIA_PADRAO
+def calculate_hourly_rate(
+    monthly_contract_value: Decimal, monthly_hours: int = DEFAULT_MONTHLY_HOURS
 ) -> Decimal:
     """
-    Calcula o valor da hora contratual.
+    Compute the contractual hourly rate.
 
     Args:
-        valor_contrato_mensal: Valor mensal acordado no contrato PJ
-        carga_horaria_mensal: Carga horária mensal de referência (padrão 220h)
+        monthly_contract_value: monthly amount agreed in the PJ contract
+        monthly_hours: reference monthly workload (default 220h)
 
     Returns:
-        Valor por hora trabalhada
+        Amount per worked hour
 
-    Exemplo:
-        >>> calcular_valor_hora(Decimal('2200'), 220)
+    Example:
+        >>> calculate_hourly_rate(Decimal('2200'), 220)
         Decimal('10.00')
     """
-    if valor_contrato_mensal <= 0:
-        raise ValueError("Valor do contrato deve ser maior que zero")
-    if carga_horaria_mensal <= 0:
-        raise ValueError("Carga horária deve ser maior que zero")
+    if monthly_contract_value <= 0:
+        raise ValueError("Contract value must be greater than zero")
+    if monthly_hours <= 0:
+        raise ValueError("Monthly workload must be greater than zero")
 
-    return (valor_contrato_mensal / Decimal(carga_horaria_mensal)).quantize(
-        Decimal("0.01")
-    )
+    return (monthly_contract_value / Decimal(monthly_hours)).quantize(Decimal("0.01"))
 
 
-def calcular_adiantamento(
-    valor_contrato_mensal: Decimal, percentual: Decimal = PERCENTUAL_ADIANTAMENTO_PADRAO
+def calculate_advance(
+    monthly_contract_value: Decimal,
+    percentage: Decimal = DEFAULT_ADVANCE_PERCENTAGE,
 ) -> Decimal:
     """
-    Calcula o valor do adiantamento quinzenal.
+    Compute the mid-month advance amount.
 
     Args:
-        valor_contrato_mensal: Valor mensal do contrato
-        percentual: Percentual de adiantamento (padrão 40%)
+        monthly_contract_value: monthly contract value
+        percentage: advance percentage (default 40%)
 
     Returns:
-        Valor do adiantamento
+        Advance amount
 
-    Exemplo:
-        >>> calcular_adiantamento(Decimal('2200'), Decimal('40'))
+    Example:
+        >>> calculate_advance(Decimal('2200'), Decimal('40'))
         Decimal('880.00')
     """
-    if percentual < 0 or percentual > 100:
-        raise ValueError("Percentual deve estar entre 0 e 100")
+    if percentage < 0 or percentage > 100:
+        raise ValueError("Percentage must be between 0 and 100")
 
-    return ((valor_contrato_mensal * percentual) / Decimal("100")).quantize(
+    return ((monthly_contract_value * percentage) / Decimal("100")).quantize(
         Decimal("0.01")
     )
 
 
-def calcular_saldo_pos_adiantamento(
-    valor_contrato_mensal: Decimal, valor_adiantamento: Decimal
+def calculate_balance_after_advance(
+    monthly_contract_value: Decimal, advance_value: Decimal
 ) -> Decimal:
     """
-    Calcula o saldo a pagar após o adiantamento.
+    Compute the balance left to pay after the advance.
 
     Args:
-        valor_contrato_mensal: Valor mensal do contrato
-        valor_adiantamento: Valor já pago como adiantamento
+        monthly_contract_value: monthly contract value
+        advance_value: amount already paid as an advance
 
     Returns:
-        Saldo para pagamento final do mês
+        Balance for the month's final payment
 
-    Exemplo:
-        >>> calcular_saldo_pos_adiantamento(Decimal('2200'), Decimal('880'))
+    Example:
+        >>> calculate_balance_after_advance(Decimal('2200'), Decimal('880'))
         Decimal('1320.00')
     """
-    return (valor_contrato_mensal - valor_adiantamento).quantize(Decimal("0.01"))
+    return (monthly_contract_value - advance_value).quantize(Decimal("0.01"))
 
 
 # ==============================================================================
-# PROVENTOS (VALORES A RECEBER)
+# EARNINGS (AMOUNTS TO RECEIVE)
 # ==============================================================================
 
 
-def calcular_hora_extra_50(
-    horas_extras: Decimal,
-    valor_hora: Decimal,
-    multiplicador: Decimal = DEFAULT_MULT_HORA_EXTRA,
+def calculate_overtime_pay(
+    overtime_hours: Decimal,
+    hourly_rate: Decimal,
+    multiplier: Decimal = DEFAULT_OVERTIME_MULTIPLIER,
 ) -> Decimal:
     """
-    Calcula o valor das horas extras.
+    Compute the overtime amount.
 
     Args:
-        horas_extras: Quantidade de horas extras
-        valor_hora: Valor da hora normal
-        multiplicador: Fator de multiplicação (ex: 1.5 para 50%, 2.0 para 100%)
+        overtime_hours: number of overtime hours
+        hourly_rate: regular hourly rate
+        multiplier: multiplication factor (e.g. 1.5 for +50%, 2.0 for +100%)
     """
-    if horas_extras < 0:
-        raise ValueError("Horas extras não podem ser negativas")
+    if overtime_hours < 0:
+        raise ValueError("Overtime hours cannot be negative")
 
-    if multiplicador < 1:
-        # Permitir multiplicadores menores que 1? Geralmente hora extra é > 1.
-        # Mas para flexibilidade, apenas logar ou aceitar.
+    if multiplier < 1:
+        # Should multipliers below 1 be allowed? Overtime is usually > 1.
+        # Accepted anyway for flexibility.
         pass
 
-    valor_hora_extra = valor_hora * multiplicador
-    return (horas_extras * valor_hora_extra).quantize(Decimal("0.01"))
+    overtime_hourly_rate = hourly_rate * multiplier
+    return (overtime_hours * overtime_hourly_rate).quantize(Decimal("0.01"))
 
 
-def calcular_hora_feriado(
-    horas_feriado: Decimal,
-    valor_hora: Decimal,
-    multiplicador: Decimal = DEFAULT_MULT_FERIADO,
+def calculate_holiday_pay(
+    holiday_hours: Decimal,
+    hourly_rate: Decimal,
+    multiplier: Decimal = DEFAULT_HOLIDAY_MULTIPLIER,
 ) -> Decimal:
     """
-    Calcula o valor das horas trabalhadas em feriados.
+    Compute the amount for hours worked on holidays.
 
     Args:
-        horas_feriado: Quantidade de horas
-        valor_hora: Valor da hora normal
-        multiplicador: Fator de multiplicação (ex: 2.0 para 100%)
+        holiday_hours: number of hours
+        hourly_rate: regular hourly rate
+        multiplier: multiplication factor (e.g. 2.0 for +100%)
     """
-    if horas_feriado < 0:
-        raise ValueError("Horas de feriado não podem ser negativas")
+    if holiday_hours < 0:
+        raise ValueError("Holiday hours cannot be negative")
 
-    valor_hora_feriado = valor_hora * multiplicador
-    return (horas_feriado * valor_hora_feriado).quantize(Decimal("0.01"))
+    holiday_hourly_rate = hourly_rate * multiplier
+    return (holiday_hours * holiday_hourly_rate).quantize(Decimal("0.01"))
 
 
-def calcular_adicional_noturno(
-    horas_noturnas: Decimal,
-    valor_hora: Decimal,
-    multiplicador: Decimal = DEFAULT_MULT_NOTURNO,
+def calculate_night_shift_premium(
+    night_hours: Decimal,
+    hourly_rate: Decimal,
+    multiplier: Decimal = DEFAULT_NIGHT_SHIFT_MULTIPLIER,
 ) -> Decimal:
     """
-    Calcula o adicional noturno.
+    Compute the night-shift premium.
 
     Args:
-        horas_noturnas: Quantidade de horas
-        valor_hora: Valor da hora normal
-        multiplicador: Fator de multiplicação (ex: 1.2 para 20%)
+        night_hours: number of hours
+        hourly_rate: regular hourly rate
+        multiplier: multiplication factor (e.g. 1.2 for +20%)
     """
-    if horas_noturnas < 0:
-        raise ValueError("Horas noturnas não podem ser negativas")
+    if night_hours < 0:
+        raise ValueError("Night hours cannot be negative")
 
-    valor_hora_noturna = valor_hora * multiplicador
-    return (horas_noturnas * valor_hora_noturna).quantize(Decimal("0.01"))
+    night_hourly_rate = hourly_rate * multiplier
+    return (night_hours * night_hourly_rate).quantize(Decimal("0.01"))
 
 
-def calcular_dsr(
-    valor_horas_extras: Decimal,
-    valor_feriados: Decimal,
-    dias_uteis: int,
-    domingos_e_feriados: int,
+def calculate_dsr(
+    overtime_value: Decimal,
+    holiday_value: Decimal,
+    business_days: int,
+    sundays_and_holidays: int,
 ) -> Decimal:
     """
-    Calcula o DSR (Descanso Semanal Remunerado) sobre horas extras e feriados.
+    Compute the DSR (Descanso Semanal Remunerado — weekly paid rest) over
+    overtime and holiday pay.
 
-    ATENÇÃO: DSR não é obrigação legal para PJ, tratado aqui como regra contratual.
+    NOTE: DSR is not a legal obligation for PJ contracts; it is handled here as a
+    contractual rule.
 
-    Fórmula: (Horas Extras + Feriados) / Dias Úteis * (Domingos + Feriados)
+    Formula: (overtime + holidays) / business days * (sundays + holidays)
 
     Args:
-        valor_horas_extras: Valor total das horas extras em R$
-        valor_feriados: Valor total dos feriados trabalhados em R$
-        dias_uteis: Número de dias úteis no mês
-        domingos_e_feriados: Número de domingos + feriados no mês
+        overtime_value: total overtime amount in BRL
+        holiday_value: total amount for holidays worked, in BRL
+        business_days: number of business days in the month
+        sundays_and_holidays: number of sundays + holidays in the month
 
     Returns:
-        Valor do DSR
+        DSR amount
 
-    Exemplo:
-        >>> calcular_dsr(Decimal('220'), Decimal('160'), 25, 6)
+    Example:
+        >>> calculate_dsr(Decimal('220'), Decimal('160'), 25, 6)
         Decimal('91.20')
     """
-    if dias_uteis <= 0:
-        raise ValueError("Dias úteis deve ser maior que zero")
+    if business_days <= 0:
+        raise ValueError("Business days must be greater than zero")
 
-    total_extras = valor_horas_extras + valor_feriados
-    if total_extras == 0:
+    total_overtime = overtime_value + holiday_value
+    if total_overtime == 0:
         return Decimal("0.00")
 
-    dsr_diario = total_extras / Decimal(dias_uteis)
-    dsr_total = dsr_diario * Decimal(domingos_e_feriados)
+    dsr_daily = total_overtime / Decimal(business_days)
+    dsr_total = dsr_daily * Decimal(sundays_and_holidays)
 
     return dsr_total.quantize(Decimal("0.01"))
 
 
-def calcular_total_proventos(
-    saldo_pos_adiantamento: Decimal,
-    valor_hora_extra: Decimal,
-    valor_feriado: Decimal,
-    valor_dsr: Decimal,
-    valor_adicional_noturno: Decimal,
+def calculate_total_earnings(
+    balance_after_advance: Decimal,
+    overtime_value: Decimal,
+    holiday_value: Decimal,
+    dsr_value: Decimal,
+    night_shift_value: Decimal,
 ) -> Decimal:
     """
-    Calcula o total de proventos (valores a receber).
+    Compute total earnings (amounts to receive).
 
     Args:
-        saldo_pos_adiantamento: Saldo do salário após adiantamento
-        valor_hora_extra: Total de horas extras
-        valor_feriado: Total de feriados trabalhados
-        valor_dsr: Total de DSR
-        valor_adicional_noturno: Total de adicional noturno
+        balance_after_advance: salary balance left after the advance
+        overtime_value: total overtime
+        holiday_value: total for holidays worked
+        dsr_value: total DSR
+        night_shift_value: total night-shift premium
 
     Returns:
-        Soma de todos os proventos
+        Sum of every earning
 
-    Exemplo:
-        >>> calcular_total_proventos(
+    Example:
+        >>> calculate_total_earnings(
         ...     Decimal('1320'), Decimal('150'), Decimal('160'),
         ...     Decimal('25'), Decimal('40')
         ... )
         Decimal('1695.00')
     """
     total = (
-        saldo_pos_adiantamento
-        + valor_hora_extra
-        + valor_feriado
-        + valor_dsr
-        + valor_adicional_noturno
+        balance_after_advance
+        + overtime_value
+        + holiday_value
+        + dsr_value
+        + night_shift_value
     )
     return total.quantize(Decimal("0.01"))
 
 
 # ==============================================================================
-# DESCONTOS (VALORES A DEDUZIR)
+# DISCOUNTS (AMOUNTS TO DEDUCT)
 # ==============================================================================
 
 
-def calcular_desconto_atraso(minutos_atraso: int, valor_hora: Decimal) -> Decimal:
+def calculate_lateness_discount(late_minutes: int, hourly_rate: Decimal) -> Decimal:
     """
-    Calcula o desconto por atrasos (proporcional por minuto).
+    Compute the lateness discount (proportional, per minute).
 
     Args:
-        minutos_atraso: Total de minutos de atraso no mês
-        valor_hora: Valor da hora normal
+        late_minutes: total late minutes in the month
+        hourly_rate: regular hourly rate
 
     Returns:
-        Valor a descontar por atrasos
+        Amount to deduct for lateness
 
-    Exemplo:
-        >>> calcular_desconto_atraso(30, Decimal('10'))
+    Example:
+        >>> calculate_lateness_discount(30, Decimal('10'))
         Decimal('5.00')
     """
-    if minutos_atraso < 0:
-        raise ValueError("Minutos de atraso não podem ser negativos")
+    if late_minutes < 0:
+        raise ValueError("Late minutes cannot be negative")
 
-    horas_atraso = Decimal(minutos_atraso) / Decimal("60")
-    return (horas_atraso * valor_hora).quantize(Decimal("0.01"))
+    late_hours = Decimal(late_minutes) / Decimal("60")
+    return (late_hours * hourly_rate).quantize(Decimal("0.01"))
 
 
-def calcular_desconto_falta(horas_falta: Decimal, valor_hora: Decimal) -> Decimal:
+def calculate_absence_discount(
+    absence_hours: Decimal, hourly_rate: Decimal
+) -> Decimal:
     """
-    Calcula o desconto por faltas.
+    Compute the absence discount.
 
     Args:
-        horas_falta: Total de horas de falta
-        valor_hora: Valor da hora normal
+        absence_hours: total absence hours
+        hourly_rate: regular hourly rate
 
     Returns:
-        Valor a descontar por faltas
+        Amount to deduct for absences
 
-    Exemplo:
-        >>> calcular_desconto_falta(Decimal('8'), Decimal('10'))
+    Example:
+        >>> calculate_absence_discount(Decimal('8'), Decimal('10'))
         Decimal('80.00')
     """
-    if horas_falta < 0:
-        raise ValueError("Horas de falta não podem ser negativas")
+    if absence_hours < 0:
+        raise ValueError("Absence hours cannot be negative")
 
-    return (horas_falta * valor_hora).quantize(Decimal("0.01"))
+    return (absence_hours * hourly_rate).quantize(Decimal("0.01"))
 
 
-def calcular_desconto_falta_por_dia(
-    dias_falta: int, valor_base_mensal: Decimal
+def calculate_absence_discount_per_day(
+    absence_days: int, monthly_base_value: Decimal
 ) -> Decimal:
     """
-    Calcula o desconto por faltas usando divisão por 30 dias FIXOS.
+    Compute the absence discount dividing by a FIXED 30 days.
 
-    IMPORTANTE: Sempre divide por 30, independente do mês ter 28, 30 ou 31 dias.
-    Esta é a regra contratual definida pelo stakeholder.
+    IMPORTANT: it always divides by 30, whether the month has 28, 30 or 31 days.
+    This is the contractual rule defined by the stakeholder.
 
     Args:
-        dias_falta: Número de dias de falta
-        valor_base_mensal: Salário base mensal
+        absence_days: number of absence days
+        monthly_base_value: monthly base salary
 
     Returns:
-        Valor a descontar por faltas
+        Amount to deduct for absences
 
-    Exemplo:
-        >>> calcular_desconto_falta_por_dia(1, Decimal('2200'))
-        Decimal('73.33')  # R$ 2200 / 30 (sempre 30 dias)
+    Example:
+        >>> calculate_absence_discount_per_day(1, Decimal('2200'))
+        Decimal('73.33')  # R$ 2200 / 30 (always 30 days)
     """
-    if dias_falta < 0:
-        raise ValueError("Dias de falta não podem ser negativos")
+    if absence_days < 0:
+        raise ValueError("Absence days cannot be negative")
 
-    # SEMPRE 30 dias, regra fixa
-    valor_por_dia = valor_base_mensal / Decimal("30")
-    return (valor_por_dia * Decimal(dias_falta)).quantize(Decimal("0.01"))
-
-
-# DSR sobre faltas REMOVIDO - conceito CLT, não aplicável para PJ
-# Sistema é PJ-only e não implementa regras trabalhistas CLT
+    # ALWAYS 30 days, fixed rule
+    value_per_day = monthly_base_value / Decimal("30")
+    return (value_per_day * Decimal(absence_days)).quantize(Decimal("0.01"))
 
 
-def calcular_total_descontos(
-    desconto_atraso: Decimal,
-    desconto_falta: Decimal,
-    vale_transporte: Decimal,
-    descontos_manuais: Decimal,
+# DSR over absences was REMOVED - a CLT concept, not applicable to PJ contracts.
+# This system is PJ-only and does not implement CLT labour rules.
+
+
+def calculate_total_discounts(
+    lateness_discount: Decimal,
+    absence_discount: Decimal,
+    transport_voucher: Decimal,
+    manual_discounts: Decimal,
 ) -> Decimal:
     """
-    Calcula o total de descontos.
+    Compute total discounts.
 
-    IMPORTANTE: DSR sobre faltas NÃO é aplicado (conceito CLT, sistema é PJ-only).
+    IMPORTANT: DSR over absences is NOT applied (a CLT concept; this system is
+    PJ-only).
 
     Args:
-        desconto_atraso: Desconto por atrasos
-        desconto_falta: Desconto por faltas
-        vale_transporte: Valor do VT a descontar
-        descontos_manuais: Outros descontos manuais
+        lateness_discount: discount for lateness
+        absence_discount: discount for absences
+        transport_voucher: transport voucher amount to deduct
+        manual_discounts: any other manual discounts
 
     Returns:
-        Soma de todos os descontos
+        Sum of every discount
 
-    Exemplo:
-        >>> calcular_total_descontos(
+    Example:
+        >>> calculate_total_discounts(
         ...     Decimal('5'), Decimal('80'),
         ...     Decimal('202.40'), Decimal('0')
         ... )
         Decimal('287.40')
     """
-    total = desconto_atraso + desconto_falta + vale_transporte + descontos_manuais
+    total = (
+        lateness_discount + absence_discount + transport_voucher + manual_discounts
+    )
     return total.quantize(Decimal("0.01"))
 
 
 # ==============================================================================
-# VALOR FINAL
+# FINAL AMOUNT
 # ==============================================================================
 
 
-def calcular_valor_liquido(
-    total_proventos: Decimal, total_descontos: Decimal
+def calculate_net_value(
+    total_earnings: Decimal, total_discounts: Decimal
 ) -> Decimal:
     """
-    Calcula o valor líquido a pagar.
+    Compute the net amount payable.
 
     Args:
-        total_proventos: Soma de todos os proventos
-        total_descontos: Soma de todos os descontos
+        total_earnings: sum of every earning
+        total_discounts: sum of every discount
 
     Returns:
-        Valor líquido final (proventos - descontos)
+        Final net amount (earnings - discounts)
 
-    Exemplo:
-        >>> calcular_valor_liquido(Decimal('1695'), Decimal('300.73'))
+    Example:
+        >>> calculate_net_value(Decimal('1695'), Decimal('300.73'))
         Decimal('1394.27')
     """
-    return (total_proventos - total_descontos).quantize(Decimal("0.01"))
+    return (total_earnings - total_discounts).quantize(Decimal("0.01"))
 
 
 # ==============================================================================
-# VALIDAÇÕES
+# VALIDATION
 # ==============================================================================
 
 
-def validar_dados_entrada(dados: Dict) -> Dict[str, any]:
+def validate_input_data(data: Dict) -> Dict[str, any]:
     """
-    Valida os dados de entrada para cálculo da folha.
+    Validate the input data for a payroll calculation.
 
     Args:
-        dados: Dicionário com todos os dados de entrada
+        data: dictionary holding every input value
 
     Returns:
-        Dict com 'valido' (bool) e 'erros' (list)
+        Dict with 'valid' (bool) and 'errors' (list)
 
-    Exemplo:
-        >>> validar_dados_entrada({
-        ...     'valor_contrato_mensal': Decimal('2200'),
-        ...     'horas_extras': Decimal('10'),
-        ...     'minutos_atraso': 30
+    Example:
+        >>> validate_input_data({
+        ...     'monthly_contract_value': Decimal('2200'),
+        ...     'overtime_hours': Decimal('10'),
+        ...     'late_minutes': 30
         ... })
-        {'valido': True, 'erros': []}
+        {'valid': True, 'errors': []}
     """
-    erros = []
+    errors = []
 
-    # Valores monetários
-    if dados.get("valor_contrato_mensal", 0) <= 0:
-        erros.append("Valor do contrato deve ser maior que zero")
+    # Monetary values
+    if data.get("monthly_contract_value", 0) <= 0:
+        errors.append("Contract value must be greater than zero")
 
-    # Horas
-    if dados.get("horas_extras", 0) < 0:
-        erros.append("Horas extras não podem ser negativas")
-    if dados.get("horas_feriado", 0) < 0:
-        erros.append("Horas de feriado não podem ser negativas")
-    if dados.get("horas_noturnas", 0) < 0:
-        erros.append("Horas noturnas não podem ser negativas")
-    if dados.get("horas_falta", 0) < 0:
-        erros.append("Horas de falta não podem ser negativas")
+    # Hours
+    if data.get("overtime_hours", 0) < 0:
+        errors.append("Overtime hours cannot be negative")
+    if data.get("holiday_hours", 0) < 0:
+        errors.append("Holiday hours cannot be negative")
+    if data.get("night_hours", 0) < 0:
+        errors.append("Night hours cannot be negative")
+    if data.get("absence_hours", 0) < 0:
+        errors.append("Absence hours cannot be negative")
 
-    # Minutos
-    if dados.get("minutos_atraso", 0) < 0:
-        erros.append("Minutos de atraso não podem ser negativos")
+    # Minutes
+    if data.get("late_minutes", 0) < 0:
+        errors.append("Late minutes cannot be negative")
 
-    # Percentuais
-    percentual_adiantamento = dados.get("percentual_adiantamento", 40)
-    if percentual_adiantamento < 0 or percentual_adiantamento > 100:
-        erros.append("Percentual de adiantamento deve estar entre 0 e 100")
+    # Percentages
+    advance_percentage = data.get("advance_percentage", 40)
+    if advance_percentage < 0 or advance_percentage > 100:
+        errors.append("Advance percentage must be between 0 and 100")
 
-    # Adiantamento vs salário
-    if dados.get("valor_adiantamento", 0) > dados.get("valor_contrato_mensal", 0):
-        erros.append("Adiantamento não pode ser maior que o valor do contrato")
+    # Advance vs salary
+    if data.get("advance_value", 0) > data.get("monthly_contract_value", 0):
+        errors.append("Advance cannot be greater than the contract value")
 
-    return {"valido": len(erros) == 0, "erros": erros}
+    return {"valid": len(errors) == 0, "errors": errors}
 
 
 # ==============================================================================
-# FUNÇÃO PRINCIPAL (CALCULA TUDO)
+# MAIN ENTRY POINT (COMPUTES EVERYTHING)
 # ==============================================================================
 
 
-def calcular_folha_completa(
-    valor_contrato_mensal: Decimal,
-    percentual_adiantamento: Decimal = PERCENTUAL_ADIANTAMENTO_PADRAO,
-    horas_extras: Decimal = Decimal("0"),
-    horas_feriado: Decimal = Decimal("0"),
-    horas_noturnas: Decimal = Decimal("0"),
-    minutos_atraso: int = 0,
-    horas_falta: Decimal = Decimal("0"),
-    vale_transporte: Decimal = Decimal("0"),
-    descontos_manuais: Decimal = Decimal("0"),
-    carga_horaria_mensal: int = CARGA_HORARIA_PADRAO,
-    dias_uteis_mes: int = 22,
-    domingos_e_feriados_mes: int = 8,
-    # Novos parâmetros de configuração (com defaults para compatibilidade)
-    multiplicador_extras: Decimal = DEFAULT_MULT_HORA_EXTRA,
-    multiplicador_feriado: Decimal = DEFAULT_MULT_FERIADO,
-    multiplicador_noturno: Decimal = DEFAULT_MULT_NOTURNO,
-    absence_days: int = 0,  # Novo parâmetro para cálculo correto de faltas (1/30)
+def calculate_full_payroll(
+    monthly_contract_value: Decimal,
+    advance_percentage: Decimal = DEFAULT_ADVANCE_PERCENTAGE,
+    overtime_hours: Decimal = Decimal("0"),
+    holiday_hours: Decimal = Decimal("0"),
+    night_hours: Decimal = Decimal("0"),
+    late_minutes: int = 0,
+    absence_hours: Decimal = Decimal("0"),
+    transport_voucher: Decimal = Decimal("0"),
+    manual_discounts: Decimal = Decimal("0"),
+    monthly_hours: int = DEFAULT_MONTHLY_HOURS,
+    month_business_days: int = 22,
+    month_sundays_and_holidays: int = 8,
+    # Configuration parameters (defaults kept for compatibility)
+    overtime_multiplier: Decimal = DEFAULT_OVERTIME_MULTIPLIER,
+    holiday_multiplier: Decimal = DEFAULT_HOLIDAY_MULTIPLIER,
+    night_shift_multiplier: Decimal = DEFAULT_NIGHT_SHIFT_MULTIPLIER,
+    absence_days: int = 0,  # Enables the correct 1/30 absence rule
 ) -> Dict[str, Decimal]:
     """
-    Calcula todos os valores da folha de pagamento PJ de uma só vez,
-    respeitando as configurações da empresa.
+    Compute every payroll amount for a PJ contract in one call, honouring the
+    company's configuration.
     """
-    # Validar dados
-    validacao = validar_dados_entrada(
+    # Validate input
+    validation = validate_input_data(
         {
-            "valor_contrato_mensal": valor_contrato_mensal,
-            "horas_extras": horas_extras,
-            "horas_feriado": horas_feriado,
-            "horas_noturnas": horas_noturnas,
-            "minutos_atraso": minutos_atraso,
-            "horas_falta": horas_falta,
-            "percentual_adiantamento": percentual_adiantamento,
-            "valor_adiantamento": calcular_adiantamento(
-                valor_contrato_mensal, percentual_adiantamento
+            "monthly_contract_value": monthly_contract_value,
+            "overtime_hours": overtime_hours,
+            "holiday_hours": holiday_hours,
+            "night_hours": night_hours,
+            "late_minutes": late_minutes,
+            "absence_hours": absence_hours,
+            "advance_percentage": advance_percentage,
+            "advance_value": calculate_advance(
+                monthly_contract_value, advance_percentage
             ),
         }
     )
 
-    if not validacao["valido"]:
-        raise ValueError(f"Dados inválidos: {', '.join(validacao['erros'])}")
+    if not validation["valid"]:
+        raise ValueError(f"Invalid data: {', '.join(validation['errors'])}")
 
-    # Cálculos base
-    valor_hora = calcular_valor_hora(valor_contrato_mensal, carga_horaria_mensal)
-    adiantamento = calcular_adiantamento(valor_contrato_mensal, percentual_adiantamento)
-    saldo = calcular_saldo_pos_adiantamento(valor_contrato_mensal, adiantamento)
+    # Base calculations
+    hourly_rate = calculate_hourly_rate(monthly_contract_value, monthly_hours)
+    advance = calculate_advance(monthly_contract_value, advance_percentage)
+    balance = calculate_balance_after_advance(monthly_contract_value, advance)
 
-    # Proventos
-    hora_extra_valor = calcular_hora_extra_50(
-        horas_extras, valor_hora, multiplicador_extras
+    # Earnings
+    overtime_value = calculate_overtime_pay(
+        overtime_hours, hourly_rate, overtime_multiplier
     )
-    feriado_valor = calcular_hora_feriado(
-        horas_feriado, valor_hora, multiplicador_feriado
+    holiday_value = calculate_holiday_pay(
+        holiday_hours, hourly_rate, holiday_multiplier
     )
-    noturno_valor = calcular_adicional_noturno(
-        horas_noturnas, valor_hora, multiplicador_noturno
+    night_shift_value = calculate_night_shift_premium(
+        night_hours, hourly_rate, night_shift_multiplier
     )
-    dsr_valor = calcular_dsr(
-        hora_extra_valor, feriado_valor, dias_uteis_mes, domingos_e_feriados_mes
-    )
-
-    total_proventos = calcular_total_proventos(
-        saldo, hora_extra_valor, feriado_valor, dsr_valor, noturno_valor
+    dsr_value = calculate_dsr(
+        overtime_value, holiday_value, month_business_days, month_sundays_and_holidays
     )
 
-    # Descontos (SEM DSR sobre faltas - conceito CLT)
-    atraso_desconto = calcular_desconto_atraso(minutos_atraso, valor_hora)
+    total_earnings = calculate_total_earnings(
+        balance, overtime_value, holiday_value, dsr_value, night_shift_value
+    )
 
-    # Cálculo de Faltas: Prioriza absence_days (Regra 1/30), fallback para horas
+    # Discounts (NO DSR over absences - that is a CLT concept)
+    lateness_discount = calculate_lateness_discount(late_minutes, hourly_rate)
+
+    # Absence calculation: prefer absence_days (the 1/30 rule), fall back to hours
     if absence_days > 0:
-        falta_desconto = calcular_desconto_falta_por_dia(
-            absence_days, valor_contrato_mensal
+        absence_discount = calculate_absence_discount_per_day(
+            absence_days, monthly_contract_value
         )
     else:
-        # Fallback / Compatibilidade
-        falta_desconto = calcular_desconto_falta(horas_falta, valor_hora)
+        # Fallback / compatibility
+        absence_discount = calculate_absence_discount(absence_hours, hourly_rate)
 
-    total_descontos_calc = calcular_total_descontos(
-        atraso_desconto, falta_desconto, vale_transporte, descontos_manuais
+    total_discounts_calc = calculate_total_discounts(
+        lateness_discount, absence_discount, transport_voucher, manual_discounts
     )
 
-    # Valor final
-    liquido = calcular_valor_liquido(total_proventos, total_descontos_calc)
+    # Final amount
+    net_value = calculate_net_value(total_earnings, total_discounts_calc)
 
     return {
         # Base
-        "valor_hora": valor_hora,
-        "adiantamento": adiantamento,
-        "saldo_pos_adiantamento": saldo,
-        # Proventos
-        "hora_extra_50": hora_extra_valor,
-        "feriado_trabalhado": feriado_valor,
-        "adicional_noturno": noturno_valor,
-        "dsr": dsr_valor,
-        "total_proventos": total_proventos,
-        # Descontos
-        "desconto_atraso": atraso_desconto,
-        "desconto_falta": falta_desconto,
-        # 'dsr_sobre_faltas': REMOVIDO - conceito CLT
-        "vale_transporte": vale_transporte,
-        "descontos_manuais": descontos_manuais,
-        "total_descontos": total_descontos_calc,
+        "hourly_rate": hourly_rate,
+        "advance": advance,
+        "balance_after_advance": balance,
+        # Earnings
+        "overtime_pay": overtime_value,
+        "holiday_pay": holiday_value,
+        "night_shift_premium": night_shift_value,
+        "dsr": dsr_value,
+        "total_earnings": total_earnings,
+        # Discounts
+        "lateness_discount": lateness_discount,
+        "absence_discount": absence_discount,
+        # 'dsr_over_absences': REMOVED - a CLT concept
+        "transport_voucher": transport_voucher,
+        "manual_discounts": manual_discounts,
+        "total_discounts": total_discounts_calc,
         # Final
-        "valor_bruto": total_proventos,
-        "valor_liquido": liquido,
+        "gross_value": total_earnings,
+        "net_value": net_value,
     }

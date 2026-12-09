@@ -11,7 +11,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { authApi } from 'src/features/auth/api/authApi'
 import { useMutation } from '@tanstack/react-query'
 import { AxiosError } from 'axios'
-import { extractApiError } from 'src/shared/api/apiError'
+import { extractApiError, type ApiErrorEnvelope } from 'src/shared/api/apiError'
 import AuthCard from 'src/shared/components/auth/AuthCard'
 import GradientButton from 'src/shared/components/auth/GradientButton'
 
@@ -22,7 +22,11 @@ const ResetPasswordPage = () => {
   const [passwords, setPasswords] = useState({ new: '', confirm: '' })
   const [success, setSuccess] = useState(false)
 
-  const resetMutation = useMutation<void, AxiosError<any>, typeof passwords>({
+  const resetMutation = useMutation<
+    void,
+    AxiosError<ApiErrorEnvelope>,
+    typeof passwords
+  >({
     mutationFn: async (data: typeof passwords) => {
       await authApi.confirmPasswordReset(token || '', data.new, data.confirm)
     },
@@ -64,130 +68,122 @@ const ResetPasswordPage = () => {
 
   return (
     <AuthCard>
-            <Typography
-              component="h1"
-              variant="h4"
-              sx={{ mb: 1, fontWeight: 700, textAlign: 'center' }}
-            >
-              Nova Senha
-            </Typography>
+      <Typography
+        component="h1"
+        variant="h4"
+        sx={{ mb: 1, fontWeight: 700, textAlign: 'center' }}
+      >
+        Nova Senha
+      </Typography>
 
-            {success ? (
-              <Box sx={{ width: '100%', textAlign: 'center' }}>
-                <Alert severity="success" sx={{ mb: 3, mt: 2 }}>
-                  Sua senha foi redefinida com sucesso!
-                </Alert>
-                <GradientButton
-                  component={Link}
-                  to="/login"
-                  variant="contained"
-                  fullWidth
-                  size="large"
-                  sx={{ py: 1.5, fontSize: '1rem', fontWeight: 600 }}
-                >
-                  Acessar minha conta
-                </GradientButton>
-              </Box>
-            ) : (
-              <Box
-                component="form"
-                onSubmit={handleSubmit}
-                sx={{ width: '100%', mt: 1 }}
-              >
-                <Typography
-                  variant="body2"
-                  color="text.secondary"
-                  sx={{ mb: 3, textAlign: 'center' }}
-                >
-                  Crie uma senha forte com no mínimo 8 caracteres.
-                </Typography>
+      {success ? (
+        <Box sx={{ width: '100%', textAlign: 'center' }}>
+          <Alert severity="success" sx={{ mb: 3, mt: 2 }}>
+            Sua senha foi redefinida com sucesso!
+          </Alert>
+          <GradientButton
+            component={Link}
+            to="/login"
+            variant="contained"
+            fullWidth
+            size="large"
+            sx={{ py: 1.5, fontSize: '1rem', fontWeight: 600 }}
+          >
+            Acessar minha conta
+          </GradientButton>
+        </Box>
+      ) : (
+        <Box
+          component="form"
+          onSubmit={handleSubmit}
+          sx={{ width: '100%', mt: 1 }}
+        >
+          <Typography
+            variant="body2"
+            color="text.secondary"
+            sx={{ mb: 3, textAlign: 'center' }}
+          >
+            Crie uma senha forte com no mínimo 8 caracteres.
+          </Typography>
 
-                {resetMutation.isError && (
-                  <Alert severity="error" sx={{ mb: 2 }}>
-                    {extractApiError(resetMutation.error)}
-                  </Alert>
-                )}
+          {resetMutation.isError && (
+            <Alert severity="error" sx={{ mb: 2 }}>
+              {extractApiError(resetMutation.error)}
+            </Alert>
+          )}
 
-                <TextField
-                  margin="normal"
-                  required
-                  fullWidth
-                  name="password"
-                  label="Nova Senha"
-                  type="password"
-                  id="password"
-                  value={passwords.new}
-                  onChange={(e) =>
-                    setPasswords({ ...passwords, new: e.target.value })
-                  }
-                  disabled={resetMutation.isPending}
-                  sx={{
-                    mb: 2,
-                    '& .MuiOutlinedInput-root': {
-                      backgroundColor: alpha(
-                        theme.palette.background.paper,
-                        0.9
-                      ),
-                      '& fieldset': {
-                        borderColor: alpha(theme.palette.common.black, 0.23),
-                      },
-                      '&:hover fieldset': {
-                        borderColor: alpha(theme.palette.common.black, 0.5),
-                      },
-                      '&.Mui-focused fieldset': {
-                        borderColor: theme.palette.primary.main,
-                      },
-                    },
-                  }}
-                />
+          <TextField
+            margin="normal"
+            required
+            fullWidth
+            name="password"
+            label="Nova Senha"
+            type="password"
+            id="password"
+            value={passwords.new}
+            onChange={(e) =>
+              setPasswords({ ...passwords, new: e.target.value })
+            }
+            disabled={resetMutation.isPending}
+            sx={{
+              mb: 2,
+              '& .MuiOutlinedInput-root': {
+                backgroundColor: alpha(theme.palette.background.paper, 0.9),
+                '& fieldset': {
+                  borderColor: alpha(theme.palette.common.black, 0.23),
+                },
+                '&:hover fieldset': {
+                  borderColor: alpha(theme.palette.common.black, 0.5),
+                },
+                '&.Mui-focused fieldset': {
+                  borderColor: theme.palette.primary.main,
+                },
+              },
+            }}
+          />
 
-                <TextField
-                  margin="normal"
-                  required
-                  fullWidth
-                  name="confirmPassword"
-                  label="Confirmar Nova Senha"
-                  type="password"
-                  id="confirmPassword"
-                  value={passwords.confirm}
-                  onChange={(e) =>
-                    setPasswords({ ...passwords, confirm: e.target.value })
-                  }
-                  disabled={resetMutation.isPending}
-                  sx={{
-                    mb: 3,
-                    '& .MuiOutlinedInput-root': {
-                      backgroundColor: alpha(
-                        theme.palette.background.paper,
-                        0.9
-                      ),
-                      '& fieldset': {
-                        borderColor: alpha(theme.palette.common.black, 0.23),
-                      },
-                      '&:hover fieldset': {
-                        borderColor: alpha(theme.palette.common.black, 0.5),
-                      },
-                      '&.Mui-focused fieldset': {
-                        borderColor: theme.palette.primary.main,
-                      },
-                    },
-                  }}
-                />
+          <TextField
+            margin="normal"
+            required
+            fullWidth
+            name="confirmPassword"
+            label="Confirmar Nova Senha"
+            type="password"
+            id="confirmPassword"
+            value={passwords.confirm}
+            onChange={(e) =>
+              setPasswords({ ...passwords, confirm: e.target.value })
+            }
+            disabled={resetMutation.isPending}
+            sx={{
+              mb: 3,
+              '& .MuiOutlinedInput-root': {
+                backgroundColor: alpha(theme.palette.background.paper, 0.9),
+                '& fieldset': {
+                  borderColor: alpha(theme.palette.common.black, 0.23),
+                },
+                '&:hover fieldset': {
+                  borderColor: alpha(theme.palette.common.black, 0.5),
+                },
+                '&.Mui-focused fieldset': {
+                  borderColor: theme.palette.primary.main,
+                },
+              },
+            }}
+          />
 
-                <GradientButton
-                  type="submit"
-                  fullWidth
-                  variant="contained"
-                  size="large"
-                  disabled={resetMutation.isPending}
-                  sx={{ py: 1.5, fontSize: '1rem', fontWeight: 600 }}
-                >
-                  {resetMutation.isPending
-                    ? 'Salvando...'
-                    : 'Definir Nova Senha'}
-                </GradientButton>
-              </Box>
-            )}
+          <GradientButton
+            type="submit"
+            fullWidth
+            variant="contained"
+            size="large"
+            disabled={resetMutation.isPending}
+            sx={{ py: 1.5, fontSize: '1rem', fontWeight: 600 }}
+          >
+            {resetMutation.isPending ? 'Salvando...' : 'Definir Nova Senha'}
+          </GradientButton>
+        </Box>
+      )}
     </AuthCard>
   )
 }

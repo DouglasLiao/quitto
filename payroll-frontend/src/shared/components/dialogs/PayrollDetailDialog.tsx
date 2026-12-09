@@ -50,8 +50,14 @@ export const PayrollDetailDialog = ({
   if (!payrollDetail) return null
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="lg" fullWidth>
-      <DialogTitle>
+    <Dialog
+      open={open}
+      onClose={onClose}
+      maxWidth="lg"
+      fullWidth
+      aria-labelledby="payroll-detail-dialog-title"
+    >
+      <DialogTitle id="payroll-detail-dialog-title">
         {payrollDetail.provider.name} - {payrollDetail.reference_month}
       </DialogTitle>
       <DialogContent>

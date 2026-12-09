@@ -81,15 +81,37 @@ const MainLayout = () => {
 
           <Box sx={{ flexGrow: 1 }} />
 
-          <IconButton onClick={toggleTheme} color="inherit" sx={{ mr: 2 }}>
+          <IconButton
+            aria-label={
+              mode === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'
+            }
+            onClick={toggleTheme}
+            color="inherit"
+            sx={{ mr: 2 }}
+          >
             {mode === 'dark' ? <SunIcon /> : <MoonIcon />}
           </IconButton>
 
           {/* User Info Menu */}
           {user && (
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+              {/*
+                Era um <Box onClick>: uma div clicável, invisível para o
+                teclado (sem foco, sem Enter/Espaço) e anunciada sem papel
+                nem nome por leitores de tela. O jsx-a11y não detecta porque
+                não reconhece o Box do MUI como elemento do DOM.
+
+                `component="button"` mantém o layout e devolve o
+                comportamento nativo de botão.
+              */}
               <Box
+                component="button"
+                type="button"
                 onClick={(e) => setAnchorEl(e.currentTarget)}
+                aria-label={`Conta de ${user.first_name || user.username}`}
+                aria-haspopup="menu"
+                aria-controls={anchorEl ? 'account-menu' : undefined}
+                aria-expanded={Boolean(anchorEl)}
                 sx={{
                   display: 'flex',
                   alignItems: 'center',
@@ -97,8 +119,18 @@ const MainLayout = () => {
                   cursor: 'pointer',
                   p: 0.5,
                   borderRadius: 1,
+                  // Zera o estilo nativo do <button> para preservar a aparência.
+                  border: 'none',
+                  background: 'none',
+                  font: 'inherit',
+                  color: 'inherit',
+                  textAlign: 'inherit',
                   '&:hover': {
                     bgcolor: 'action.hover',
+                  },
+                  '&:focus-visible': {
+                    outline: (t) => `2px solid ${t.palette.primary.main}`,
+                    outlineOffset: 2,
                   },
                 }}
               >

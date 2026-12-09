@@ -1,17 +1,20 @@
 """
-Serviço de Usuários, Empresas e Licenças
+Users, companies and licensing service.
 
-Este módulo centraliza toda a lógica de negócio de escrita relacionada a:
-- Usuários (criação, autenticação, senha, lookup por email/username)
-- Empresas (registro, aprovação, rejeição, notificações)
-- Assinaturas/Licenças (criação, renovação, troca de plano)
-- Configurações de folha (aplicar template)
+This module owns every write-side business rule for:
+- Users (creation, authentication, passwords, lookup by email/username)
+- Companies (registration, approval, rejection, notifications)
+- Subscriptions/licences (creation, renewal, plan changes)
 
-Seguindo o Django-Styleguide:
-- Services são responsáveis por toda a lógica de negócio de escrita
-- O Model.save() apenas persiste dados — sem lógica de negócio
-- Views apenas orquestram: chamam services/selectors e serializam respostas
-- Selectors centralizam as queries de leitura (SELECT)
+Payroll configuration (applying a template) left this module in task T-10: it
+now lives in `site_manage.application.commands.payroll_config_service`, the app
+that owns the `PayrollConfiguration` and `PayrollMathTemplate` models.
+
+Following the Django-Styleguide:
+- Services own every write-side business rule
+- Model.save() only persists data - no business rules
+- Views only orchestrate: they call services/selectors and serialise responses
+- Selectors own the read queries (SELECT)
 """
 
 import hashlib
@@ -26,11 +29,6 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.utils import timezone
 
-from site_manage.models import (
-    PayrollConfiguration,
-    PayrollMathTemplate,
-    Provider,
-)
 from users.models import (
     Company,
     PasswordResetToken,
@@ -49,35 +47,35 @@ logger = logging.getLogger(__name__)
 
 
 class UserServiceError(Exception):
-    """Erro base do UserService."""
+    """Base error raised by UserService."""
 
 
 class EmailAlreadyExistsError(UserServiceError):
-    """Email já cadastrado no sistema."""
+    """The email is already registered."""
 
 
 class UsernameAlreadyExistsError(UserServiceError):
-    """Username já cadastrado no sistema."""
+    """The username is already registered."""
 
 
 class InvalidPasswordError(UserServiceError):
-    """Senha não atende aos requisitos."""
+    """The password does not meet the requirements."""
 
 
 class InvalidTokenError(UserServiceError):
-    """Token inválido ou expirado."""
+    """The token is invalid or expired."""
 
 
 class SubscriptionLimitError(UserServiceError):
-    """Limite de prestadores da assinatura atingido."""
+    """The subscription's provider limit was reached."""
 
 
 class CompanyAlreadyActiveError(UserServiceError):
-    """Empresa já está ativa."""
+    """The company is already active."""
 
 
 class PayrollConfigError(UserServiceError):
-    """Erro na configuração de folha."""
+    """Payroll configuration error."""
 
 
 # ==============================================================================
@@ -87,29 +85,29 @@ class PayrollConfigError(UserServiceError):
 
 class UserService:
     """
-    Serviço responsável pela lógica de negócio de usuários.
+    Service that owns the users' business rules.
 
-    Responsabilidades:
-    - Lookup de usuário por email ou username (para login)
-    - Verificação de disponibilidade de email
-    - Criação de usuários (Customer Admin, Provider)
-    - Alteração de senha
-    - Reset de senha (geração e confirmação de token)
-    - Atualização de preferências de sessão
+    Responsibilities:
+    - Look a user up by email or username (for login)
+    - Check whether an email is available
+    - Create users (Customer Admin, Provider)
+    - Change a password
+    - Reset a password (token generation and confirmation)
+    - Update the session preferences
     """
 
     @staticmethod
     def get_user_by_email_or_username(*, identifier: str) -> Optional[User]:
         """
-        Busca um usuário por email ou username.
+        Look a user up by email or username.
 
-        Usado no login para suportar ambos os formatos.
+        Used at login so that both forms are accepted.
 
         Args:
-            identifier: Email ou username do usuário
+            identifier: the user's email or username
 
         Returns:
-            Instância de User ou None se não encontrado
+            A User instance, or None when not found
         """
         if "@" in identifier:
             return User.objects.filter(email=identifier).first()
@@ -118,26 +116,26 @@ class UserService:
     @staticmethod
     def email_is_available(*, email: str) -> bool:
         """
-        Verifica se um email está disponível para cadastro.
+        Check whether an email is available for registration.
 
         Args:
-            email: Email a verificar
+            email: the email to check
 
         Returns:
-            True se disponível, False se já cadastrado
+            True when available, False when already registered
         """
         return not User.objects.filter(email=email).exists()
 
     @staticmethod
     def get_company_admins(*, company: Company):
         """
-        Retorna todos os Customer Admins de uma empresa.
+        Return every Customer Admin of a company.
 
         Args:
-            company: Empresa
+            company: the company
 
         Returns:
-            QuerySet de User com role=CUSTOMER_ADMIN
+            A User QuerySet filtered to role=CUSTOMER_ADMIN
         """
         return User.objects.filter(
             company=company, role=UserRole.CUSTOMER_ADMIN
@@ -155,35 +153,39 @@ class UserService:
         last_name: str = "",
     ) -> User:
         """
-        Cria um Customer Admin para uma empresa existente.
+        Create a Customer Admin for an existing company.
 
         Args:
-            username: Nome de usuário único
-            email: Email único do usuário
-            password: Senha em texto plano (será hasheada)
-            company: Empresa à qual o usuário pertence
-            first_name: Primeiro nome (opcional)
-            last_name: Sobrenome (opcional)
+            username: unique username
+            email: the user's unique email
+            password: plain-text password (it gets hashed)
+            company: the company the user belongs to
+            first_name: first name (optional)
+            last_name: last name (optional)
 
         Returns:
-            Instância de User criada
+            The created User instance
 
         Raises:
-            EmailAlreadyExistsError: Se o email já estiver cadastrado
-            UsernameAlreadyExistsError: Se o username já existir
+            EmailAlreadyExistsError: when the email is already registered
+            UsernameAlreadyExistsError: when the username already exists
         """
         if User.objects.filter(email=email).exists():
-            raise EmailAlreadyExistsError(f"Email '{email}' já está cadastrado.")
+            raise EmailAlreadyExistsError(
+                f"Email '{email}' is already registered."
+            )
 
         if User.objects.filter(username=username).exists():
-            raise UsernameAlreadyExistsError(f"Username '{username}' já existe.")
+            raise UsernameAlreadyExistsError(
+                f"Username '{username}' already exists."
+            )
 
         # Enforce the configured password-strength validators (AUTH_PASSWORD_VALIDATORS).
         try:
             validate_password(password)
         except DjangoValidationError as e:
             raise InvalidPasswordError(
-                e.messages[0] if e.messages else "Senha inválida."
+                e.messages[0] if e.messages else "Invalid password."
             )
 
         user = User.objects.create(
@@ -198,25 +200,27 @@ class UserService:
             is_superuser=False,
         )
         logger.info(
-            f"[UserService] Customer Admin criado: {user.username} (empresa: {company.name})"
+            f"[UserService] Customer Admin created: {user.username} "
+            f"(company: {company.name})"
         )
         return user
 
     @staticmethod
     def change_password(*, user: User, old_password: str, new_password: str) -> None:
         """
-        Altera a senha de um usuário autenticado.
+        Change an authenticated user's password.
 
         Args:
-            user: Usuário que quer alterar a senha
-            old_password: Senha atual em texto plano
-            new_password: Nova senha em texto plano
+            user: the user changing their password
+            old_password: the current plain-text password
+            new_password: the new plain-text password
 
         Raises:
-            InvalidPasswordError: Se a senha atual estiver incorreta ou a nova não atender requisitos
+            InvalidPasswordError: when the current password is wrong, or the new
+                one does not meet the requirements
         """
         if not user.check_password(old_password):
-            raise InvalidPasswordError("Senha atual incorreta.")
+            raise InvalidPasswordError("The current password is incorrect.")
 
         try:
             validate_password(new_password, user=user)
@@ -225,30 +229,32 @@ class UserService:
 
         user.set_password(new_password)
         user.save(update_fields=["password", "updated_at"])
-        logger.info(f"[UserService] Senha alterada para usuário: {user.username}")
+        logger.info(f"[UserService] Password changed for user: {user.username}")
 
     @staticmethod
     def update_timeout_preference(*, user: User, timeout_seconds: int) -> User:
         """
-        Atualiza a preferência de timeout de inatividade do usuário.
+        Update the user's inactivity timeout preference.
 
         Args:
-            user: Usuário a atualizar
-            timeout_seconds: Novo valor de timeout (60–3600 segundos)
+            user: the user to update
+            timeout_seconds: the new timeout (60-3600 seconds)
 
         Returns:
-            Usuário atualizado
+            The updated user
 
         Raises:
-            UserServiceError: Se o valor estiver fora do intervalo permitido
+            UserServiceError: when the value falls outside the allowed range
         """
         if not (60 <= timeout_seconds <= 3600):
-            raise UserServiceError("Timeout deve estar entre 60 e 3600 segundos.")
+            raise UserServiceError(
+                "The timeout must be between 60 and 3600 seconds."
+            )
 
         user.inactivity_timeout = timeout_seconds
         user.save(update_fields=["inactivity_timeout", "updated_at"])
         logger.info(
-            f"[UserService] Timeout atualizado para {timeout_seconds}s: {user.username}"
+            f"[UserService] Timeout updated to {timeout_seconds}s: {user.username}"
         )
         return user
 
@@ -262,25 +268,27 @@ class UserService:
         *, email: str
     ) -> Tuple[Optional[PasswordResetToken], Optional[str]]:
         """
-        Gera um token de reset de senha para o email informado.
+        Generate a password reset token for the given email.
 
-        Segue o padrão de não revelar se o email existe (segurança).
+        Follows the practice of never revealing whether the email exists
+        (a security requirement).
 
-        Apenas o HASH (SHA-256) do token é persistido. O token em texto plano
-        (`raw`) é retornado para ser entregue EXCLUSIVAMENTE pelo caminho de
-        email — ele nunca é armazenado nem transmitido pelo canal de eventos.
+        Only the token's SHA-256 HASH is persisted. The plain-text token
+        (`raw`) is returned so it can be delivered EXCLUSIVELY over the email
+        path - it is never stored, nor sent through the event channel.
 
         Args:
-            email: Email do usuário
+            email: the user's email
 
         Returns:
-            Tupla (token_obj, raw_token) se o usuário existir; (None, None) caso contrário.
+            Tuple (token_obj, raw_token) when the user exists;
+            (None, None) otherwise.
         """
         try:
             user = User.objects.get(email=email)
         except User.DoesNotExist:
             logger.warning(
-                f"[UserService] Reset solicitado para email inexistente: {email}"
+                f"[UserService] Reset requested for an unknown email: {email}"
             )
             return None, None
 
@@ -292,25 +300,25 @@ class UserService:
             token=token_hash,
             expires_at=expires_at,
         )
-        logger.info(f"[UserService] Token de reset gerado para: {user.username}")
+        logger.info(f"[UserService] Reset token generated for: {user.username}")
         return token_obj, raw
 
     @staticmethod
     @transaction.atomic
     def confirm_password_reset(*, token: str, new_password: str) -> User:
         """
-        Confirma o reset de senha usando o token recebido por email.
+        Confirm a password reset using the token received by email.
 
         Args:
-            token: Token de reset (enviado por email)
-            new_password: Nova senha em texto plano
+            token: the reset token (sent by email)
+            new_password: the new plain-text password
 
         Returns:
-            Usuário com senha atualizada
+            The user, with the password updated
 
         Raises:
-            InvalidTokenError: Se o token for inválido ou expirado
-            InvalidPasswordError: Se a nova senha não atender requisitos
+            InvalidTokenError: when the token is invalid or expired
+            InvalidPasswordError: when the new password fails the requirements
         """
         token_hash = UserService._hash_token(token)
         try:
@@ -318,10 +326,10 @@ class UserService:
                 token=token_hash
             )
         except PasswordResetToken.DoesNotExist:
-            raise InvalidTokenError("Token inválido.")
+            raise InvalidTokenError("Invalid token.")
 
         if not token_obj.is_valid():
-            raise InvalidTokenError("Token expirado ou já utilizado.")
+            raise InvalidTokenError("The token has expired or was already used.")
 
         user = token_obj.user
         try:
@@ -338,56 +346,15 @@ class UserService:
             used=True, used_at=timezone.now()
         )
 
-        logger.info(f"[UserService] Senha redefinida via token para: {user.username}")
+        logger.info(
+            f"[UserService] Password reset via token for: {user.username}"
+        )
         return user
 
 
 # ==============================================================================
 # PAYROLL CONFIG SERVICE
 # ==============================================================================
-
-
-class PayrollConfigService:
-    """
-    Serviço responsável pela lógica de configuração de folha das empresas.
-
-    Responsabilidades:
-    - Aplicar um MathTemplate a uma empresa
-    """
-
-    @staticmethod
-    @transaction.atomic
-    def apply_template(
-        *, company: Company, template: PayrollMathTemplate
-    ) -> PayrollConfiguration:
-        """
-        Aplica um PayrollMathTemplate à configuração de folha de uma empresa.
-
-        Cria a configuração se não existir.
-
-        Args:
-            company: Empresa que receberá a configuração
-            template: Template com as regras de cálculo
-
-        Returns:
-            PayrollConfiguration atualizada
-        """
-        config, created = PayrollConfiguration.objects.get_or_create(company=company)
-
-        config.overtime_percentage = template.overtime_percentage
-        config.night_shift_percentage = template.night_shift_percentage
-        config.holiday_percentage = template.holiday_percentage
-        config.advance_percentage = template.advance_percentage
-        config.transport_voucher_type = template.transport_voucher_type
-        config.business_days_rule = template.business_days_rule
-        config.save()
-
-        action = "criada" if created else "atualizada"
-        logger.info(
-            f"[PayrollConfigService] Config {action} para {company.name} "
-            f"usando template '{template.name}'"
-        )
-        return config
 
 
 # ==============================================================================
@@ -397,12 +364,12 @@ class PayrollConfigService:
 
 class SubscriptionService:
     """
-    Serviço responsável pela lógica de negócio de assinaturas.
+    Service that owns the subscriptions' business rules.
 
-    Responsabilidades:
-    - Criação de assinatura com defaults de plano
-    - Renovação e troca de plano
-    - Verificação de limites de uso
+    Responsibilities:
+    - Create a subscription with the plan defaults applied
+    - Renew a subscription and change its plan
+    - Check the usage limits
     """
 
     @staticmethod
@@ -414,22 +381,22 @@ class SubscriptionService:
         end_date=None,
     ) -> Subscription:
         """
-        Cria uma assinatura para uma empresa aplicando os defaults do plano.
+        Create a subscription for a company, applying the plan defaults.
 
         Args:
-            company: Empresa que receberá a assinatura
-            plan_type: Tipo do plano (TRIAL, BASIC, PRO, ENTERPRISE, UNLIMITED)
-            end_date: Data de término (None = vitalício)
+            company: the company receiving the subscription
+            plan_type: the plan (TRIAL, BASIC, PRO, ENTERPRISE, UNLIMITED)
+            end_date: end date (None = perpetual)
 
         Returns:
-            Instância de Subscription criada
+            The created Subscription instance
 
         Raises:
-            UserServiceError: Se o plano for inválido
+            UserServiceError: when the plan is invalid
         """
         if plan_type not in PlanType.values:
             raise UserServiceError(
-                f"Plano inválido: '{plan_type}'. Opções: {PlanType.values}"
+                f"Invalid plan: '{plan_type}'. Options: {PlanType.values}"
             )
 
         defaults = Subscription.get_plan_defaults(plan_type)
@@ -443,8 +410,8 @@ class SubscriptionService:
             is_active=True,
         )
         logger.info(
-            f"[SubscriptionService] Assinatura criada: {company.name} → {plan_type} "
-            f"(max: {defaults['max_providers']} prestadores)"
+            f"[SubscriptionService] Subscription created: {company.name} -> "
+            f"{plan_type} (max: {defaults['max_providers']} providers)"
         )
         return subscription
 
@@ -457,26 +424,27 @@ class SubscriptionService:
         end_date=None,
     ) -> Subscription:
         """
-        Renova ou altera o plano de uma assinatura existente.
+        Renew an existing subscription, or move it to another plan.
 
-        Se plan_type for informado, aplica os novos defaults de preço e limite.
-        Se end_date for informado, atualiza a data de término.
+        When plan_type is given, the new price and limit defaults are applied.
+        When end_date is given, the end date is updated.
 
         Args:
-            subscription: Assinatura a ser renovada
-            plan_type: Novo plano (opcional — mantém o atual se não informado)
-            end_date: Nova data de término (opcional)
+            subscription: the subscription to renew
+            plan_type: the new plan (optional - the current one is kept when
+                omitted)
+            end_date: the new end date (optional)
 
         Returns:
-            Assinatura atualizada
+            The updated subscription
 
         Raises:
-            UserServiceError: Se o plano for inválido
+            UserServiceError: when the plan is invalid
         """
         if plan_type:
             if plan_type not in PlanType.values:
                 raise UserServiceError(
-                    f"Plano inválido: '{plan_type}'. Opções: {PlanType.values}"
+                    f"Invalid plan: '{plan_type}'. Options: {PlanType.values}"
                 )
 
             defaults = Subscription.get_plan_defaults(plan_type)
@@ -491,36 +459,48 @@ class SubscriptionService:
         subscription.save()
 
         logger.info(
-            f"[SubscriptionService] Assinatura renovada: {subscription.company.name} "
-            f"→ {subscription.plan_type}"
+            f"[SubscriptionService] Subscription renewed: "
+            f"{subscription.company.name} -> {subscription.plan_type}"
         )
         return subscription
 
     @staticmethod
-    def can_add_provider(*, company: Company) -> tuple[bool, str]:
+    def can_add_provider(
+        *, company: Company, current_provider_count: int
+    ) -> tuple[bool, str]:
         """
-        Verifica se a empresa pode adicionar mais prestadores.
+        Check whether the company may add more providers.
+
+        T-11: the provider count is **injected**. `Provider` is a `site_manage`
+        model, and the `users` application layer does not query the other app -
+        see `site_manage.application.queries.selectors
+        .provider_count_for_company`.
+
+        NOTE: this method has no callers today; it duplicates
+        `users.application.queries.selectors.subscription_can_add_provider`,
+        which is the path the API actually uses. Deduplicating/removing it is
+        task T-19, which needs explicit approval because it deletes code.
 
         Args:
-            company: Empresa a verificar
+            company: the company to check
+            current_provider_count: how many providers the company already has
 
         Returns:
-            Tupla (pode_adicionar: bool, motivo: str)
+            Tuple (can_add: bool, reason: str)
         """
         try:
             subscription = company.subscription
         except Subscription.DoesNotExist:
-            return False, "Empresa sem assinatura ativa."
+            return False, "The company has no active subscription."
 
         if not subscription.is_active:
-            return False, "Assinatura inativa."
+            return False, "The subscription is inactive."
 
-        current_count = Provider.objects.filter(company=company).count()
-        if current_count >= subscription.max_providers:
+        if current_provider_count >= subscription.max_providers:
             return (
                 False,
-                f"Limite de {subscription.max_providers} prestadores atingido "
-                f"(plano {subscription.get_plan_type_display()}).",
+                f"The limit of {subscription.max_providers} providers has been "
+                f"reached ({subscription.get_plan_type_display()} plan).",
             )
 
         return True, ""

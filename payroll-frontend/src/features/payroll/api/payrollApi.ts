@@ -58,6 +58,45 @@ export const getPayrolls = async (
   return data
 }
 
+/**
+ * Lista folhas com `reference_month` JÁ no formato MM/YYYY do backend.
+ *
+ * Existe separada de getPayrolls porque as duas telas alimentam o filtro de
+ * formas diferentes: Payrolls usa um input month do HTML5 (YYYY-MM, que
+ * getPayrolls converte) e ProviderPayments usa um Select que já produz
+ * MM/YYYY. Passar MM/YYYY para getPayrolls produziria "undefined/12/2026".
+ *
+ * Unificar os dois formatos num só contrato é uma mudança de comportamento do
+ * filtro e ficou fora deste escopo — ver "Próximas etapas" no FRONTEND_AUDIT.
+ */
+export const getPayrollsByReferenceMonth = async (params: {
+  reference_month?: string
+  status?: string
+  page?: number
+  page_size?: number
+}): Promise<PaginatedResponse<Payroll>> => {
+  const searchParams = new URLSearchParams()
+
+  if (params.reference_month) {
+    searchParams.append('reference_month', params.reference_month)
+  }
+  if (params.status) {
+    searchParams.append('status', params.status)
+  }
+  if (params.page) {
+    searchParams.append('page', params.page.toString())
+  }
+  if (params.page_size) {
+    searchParams.append('page_size', params.page_size.toString())
+  }
+
+  const queryString = searchParams.toString()
+  const url = `/payrolls/${queryString ? '?' + queryString : ''}`
+
+  const { data } = await api.get<PaginatedResponse<Payroll>>(url)
+  return data
+}
+
 export const getPayrollStats = async (): Promise<PayrollStats> => {
   const { data } = await api.get<PayrollStats>('/payrolls/stats/')
   return data
@@ -112,6 +151,31 @@ export const recalculatePayroll = async (
     updates
   )
   return data
+}
+
+/**
+ * Baixa o comprovante da folha na visão do PRESTADOR (`export-excel`).
+ *
+ * Endpoint diferente de downloadPayrollFile (`export-file`, visão do admin),
+ * por isso são duas funções e não um parâmetro.
+ */
+export const downloadProviderPayrollFile = async (
+  payrollId: number
+): Promise<void> => {
+  const response = await api.get(`/payrolls/${payrollId}/export-excel/`, {
+    responseType: 'blob',
+  })
+
+  const url = window.URL.createObjectURL(new Blob([response.data]))
+  const link = document.createElement('a')
+  link.href = url
+  link.setAttribute('download', `payroll_${payrollId}.xlsx`)
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  // A versão inline que existia na página não revogava a URL, vazando o blob
+  // a cada download.
+  window.URL.revokeObjectURL(url)
 }
 
 export const downloadPayrollFile = async (payrollId: number): Promise<void> => {

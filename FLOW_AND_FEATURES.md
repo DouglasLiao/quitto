@@ -1,56 +1,87 @@
-# Fluxo e Lógica da Aplicação: Payroll System (Folha de Pagamento PJ)
+# Application Flow and Logic: Payroll System (PJ Payroll)
 
-Este documento mapeia todas as funcionalidades, fluxos e a lógica geral do sistema de folha de pagamento para colaboradores PJ (Pessoas Jurídicas).
+This document maps every feature, flow and the overall logic of the payroll
+system for PJ contractors (*Pessoa Jurídica* — Brazilian company-to-company
+service contracts).
 
-## 1. Visão Geral
+## 1. Overview
 
-O sistema simplifica, automatiza e audita todo o processo de cálculo e pagamento de colaboradores B2B (PJ), desde o cadastro das empresas e prestadores de serviços até o envio dos comprovantes por e-mail e relatórios finais.
+The system simplifies, automates and audits the whole process of computing and
+paying B2B (PJ) contractors, from registering companies and service providers
+through to e-mailing receipts and producing the final reports.
 
-## 2. Atores do Sistema
+## 2. System actors
 
-- **Super Admin:** Tem acesso total à plataforma, gerencia empresas filiais, audita os pagamentos gerais e configurações do sistema.
-- **Admin da Empresa (Company Admin):** Controla os colaboradores, modelos de cálculo e folhas apenas da sua respectiva empresa.
-- **Colaborador / Prestador (Provider):** Pode eventualmente visualizar seus próprios recibos de pagamento ou histórico (caso habilitado no frontend).
+- **Super Admin:** full access to the platform; manages subsidiary companies and
+  audits overall payments and system configuration.
+- **Company Admin:** manages the providers, the calculation templates and the
+  payrolls of their own company only.
+- **Provider:** may be able to view their own payment receipts or history (where
+  the frontend enables it).
 
-## 3. Principais Features e Lógica
+## 3. Main features and logic
 
-### 3.1. Gestão de Entidades
+### 3.1. Entity management
 
-- **Gestão de Empresas (Companies):** Cadastro de múltiplas empresas (CNPJs) sob controle da mesma conta. Cada empresa pode ter regras customizadas de dias úteis (Ex: Comercial vs Fixo 30 dias).
-- **Gestão de Prestadores (Providers):** Cadastro de contratos, honorários mensais (`monthly_value`), configuração de Vale Transporte (`vt_enabled`, `vt_fare`, `vt_trips_per_day`), e métodos de pagamento padrão.
-- **Templates de Cálculo (Math Templates):** Criação de modelos reutilizáveis contendo regras e variáveis padrão que podem ser aplicadas às folhas, permitindo escalabilidade para times grandes.
+- **Companies:** register several companies (CNPJs) under the same account. Each
+  company can have custom business-day rules (e.g. commercial calendar vs. a
+  fixed 30-day month).
+- **Providers:** register contracts, the monthly fee (`monthly_value`), the
+  transport voucher configuration (`vt_enabled`, `vt_fare`,
+  `vt_trips_per_day`), and the default payment methods.
+- **Math templates:** create reusable models holding the default rules and
+  variables that can be applied to payrolls, which keeps the system workable for
+  large teams.
 
-### 3.2. Lógica de Cálculo da Folha (Payroll Engine)
+### 3.2. Payroll calculation logic (payroll engine)
 
-O motor de cálculo (`CALCULOS_RESUMO_EXECUTIVO.md` / Engine) processa:
+The calculation engine processes:
 
-- **Salário Proporcional:** Baseado em faltas (Absences) e nos dias úteis definidos do mês (Workalendar vs 30 days rule).
-- **Descontos Automáticos:** Faltas, Descontos manuais esporádicos.
-- **Acréscimos Automáticos/Manuais:** Horas Extras (parametrizadas sob % acordado), Bônus, Vale Transporte.
-- **Impostos e Taxas:** Cálculos de INSS/IRRF ou taxas de emissão de NF (caso parametrize retenções).
-- _A lógica é unificada através de serviços robustos no Backend (Django), com forte cobertura de testes (Unitários e E2E) e Clean Architecture._
+- **Proportional salary:** based on absences and on the month's configured
+  business days (Workalendar vs. the 30-day rule).
+- **Automatic discounts:** absences and occasional manual discounts.
+- **Automatic/manual additions:** overtime (parameterized by the agreed
+  percentage), bonuses, transport voucher.
+- **Taxes and fees:** INSS/IRRF computations or invoice-issuing fees, where
+  retentions are configured.
+- _The logic is unified behind robust backend services (Django), with strong
+  test coverage (unit and e2e) and Clean Architecture._
 
-### 3.3. Ciclo de Vida da Folha de Pagamento (Flow)
+### 3.3. Payroll lifecycle (flow)
 
-1. **Configuração Mensal:** O Admin seleciona o mês/ano de referência.
-2. **Geração / Aplicação do Template:** O sistema preenche automaticamente a folha para os prestadores com base no contrato (valor base).
-3. **Lançamentos Variáveis:** O Admin lança as variáveis do mês para cada colaborador (inserção de Horas Extras, Faltas, etc.).
-4. **Validação (Prévia):** Cálculos são simulados on-the-fly. O sistema mostra o valor Líquido a Pagar.
-5. **Auditoria (Payroll Audit Agent):** O agente AI revisa os cálculos contra as políticas de pagamento para garantir zero anomalias.
-6. **Aprovação e Pagamento:** O Admin aprova a folha. O status é alterado para "Paid".
-7. **Disparo de Comunicação:** É enviada notificação (Email Service) com um recibo detalhado (PDF/HTML) ao prestador, confirmando o depósito.
+1. **Monthly setup:** the admin picks the reference month/year.
+2. **Generation / template application:** the system fills the payroll for each
+   provider from their contract (base value).
+3. **Variable entries:** the admin enters the month's variables for each
+   provider (overtime, absences, and so on).
+4. **Validation (preview):** the calculations are simulated on the fly and the
+   system shows the net amount payable.
+5. **Audit:** the calculations are reviewed against the payment policies to
+   ensure there are no anomalies.
+6. **Approval and payment:** the admin approves the payroll and the status moves
+   to "Paid".
+7. **Communication:** a notification (e-mail service) goes out with a detailed
+   receipt (PDF/HTML) to the provider, confirming the deposit.
 
-### 3.4. Arquitetura e Microserviços
+### 3.4. Architecture and services
 
-A infraestrutura utiliza uma abordagem Monolítica robusta ou separação lógica por domínios:
+The infrastructure uses a robust monolithic approach with logical separation by
+domain:
 
-- **Backend (Django REST Framework):** Rotas separadas (Users API, Core/Site Manage, Auth). Utilização intensiva do padrão `Services/UseCases` e CQRS.
-- **Frontend (React + Vite + TypeScript):** UI rica em componentes customizados (Material UI/Tailwind) e estado gerenciado via React Query.
-- **Email Service:** Módulo/Serviço encarregado do envio de PDFs de fechamento aos provedores. Configurado com MailHog para testes.
+- **Backend (Django REST Framework):** separate route groups (users API,
+  core/site manage, auth). Heavy use of the `Services`/`UseCases` pattern and
+  CQRS.
+- **Frontend (React + Vite + TypeScript):** a UI rich in custom components
+  (Material UI/Tailwind) with server state managed through React Query.
+- **E-mail service:** the module responsible for sending closing PDFs to the
+  providers. Configured with MailHog for testing.
 
-## 4. Diferenciais do Produto (Value Proposition)
+## 4. Product differentiators (value proposition)
 
-- **Eliminação de Erros Manuais:** Todo VT, falta e hora extra incide na base diária programada.
-- **Multi-Tenancy Simplificado:** Perfeito para startups/agências com diversos CNPJs ou filiais.
-- **Segurança e Log:** Todas as alterações no cadastro ou cálculos ficam logadas.
-- **Velocidade de Gestão:** Com Templates e ações em massa, fecha-se a folha em minutos.
+- **No manual errors:** every transport voucher, absence and overtime entry
+  applies to the scheduled daily base.
+- **Simple multi-tenancy:** a good fit for startups/agencies with several CNPJs
+  or subsidiaries.
+- **Security and logging:** every change to registration data or to the
+  calculations is logged.
+- **Speed:** with templates and bulk actions, a payroll closes in minutes.

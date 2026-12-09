@@ -90,9 +90,12 @@ class TestPayrollConfigurationIntegration(APITestCase):
     def test_cannot_update_default_template(self):
         """Test that the default template cannot be updated"""
         self.client.force_authenticate(user=self.super_admin)
-        template = PayrollMathTemplate.objects.create(
-            name="Padrão", is_default=True, overtime_percentage=Decimal("50.00")
-        )
+        # T-07: the default template is now guaranteed by data migration
+        # 0006, so it ALREADY exists here. Before that task it did not exist
+        # and this test created it — which would now collide with the unique
+        # `name`.
+        template = PayrollMathTemplate.objects.get(is_default=True)
+        self.assertEqual(template.name, "Default")
 
         payload = {"overtime_percentage": "100.00"}
         response = self.client.patch(f"/users/math-templates/{template.id}/", payload)
@@ -100,14 +103,16 @@ class TestPayrollConfigurationIntegration(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
         self.assertEqual(
             response.data["error"],
-            "Não é possível alterar o template padrão do sistema.",
+            "The system default template cannot be changed.",
         )
 
     def test_cannot_delete_default_template(self):
         """Test that the default template cannot be deleted"""
         self.client.force_authenticate(user=self.super_admin)
         template = PayrollMathTemplate.objects.create(
-            name="Padrão Delete", is_default=True, overtime_percentage=Decimal("50.00")
+            name="Default Delete",
+            is_default=True,
+            overtime_percentage=Decimal("50.00"),
         )
 
         response = self.client.delete(f"/users/math-templates/{template.id}/")
@@ -115,5 +120,5 @@ class TestPayrollConfigurationIntegration(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
         self.assertEqual(
             response.data["error"],
-            "Não é possível excluir o template padrão do sistema.",
+            "The system default template cannot be deleted.",
         )

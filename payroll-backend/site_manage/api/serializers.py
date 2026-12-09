@@ -15,7 +15,7 @@ from site_manage.infrastructure.models import (
 
 
 class PayrollMathTemplateSerializer(serializers.ModelSerializer):
-    """Serializer para templates globais de cálculo"""
+    """Serializer for the global calculation templates."""
 
     business_days_rule_display = serializers.CharField(
         source="get_business_days_rule_display", read_only=True
@@ -31,7 +31,7 @@ class PayrollMathTemplateSerializer(serializers.ModelSerializer):
 
 
 class PayrollConfigurationSerializer(serializers.ModelSerializer):
-    """Serializer para configuração específica da empresa"""
+    """Serializer for a company's own configuration."""
 
     business_days_rule_display = serializers.CharField(
         source="get_business_days_rule_display", read_only=True
@@ -53,10 +53,10 @@ class PayrollConfigurationSerializer(serializers.ModelSerializer):
 
 
 class ProviderSerializer(serializers.ModelSerializer):
-    """Serializer completo para Provider"""
+    """Full serializer for Provider."""
 
     def to_internal_value(self, data):
-        """Converte formatos BRL (1.000,00) para decimal Python"""
+        """Convert the BRL layout (1.000,00) into a Python decimal."""
         if "monthly_value" in data and isinstance(data["monthly_value"], str):
             val = data["monthly_value"]
             # Check if it has comma (BRL format like 1.000,00)
@@ -86,7 +86,7 @@ class ProviderSerializer(serializers.ModelSerializer):
 
 
 class ProviderLightSerializer(serializers.ModelSerializer):
-    """Serializer leve para listagens (apenas campos essenciais)"""
+    """Lightweight serializer for list endpoints (essential fields only)."""
 
     class Meta:
         model = Provider
@@ -120,7 +120,7 @@ class PaymentSerializer(serializers.ModelSerializer):
 
 
 class PayrollItemSerializer(serializers.ModelSerializer):
-    """Serializer para itens individuais da folha"""
+    """Serializer for a single payroll breakdown line."""
 
     type_display = serializers.CharField(source="get_type_display", read_only=True)
 
@@ -131,7 +131,7 @@ class PayrollItemSerializer(serializers.ModelSerializer):
 
 class PayrollSerializer(serializers.ModelSerializer):
     """
-    Serializer básico para Payroll (sem itens aninhados).
+    Basic serializer for Payroll (without the nested items).
     Usado para listagens.
     """
 
@@ -145,7 +145,7 @@ class PayrollSerializer(serializers.ModelSerializer):
             "provider",
             "provider_name",
             "reference_month",
-            # Salário proporcional
+            # Proportional salary
             "hired_date",
             "worked_days",
             "proportional_base_value",
@@ -163,7 +163,7 @@ class PayrollSerializer(serializers.ModelSerializer):
             "late_minutes",
             "absence_days",
             "absence_hours",
-            # Descontos variáveis
+            # Variable discounts
             "manual_discounts",
             "vt_value",
             "vt_discount",
@@ -188,7 +188,7 @@ class PayrollSerializer(serializers.ModelSerializer):
             "updated_at",
         ]
 
-        # Todos os campos calculados são read-only
+        # Every computed field is read-only
         read_only_fields = [
             "worked_days",
             "proportional_base_value",
@@ -215,7 +215,7 @@ class PayrollSerializer(serializers.ModelSerializer):
 class PayrollDetailSerializer(PayrollSerializer):
     """
     Serializer detalhado para Payroll (com itens aninhados e provider completo).
-    Usado para visualização de detalhes.
+    Used by the detail view.
     """
 
     items = PayrollItemSerializer(many=True, read_only=True)
@@ -227,24 +227,24 @@ class PayrollDetailSerializer(PayrollSerializer):
 
 class PayrollCreateSerializer(serializers.Serializer):
     """
-    Serializer para criação de folha de pagamento via PayrollService.
+    Serializer that creates a payroll through PayrollService.
 
-    Este endpoint calcula automaticamente todos os valores da folha com base nas horas
-    trabalhadas e descontos informados, usando as seguintes fórmulas:
+    This endpoint computes every payroll amount automatically from the hours
+    worked and the discounts supplied, using the following formulas:
 
-    **Cálculos Automáticos:**
+    **Automatic calculations:**
 
-    1. **Valor/hora** = valor_contrato ÷ 220h
-    2. **Adiantamento** = valor_contrato × percentual_adiantamento
-    3. **Hora extra 50%** = horas × (valor_hora × 1.5)
-    4. **Feriado** = horas × (valor_hora × 2.0)
-    5. **DSR** = total_horas_extras × 16.67%
-    6. **Adicional noturno** = horas × (valor_hora × 0.20)
-    7. **Desconto atraso** = (minutos ÷ 60) × valor_hora
-    8. **Desconto falta** = horas × valor_hora
-    9. **DSR s/ faltas** = desconto_falta × 16.67%
+    1. **Hourly rate** = contract_value / 220h
+    2. **Advance** = contract_value x advance_percentage
+    3. **Overtime +50%** = hours x (hourly_rate x 1.5)
+    4. **Holiday** = hours x (hourly_rate x 2.0)
+    5. **DSR** = total_overtime x 16.67%
+    6. **Night-shift premium** = hours x (hourly_rate x 0.20)
+    7. **Lateness discount** = (minutes / 60) x hourly_rate
+    8. **Absence discount** = hours x hourly_rate
+    9. **DSR over absences** = absence_discount x 16.67%
 
-    **Exemplo de Request:**
+    **Example request:**
     ```json
     {
       "provider_id": 1,
@@ -255,15 +255,15 @@ class PayrollCreateSerializer(serializers.Serializer):
       "late_minutes": 30,
       "absence_hours": 8,
       "manual_discounts": 0,
-      "notes": "Folha de janeiro"
+      "notes": "January payroll"
     }
     ```
 
-    **Exemplo de Response (201 Created):**
+    **Example response (201 Created):**
     ```json
     {
       "id": 1,
-      "provider_name": "João Silva",
+      "provider_name": "Jane Doe",
       "reference_month": "01/2026",
       "base_value": "2200.00",
       "hourly_rate": "10.00",
@@ -285,85 +285,87 @@ class PayrollCreateSerializer(serializers.Serializer):
     ```
     """
 
-    provider_id = serializers.IntegerField(help_text="ID do prestador")
+    provider_id = serializers.IntegerField(help_text="Provider ID")
     reference_month = serializers.CharField(
-        max_length=7, help_text="Mês de referência (formato: MM/YYYY, ex: 01/2026)"
+        max_length=7, help_text="Reference month (format: MM/YYYY, e.g. 01/2026)"
     )
 
-    # Horas trabalhadas (opcionais, default 0)
+    # Hours worked (optional, default 0)
     overtime_hours_50 = serializers.DecimalField(
         max_digits=10,
         decimal_places=2,
         default=0,
         required=False,
-        help_text="Horas extras com 50% de adicional",
+        help_text="Overtime hours at a +50% premium",
     )
     holiday_hours = serializers.DecimalField(
         max_digits=10,
         decimal_places=2,
         default=0,
         required=False,
-        help_text="Horas trabalhadas em feriados (100% adicional)",
+        help_text="Hours worked on holidays (+100% premium)",
     )
     night_hours = serializers.DecimalField(
         max_digits=10,
         decimal_places=2,
         default=0,
         required=False,
-        help_text="Horas com adicional noturno (20%)",
+        help_text="Hours eligible for the night-shift premium (+20%)",
     )
 
-    # Descontos (opcionais, default 0)
+    # Discounts (optional, default 0)
     late_minutes = serializers.IntegerField(
-        default=0, required=False, help_text="Total de minutos de atraso no mês"
+        default=0, required=False, help_text="Total late minutes in the month"
     )
     absence_days = serializers.IntegerField(
         default=0,
         required=False,
-        help_text="Dias de falta no mês (usado para cálculo de VT e desconto)",
+        help_text=(
+            "Absence days in the month (drives the voucher and the discount)"
+        ),
     )
     absence_hours = serializers.DecimalField(
         max_digits=10,
         decimal_places=2,
         default=0,
         required=False,
-        help_text="Horas de falta (DEPRECATED: use absence_days)",
+        help_text="Absence hours (DEPRECATED: use absence_days)",
     )
     manual_discounts = serializers.DecimalField(
         max_digits=10,
         decimal_places=2,
         default=0,
         required=False,
-        help_text="Outros descontos manuais",
+        help_text="Any other manual discounts",
     )
 
-    # Adiantamento (opcional, calculado automaticamente se não informado)
+    # Advance (optional; computed automatically when omitted)
     advance_already_paid = serializers.DecimalField(
         max_digits=10,
         decimal_places=2,
         required=False,
         allow_null=True,
-        help_text="Adiantamento já pago (se não informado, calcula automaticamente)",
+        help_text="Advance already paid (computed automatically when omitted)",
     )
 
-    # Observações
+    # Notes
     notes = serializers.CharField(
-        required=False, allow_blank=True, help_text="Observações sobre esta folha"
+        required=False, allow_blank=True, help_text="Notes about this payroll"
     )
 
     def validate_reference_month(self, value):
-        """Valida formato do mês de referência"""
+        """Validate the reference month format."""
         import re
 
         if not re.match(r"^\d{2}/\d{4}$", value):
             raise serializers.ValidationError(
-                "Formato inválido. Use MM/YYYY (ex: 01/2026)"
+                "Invalid format. Use MM/YYYY (e.g. 01/2026)"
             )
         return value
 
     def validate(self, data):
-        """Validações gerais"""
-        # Validar que horas não são negativas
+        """General validation."""
+        # Hours must not be negative
         for field in [
             "overtime_hours_50",
             "holiday_hours",
@@ -371,18 +373,20 @@ class PayrollCreateSerializer(serializers.Serializer):
             "absence_hours",
         ]:
             if data.get(field, 0) < 0:
-                raise serializers.ValidationError({field: "Não pode ser negativo"})
+                raise serializers.ValidationError({field: "Cannot be negative"})
 
         # Validar minutos de atraso
         if data.get("late_minutes", 0) < 0:
-            raise serializers.ValidationError({"late_minutes": "Não pode ser negativo"})
+            raise serializers.ValidationError(
+                {"late_minutes": "Cannot be negative"}
+            )
 
         return data
 
 
 class PayrollUpdateSerializer(serializers.Serializer):
     """
-    Serializer para recálculo/atualização de folha (apenas campos editáveis).
+    Serializer that recalculates/updates a payroll (editable fields only).
     """
 
     overtime_hours_50 = serializers.DecimalField(
@@ -407,10 +411,10 @@ class PayrollUpdateSerializer(serializers.Serializer):
     )
     notes = serializers.CharField(required=False, allow_blank=True)
 
-    # Campos estruturais (permitir edição)
+    # Structural fields (editable)
     provider_id = serializers.IntegerField(
         required=False, help_text="ID do novo prestador (se mudar)"
     )
     hired_date = serializers.DateField(
-        required=False, allow_null=True, help_text="Data de início no mês"
+        required=False, allow_null=True, help_text="Start date within the month"
     )

@@ -155,6 +155,8 @@ export const PayrollFiltersComponent = ({
             )}
             <IconButton
               size="small"
+              aria-label={expanded ? 'Recolher filtros' : 'Expandir filtros'}
+              aria-expanded={expanded}
               onClick={() => setExpanded(!expanded)}
               sx={{
                 transform: expanded ? 'rotate(0deg)' : 'rotate(180deg)',
@@ -243,6 +245,7 @@ export const PayrollFiltersComponent = ({
                           <IconButton
                             size="small"
                             edge="end"
+                            aria-label="Limpar mês de referência"
                             onClick={() => {
                               setSelectedMonth(null)
                               setLocalFilters({
@@ -275,16 +278,21 @@ export const PayrollFiltersComponent = ({
                   label="Prestador"
                   size="small"
                   placeholder="Buscar prestador..."
-                  InputProps={{
-                    ...params.InputProps,
-                    startAdornment: (
-                      <>
-                        <InputAdornment position="start">
-                          <Search fontSize="small" color="action" />
-                        </InputAdornment>
-                        {params.InputProps.startAdornment}
-                      </>
-                    ),
+                  // O Autocomplete continua entregando `params.InputProps`;
+                  // o caminho de migração documentado é repassá-lo dentro de
+                  // slotProps.input.
+                  slotProps={{
+                    input: {
+                      ...params.InputProps,
+                      startAdornment: (
+                        <>
+                          <InputAdornment position="start">
+                            <Search fontSize="small" color="action" />
+                          </InputAdornment>
+                          {params.InputProps.startAdornment}
+                        </>
+                      ),
+                    },
                   }}
                 />
               )}

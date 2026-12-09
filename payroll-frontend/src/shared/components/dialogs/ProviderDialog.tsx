@@ -9,7 +9,7 @@ import {
   Typography,
 } from '@mui/material'
 import { CheckCircle, Error as ErrorIcon } from '@mui/icons-material'
-import { Controller, useForm } from 'react-hook-form'
+import { Controller, useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useEffect } from 'react'
@@ -143,22 +143,26 @@ export const ProviderDialog = ({
     control,
     handleSubmit,
     reset,
-    watch,
     formState: { errors },
   } = useForm<ProviderFormInputs>({
     resolver: zodResolver(providerSchema),
     defaultValues: DEFAULT_PROVIDER_VALUES,
   })
 
-  const paymentMethod = watch('payment_method')
-  const vtEnabled = watch('vt_enabled')
+  // useWatch em vez de watch(): o `watch` do react-hook-form devolve uma
+  // função que o React Compiler não consegue memoizar, e por isso ele pulava
+  // a memoização DESTE componente inteiro (443 linhas) — era o único warning
+  // de lint restante no projeto. useWatch assina o campo via `control` e é
+  // compatível com a memoização.
+  const paymentMethod = useWatch({ control, name: 'payment_method' })
+  const vtEnabled = useWatch({ control, name: 'vt_enabled' })
 
   // Populate form when editing
   useEffect(() => {
     if (provider) {
       reset({
         name: provider.name,
-        document: (provider as any).document || '', // Added document field
+        document: provider.document ?? '',
         role: provider.role,
         monthly_value: provider.monthly_value,
         payment_method: provider.payment_method,
@@ -219,19 +223,21 @@ export const ProviderDialog = ({
                     label="CPF/CNPJ"
                     fullWidth
                     required
-                    disabled={!!provider && !!(provider as any).document}
+                    disabled={!!provider?.document}
                     error={!!fieldState.error}
                     helperText={
-                      provider && (provider as any).document
+                      provider?.document
                         ? 'CPF/CNPJ não pode ser alterado'
                         : fieldState.error?.message
                     }
-                    InputProps={{
-                      endAdornment: fieldState.error ? (
-                        <ErrorIcon color="error" fontSize="small" />
-                      ) : field.value && !fieldState.error ? (
-                        <CheckCircle color="success" fontSize="small" />
-                      ) : null,
+                    slotProps={{
+                      input: {
+                        endAdornment: fieldState.error ? (
+                          <ErrorIcon color="error" fontSize="small" />
+                        ) : field.value && !fieldState.error ? (
+                          <CheckCircle color="success" fontSize="small" />
+                        ) : null,
+                      },
                     }}
                   />
                 )}

@@ -75,6 +75,30 @@ export const rejectCompany = async (id: number) => {
   return data
 }
 
+/**
+ * Exclui uma empresa.
+ *
+ * ⚠️ **DEFEITO PRÉ-EXISTENTE PRESERVADO — NÃO É UM BUG DESTA REFATORAÇÃO.**
+ *
+ * O caminho abaixo (`/companies/`) não existe: as rotas de empresa foram
+ * movidas para `/users/companies/` no backend — ver o docstring de
+ * `site_manage/api/urls.py` ("companies... have moved to users/urls.py") e
+ * `users/api/urls.py`, onde `CompanyDetailAPIView` atende DELETE em
+ * `/users/companies/<pk>/`. Ou seja: hoje o botão "Excluir" da tela de
+ * Empresas sempre falha com 404 e nenhuma empresa é removida.
+ *
+ * Esta chamada foi apenas movida da página para cá (padronização da camada de
+ * API), com o caminho **idêntico** ao original, para não alterar
+ * comportamento. A correção é trocar o caminho por
+ * `/users/companies/${id}/` — o endpoint existe e funciona.
+ *
+ * Não foi aplicada porque habilitaria, de imediato, uma operação destrutiva
+ * que hoje nunca ocorre. Requer decisão explícita do responsável.
+ */
+export const deleteCompany = async (id: number) => {
+  await api.delete(`/companies/${id}/`)
+}
+
 export const toggleCompanyStatus = async (id: number) => {
   const { data } = await api.post<{ message: string; is_active: boolean }>(
     `/users/companies/${id}/toggle-status/`

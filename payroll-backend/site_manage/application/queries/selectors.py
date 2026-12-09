@@ -1,13 +1,13 @@
 """
-Selectors — Camada de Consulta ao Banco de Dados
+Selectors - the database query layer.
 
-Seguindo o Django-Styleguide, este módulo centraliza todas as queries
-complexas ao banco de dados, separando-as das views e dos services.
+Following the Django-Styleguide, this module gathers every non-trivial database
+query, keeping it out of the views and the services.
 
-Regras:
-- Selectors são funções que LEEM dados (SELECT)
-- Services são funções que ESCREVEM dados (INSERT/UPDATE/DELETE)
-- Views apenas orquestram: chamam selectors/services e serializam respostas
+Rules:
+- Selectors are functions that READ data (SELECT)
+- Services are functions that WRITE data (INSERT/UPDATE/DELETE)
+- Views only orchestrate: they call selectors/services and serialise responses
 """
 
 from decimal import Decimal
@@ -32,17 +32,17 @@ from users.models import User
 
 def payroll_list_for_user(*, user: User) -> QuerySet:
     """
-    Retorna o queryset de folhas filtrado pelo papel do usuário.
+    Return the payroll queryset scoped to the user's role.
 
-    - SUPER_ADMIN: todas as folhas
-    - CUSTOMER_ADMIN: folhas da empresa do usuário
-    - PROVIDER: apenas as folhas do próprio prestador
+    - SUPER_ADMIN: every payroll
+    - CUSTOMER_ADMIN: the payrolls of the user's company
+    - PROVIDER: only that provider's own payrolls
 
     Args:
-        user: Usuário autenticado
+        user: the authenticated user
 
     Returns:
-        QuerySet de Payroll com select_related otimizado
+        A Payroll QuerySet with select_related already applied
     """
     base_qs = Payroll.objects.select_related("provider__company").prefetch_related(
         "items"
@@ -62,14 +62,14 @@ def payroll_list_for_user(*, user: User) -> QuerySet:
 
 def payroll_get_by_id(*, payroll_id: int, user: User) -> Optional[Payroll]:
     """
-    Retorna uma folha específica respeitando o escopo do usuário.
+    Return a single payroll, honouring the user's scope.
 
     Args:
-        payroll_id: ID da folha
-        user: Usuário autenticado
+        payroll_id: payroll ID
+        user: the authenticated user
 
     Returns:
-        Instância de Payroll ou None se não encontrada/sem permissão
+        A Payroll instance, or None when not found or not permitted
     """
     qs = payroll_list_for_user(user=user)
     return (
@@ -87,16 +87,16 @@ def payroll_filter(
     status: Optional[str] = None,
 ) -> QuerySet:
     """
-    Filtra folhas com parâmetros opcionais.
+    Filter payrolls with optional parameters.
 
     Args:
-        user: Usuário autenticado (define o escopo base)
-        reference_month: Filtro por mês (MM/YYYY)
-        provider_id: Filtro por prestador
-        status: Filtro por status (DRAFT, CLOSED, PAID)
+        user: the authenticated user (sets the base scope)
+        reference_month: filter by month (MM/YYYY)
+        provider_id: filter by provider
+        status: filter by status (DRAFT, CLOSED, PAID)
 
     Returns:
-        QuerySet filtrado
+        The filtered QuerySet
     """
     qs = payroll_list_for_user(user=user)
 
@@ -119,9 +119,9 @@ def payroll_filter(
 
 def dashboard_stats_for_company(*, company_id: int) -> dict:
     """
-    Calcula as estatísticas do dashboard para uma empresa.
+    Compute the dashboard statistics for a company.
 
-    Retorna a estrutura que o frontend espera em EnhancedDashboardStats.stats:
+    Returns the shape the frontend expects in EnhancedDashboardStats.stats:
     {
         total_providers: int,
         payrolls: { total, draft, closed, paid },
@@ -172,13 +172,13 @@ def dashboard_stats_for_company(*, company_id: int) -> dict:
 
 def provider_list_for_user(*, user: User) -> QuerySet:
     """
-    Retorna o queryset de prestadores filtrado pelo papel do usuário.
+    Return the provider queryset scoped to the user's role.
 
     Args:
-        user: Usuário autenticado
+        user: the authenticated user
 
     Returns:
-        QuerySet de Provider
+        A Provider QuerySet
     """
     if user.role == "SUPER_ADMIN":
         return Provider.objects.select_related("company").all()
@@ -192,16 +192,27 @@ def provider_list_for_user(*, user: User) -> QuerySet:
     return Provider.objects.none()
 
 
+def provider_count_for_company(*, company_id: int) -> int:
+    """
+    How many providers the company has.
+
+    Used by the plan-limit check (T-11): the `site_manage` view counts here and
+    injects the number into `subscription_can_add_provider`, instead of `users`
+    querying `site_manage`.
+    """
+    return Provider.objects.filter(company_id=company_id).count()
+
+
 def provider_get_by_id(*, provider_id: int, user: User) -> Optional[Provider]:
     """
-    Retorna um prestador específico respeitando o escopo do usuário.
+    Return a single provider, honouring the user's scope.
 
     Args:
-        provider_id: ID do prestador
-        user: Usuário autenticado
+        provider_id: provider ID
+        user: the authenticated user
 
     Returns:
-        Instância de Provider ou None
+        A Provider instance, or None
     """
     return provider_list_for_user(user=user).filter(pk=provider_id).first()
 
@@ -213,39 +224,46 @@ def provider_get_by_id(*, provider_id: int, user: User) -> Optional[Provider]:
 
 def math_template_get_by_id(*, template_id) -> Optional[PayrollMathTemplate]:
     """
-    Retorna um PayrollMathTemplate pelo ID ou None se não encontrado.
+    Return a PayrollMathTemplate by ID, or None when not found.
     """
     return PayrollMathTemplate.objects.filter(pk=template_id).first()
 
 
 def math_template_list() -> QuerySet:
     """
-    Retorna todos os templates de cálculo ordenados por nome.
-    Garante que o template Padrão exista antes de retornar.
+    Return every calculation template, ordered by name.
+
+    A pure read (T-07). Until that task, this function created the default
+    template whenever it was missing - meaning a `GET` wrote to the database
+    (measured: 0 -> 1 row), and two concurrent requests against an empty
+    database raced on the same unique `name`.
+
+    The default template is now guaranteed to exist by the data migration
+    `0006_default_payroll_math_template` and by the `populate_db` command.
     """
-    default_template = PayrollMathTemplate.objects.filter(is_default=True).first()
-    if not default_template:
-        PayrollMathTemplate.objects.create(
-            name="Padrão",
-            description="Template padrão inalterável do sistema.",
-            is_default=True,
-            overtime_percentage=Decimal("50.00"),
-            night_shift_percentage=Decimal("20.00"),
-            holiday_percentage=Decimal("100.00"),
-            advance_percentage=Decimal("40.00"),
-        )
     return PayrollMathTemplate.objects.all().order_by("name")
+
+
+def math_template_get_default() -> Optional[PayrollMathTemplate]:
+    """
+    Return the template flagged as the system default, or None.
+
+    A pure read: callers that need a multiplier fallback when no template exists
+    should use the domain constants (`DEFAULT_*_MULTIPLIER` in
+    `site_manage.domain.payroll_calculator`).
+    """
+    return PayrollMathTemplate.objects.filter(is_default=True).first()
 
 
 def payroll_config_list(*, company_id=None) -> QuerySet:
     """
-    Retorna configurações de folha, opcionalmente filtradas por empresa.
+    Return payroll configurations, optionally filtered by company.
 
     Args:
-        company_id: ID da empresa (opcional)
+        company_id: company ID (optional)
 
     Returns:
-        QuerySet de PayrollConfiguration
+        A PayrollConfiguration QuerySet
     """
     qs = PayrollConfiguration.objects.all()
     if company_id:

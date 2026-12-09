@@ -70,7 +70,7 @@ class RegisterDuplicateEmailTests(TestCase):
             "username": "brandnewuser",
             "password": "supersecret123",
             "password_confirm": "supersecret123",
-            "company_name": "Nova Empresa",
+            "company_name": "New Company",
             "company_cnpj": "12.345.678/0001-90",
         }
         response = self.client.post(self.register_url, payload, format="json")
@@ -96,7 +96,7 @@ class RegisterPasswordStrengthTests(TestCase):
             "username": "newcoadmin",
             "password": "12345678",  # numeric + too common → fails validators
             "password_confirm": "12345678",
-            "company_name": "Nova Empresa",
+            "company_name": "New Company",
             "company_cnpj": "12.345.678/0001-90",
         }
         response = self.client.post(self.register_url, payload, format="json")

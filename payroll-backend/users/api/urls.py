@@ -6,12 +6,14 @@ All routes are mounted under /users/ in core/urls.py.
 Auth:         /users/auth/...
 Companies:    /users/companies/
 Subscriptions:/users/subscriptions/
-Math Templates:/users/math-templates/
-Payroll Configs:/users/payroll-configs/
 Super Admin:  /users/super-admin/stats/
+
+Math Templates (/users/math-templates/) e Payroll Configs
+(/users/payroll-configs/) continuam servidos sob /users/, mas suas views
+pertencem a `site_manage` — ver `site_manage/api/config_urls.py` (T-10).
 """
 
-from django.urls import path
+from django.urls import include, path
 from rest_framework_simplejwt.views import TokenRefreshView
 
 from .views import (
@@ -26,12 +28,6 @@ from .views import (
     CompanyToggleStatusAPIView,
     # Auth
     CustomTokenObtainPairView,
-    PayrollConfigurationApplyTemplateAPIView,
-    PayrollConfigurationDetailAPIView,
-    PayrollConfigurationListCreateAPIView,
-    PayrollMathTemplateDetailAPIView,
-    # Config
-    PayrollMathTemplateListCreateAPIView,
     SubscriptionDetailAPIView,
     # Subscriptions
     SubscriptionListAPIView,
@@ -119,33 +115,10 @@ urlpatterns = [
         SubscriptionRenewAPIView.as_view(),
         name="subscription-renew",
     ),
-    # ── Payroll Math Templates ───────────────────────────────────────────────
-    path(
-        "math-templates/",
-        PayrollMathTemplateListCreateAPIView.as_view(),
-        name="math-template-list-create",
-    ),
-    path(
-        "math-templates/<int:pk>/",
-        PayrollMathTemplateDetailAPIView.as_view(),
-        name="math-template-detail",
-    ),
-    # ── Payroll Configs ──────────────────────────────────────────────────────
-    path(
-        "payroll-configs/",
-        PayrollConfigurationListCreateAPIView.as_view(),
-        name="payroll-config-list-create",
-    ),
-    path(
-        "payroll-configs/apply-template/",
-        PayrollConfigurationApplyTemplateAPIView.as_view(),
-        name="payroll-config-apply-template",
-    ),
-    path(
-        "payroll-configs/<int:pk>/",
-        PayrollConfigurationDetailAPIView.as_view(),
-        name="payroll-config-detail",
-    ),
+    # -- Payroll configuration (math-templates, payroll-configs) -------------
+    # T-10: the URLs stay here, under /users/, but the views live in the app
+    # that owns the models. Same paths, same route names, same contract.
+    path("", include("site_manage.api.config_urls")),
     # ── Super Admin ──────────────────────────────────────────────────────────
     path(
         "super-admin/stats/", SuperAdminStatsAPIView.as_view(), name="super-admin-stats"

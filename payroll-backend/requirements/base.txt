@@ -1,0 +1,62 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# Dependências de RUNTIME — tudo que a aplicação precisa para servir requests.
+#
+# Tarefa T-05 do REFACTORING_PLAN. Antes disto havia um único requirements.txt
+# com pytest, ruff, factory-boy e Faker dentro, que iam para a imagem de
+# produção, e com o topo da árvore sem pin (`Django>=5.0`), o que tornava o
+# build não reprodutível.
+#
+# REGRA: as versões abaixo são EXATAMENTE as que já estavam instaladas e
+# testadas na imagem (medidas com `pip freeze`). Pinar não é atualizar —
+# nenhum major, minor ou patch muda aqui. Upgrade de framework é tarefa
+# separada da refatoração arquitetural, por decisão explícita do plano.
+# ──────────────────────────────────────────────────────────────────────────────
+
+# ── Framework e API ──────────────────────────────────────────────────────────
+Django==5.2.20
+djangorestframework==3.18.3
+djangorestframework-simplejwt==5.5.1
+django-cors-headers==4.9.0
+django-filter==26.2
+drf-spectacular==0.30.0
+Markdown==3.10
+
+# ── Banco de dados ───────────────────────────────────────────────────────────
+psycopg2-binary==2.9.13
+sqlparse==0.5.5
+
+# ── Infraestrutura (pub/sub de e-mail, criptografia do token de reset) ───────
+redis==8.2.0
+cryptography==51.0.1
+python-dotenv==1.2.4
+
+# ── Cálculo e calendário de feriados ─────────────────────────────────────────
+numpy==2.4.6
+pandas==3.1.2
+python-dateutil==2.9.0.post0
+pytz==2025.2
+tzdata==2025.3
+workalendar==17.0.0
+
+# ── Geração de documentos (recibos PDF, exportação XLSX/CSV) ─────────────────
+openpyxl==3.1.5
+et_xmlfile==2.0.0
+reportlab==4.4.7
+weasyprint==67.0
+pillow==12.1.0
+
+# ── Transitivas de weasyprint/reportlab, pinadas para build determinístico ───
+asgiref==3.11.0
+brotli==1.2.0
+cffi==2.0.0
+charset-normalizer==3.4.4
+cssselect2==0.8.0
+fonttools==4.61.1
+pycparser==2.23
+pydyf==0.12.1
+pyphen==0.17.2
+six==1.17.0
+tinycss2==1.5.1
+tinyhtml5==2.0.0
+webencodings==0.5.1
+zopfli==0.4.0

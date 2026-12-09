@@ -21,9 +21,16 @@ import {
   FilterList as FilterIcon,
 } from '@mui/icons-material'
 import { GenericTable, type Column } from 'src/shared/components/table'
-import api from 'src/features/auth/api/authApi'
+import {
+  getPayrollsByReferenceMonth,
+  downloadProviderPayrollFile,
+} from 'src/features/payroll/api/payrollApi'
+import { formatCurrency } from 'src/shared/utils/formatters'
 import { useToast } from 'src/shared/hooks/useToast'
 import { usePaginatedListQuery } from 'src/shared/hooks/usePaginatedListQuery'
+import { queryKeys } from 'src/shared/api/queryKeys'
+import { extractApiError } from 'src/shared/api/apiError'
+import { PageContainer, PageHeader } from 'src/shared/components/layout'
 
 interface Payroll {
   id: number
@@ -65,29 +72,18 @@ export default function ProviderPayments() {
     handlePageChange,
     handleRowsPerPageChange,
   } = usePaginatedListQuery({
-    queryKey: ['provider-payrolls', filterMonth, filterStatus],
-    queryFn: async ({ page, pageSize }) => {
-      let url = '/payrolls/'
-      const params = new URLSearchParams()
-
-      if (filterMonth) params.append('reference_month', filterMonth)
-      if (filterStatus) params.append('status', filterStatus)
-      params.append('page', page.toString())
-      params.append('page_size', pageSize.toString())
-
-      if (params.toString()) url += `?${params.toString()}`
-
-      const response = await api.get<
-        { count: number; results: Payroll[] } | Payroll[]
-      >(url)
-      return response.data
-    },
+    queryKey: queryKeys.providers.payrolls({ filterMonth, filterStatus }),
+    queryFn: ({ page, pageSize }) =>
+      getPayrollsByReferenceMonth({
+        reference_month: filterMonth || undefined,
+        status: filterStatus || undefined,
+        page,
+        page_size: pageSize,
+      }),
   })
 
-  // Normalize API response shape
-  const payrollsList =
-    (payrolls as any)?.results || (Array.isArray(payrolls) ? payrolls : [])
-  const totalCount = (payrolls as any)?.count || payrollsList.length
+  const payrollsList = payrolls?.results ?? []
+  const totalCount = payrolls?.count ?? payrollsList.length
 
   const getStatusColor = (status: string) => {
     switch (status) {
@@ -102,41 +98,20 @@ export default function ProviderPayments() {
     }
   }
 
-  const formatCurrency = (value: string) => {
-    return new Intl.NumberFormat('pt-BR', {
-      style: 'currency',
-      currency: 'BRL',
-    }).format(parseFloat(value))
-  }
-
   const handleDownload = async (payrollId: number) => {
     try {
-      const response = await api.get(`/payrolls/${payrollId}/export-excel/`, {
-        responseType: 'blob',
-      })
-
-      const url = window.URL.createObjectURL(new Blob([response.data]))
-      const link = document.createElement('a')
-      link.href = url
-      link.setAttribute('download', `payroll_${payrollId}.xlsx`)
-      document.body.appendChild(link)
-      link.click()
-      link.remove()
-    } catch {
-      toast.error('Erro ao baixar arquivo')
+      await downloadProviderPayrollFile(payrollId)
+    } catch (error) {
+      toast.error(extractApiError(error))
     }
   }
 
   return (
-    <Box>
-      <Box sx={{ mb: 3 }}>
-        <Typography variant="h4" fontWeight="bold" gutterBottom>
-          Meus Pagamentos
-        </Typography>
-        <Typography variant="body2" color="text.secondary">
-          Visualize seus recibos de pagamento
-        </Typography>
-      </Box>
+    <PageContainer>
+      <PageHeader
+        title="Meus Pagamentos"
+        subtitle="Visualize seus recibos de pagamento"
+      />
 
       {/* Filters */}
       <Card sx={{ mb: 3 }}>
@@ -251,11 +226,16 @@ export default function ProviderPayments() {
                 <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
                   <IconButton
                     size="small"
+                    aria-label={`Ver detalhes da folha ${p.reference_month}`}
                     onClick={() => setSelectedPayroll(p)}
                   >
                     <ViewIcon />
                   </IconButton>
-                  <IconButton size="small" onClick={() => handleDownload(p.id)}>
+                  <IconButton
+                    size="small"
+                    aria-label={`Baixar comprovante da folha ${p.reference_month}`}
+                    onClick={() => handleDownload(p.id)}
+                  >
                     <DownloadIcon />
                   </IconButton>
                 </Box>
@@ -271,8 +251,9 @@ export default function ProviderPayments() {
         onClose={() => setSelectedPayroll(null)}
         maxWidth="md"
         fullWidth
+        aria-labelledby="provider-payroll-dialog-title"
       >
-        <DialogTitle>
+        <DialogTitle id="provider-payroll-dialog-title">
           Detalhes do Pagamento - {selectedPayroll?.reference_month}
         </DialogTitle>
         <DialogContent>
@@ -301,6 +282,6 @@ export default function ProviderPayments() {
           )}
         </DialogContent>
       </Dialog>
-    </Box>
+    </PageContainer>
   )
 }

@@ -14,12 +14,8 @@ import {
   CardContent,
   Alert,
   Divider,
-  CircularProgress,
 } from '@mui/material'
-import {
-  Save as SaveIcon,
-  ArrowBack as ArrowBackIcon,
-} from '@mui/icons-material'
+import { Save as SaveIcon } from '@mui/icons-material'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useToast } from 'src/shared/hooks/useToast'
 import {
@@ -36,6 +32,10 @@ import type {
   BusinessDaysRule,
 } from 'src/shared/types'
 import { CustomMenuItem } from 'src/shared/components/menu'
+import { queryKeys } from 'src/shared/api/queryKeys'
+import { extractApiError } from 'src/shared/api/apiError'
+import { PageContainer, PageHeader } from 'src/shared/components/layout'
+import { ErrorState, LoadingState } from 'src/shared/components/feedback'
 
 const CompanyConfig = () => {
   const { id } = useParams()
@@ -56,21 +56,21 @@ const CompanyConfig = () => {
 
   // Fetch Company Info
   const { data: company, isLoading: isLoadingCompany } = useQuery({
-    queryKey: ['company', companyId],
+    queryKey: queryKeys.companies.detail(companyId),
     queryFn: () => getCompany(companyId),
     enabled: !!companyId,
   })
 
   // Fetch Config
   const { data: config, isLoading: isLoadingConfig } = useQuery({
-    queryKey: ['payrollConfig', companyId],
+    queryKey: queryKeys.companies.payrollConfig(companyId),
     queryFn: () => getPayrollConfig(companyId),
     enabled: !!companyId,
   })
 
   // Fetch Templates
   const { data: templatesResponse } = useQuery({
-    queryKey: ['mathTemplates'],
+    queryKey: queryKeys.mathTemplates.list(),
     queryFn: getMathTemplates,
   })
   const templates = templatesResponse?.results || []
@@ -78,7 +78,6 @@ const CompanyConfig = () => {
   // Update local state when config loads
   useEffect(() => {
     if (config) {
-      // eslint-disable-next-line
       setFormData({
         overtime_percentage: config.overtime_percentage,
         night_shift_percentage: config.night_shift_percentage,
@@ -135,10 +134,12 @@ const CompanyConfig = () => {
       updatePayrollConfig(config!.id, data),
     onSuccess: () => {
       toast.success('Configuração atualizada com sucesso!')
-      queryClient.invalidateQueries({ queryKey: ['payrollConfig', companyId] })
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.companies.payrollConfig(companyId),
+      })
     },
-    onError: () => {
-      toast.error('Erro ao atualizar configuração.')
+    onError: (error) => {
+      toast.error(extractApiError(error, 'Erro ao atualizar configuração.'))
     },
   })
 
@@ -148,10 +149,12 @@ const CompanyConfig = () => {
       applyTemplateToCompany(companyId, templateId),
     onSuccess: () => {
       toast.success('Template aplicado com sucesso!')
-      queryClient.invalidateQueries({ queryKey: ['payrollConfig', companyId] })
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.companies.payrollConfig(companyId),
+      })
     },
-    onError: () => {
-      toast.error('Erro ao aplicar template.')
+    onError: (error) => {
+      toast.error(extractApiError(error, 'Erro ao aplicar template.'))
     },
   })
 
@@ -172,34 +175,21 @@ const CompanyConfig = () => {
   }
 
   if (isLoadingCompany || isLoadingConfig) {
-    return (
-      <Box sx={{ p: 4, display: 'flex', justifyContent: 'center' }}>
-        <CircularProgress />
-      </Box>
-    )
+    return <LoadingState label="Carregando configuração da empresa" />
   }
 
   if (!company) {
-    return (
-      <Box sx={{ p: 4 }}>
-        <Typography color="error">Empresa não encontrada.</Typography>
-      </Box>
-    )
+    return <ErrorState message="Empresa não encontrada." />
   }
 
   return (
-    <Box>
-      <Box sx={{ mb: 4, display: 'flex', alignItems: 'center', gap: 2 }}>
-        <Button
-          startIcon={<ArrowBackIcon />}
-          onClick={() => navigate('/super-admin/companies')}
-        >
-          Voltar
-        </Button>
-        <Typography variant="h4" fontWeight="bold">
-          Configuração de Folha: {company.name}
-        </Typography>
-      </Box>
+    <PageContainer>
+      <PageHeader
+        title="Configuração de Folha"
+        subtitle={company.name}
+        onBack={() => navigate('/super-admin/companies')}
+        backLabel="Voltar para Empresas"
+      />
 
       <Grid container spacing={3}>
         {/* Template Selection */}
@@ -386,7 +376,7 @@ const CompanyConfig = () => {
           </Paper>
         </Grid>
       </Grid>
-    </Box>
+    </PageContainer>
   )
 }
 

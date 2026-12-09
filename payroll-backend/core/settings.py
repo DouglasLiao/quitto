@@ -177,7 +177,7 @@ CORS_ALLOWED_ORIGINS = os.getenv(
     "CORS_ALLOWED_ORIGINS", "http://localhost:3000,http://localhost:5173"
 ).split(",")
 
-# Permitir envio de cookies e credenciais
+# Allow cookies and credentials to be sent
 CORS_ALLOW_CREDENTIALS = True
 
 # Headers permitidos
@@ -224,75 +224,82 @@ REST_FRAMEWORK = {
 
 # drf-spectacular Configuration
 SPECTACULAR_SETTINGS = {
-    "TITLE": "Sistema de Gestão de Pagamentos PJ - API",
+    "TITLE": "PJ Payroll Management System - API",
     "DESCRIPTION": """
-# Sistema de Folha de Pagamento para Prestadores PJ
+# Payroll system for PJ service providers
 
-Este sistema gerencia o cálculo de pagamentos para prestadores **Pessoa Jurídica (PJ)** 
-com regras contratuais customizadas que incluem:
+This system computes payments for **PJ ("Pessoa Jurídica")** service providers
+under custom contractual rules, covering:
 
-- ✅ Horas extras (50% adicional)
-- ✅ Horas em feriados (100% adicional)  
-- ✅ Adicional noturno (20%)
-- ✅ DSR (Descanso Semanal Remunerado)
-- ✅ Descontos (atrasos, faltas, vale transporte)
-- ✅ Adiantamento quinzenal
+- Overtime (+50%)
+- Hours worked on holidays (+100%)
+- Night-shift premium (+20%)
+- DSR (Descanso Semanal Remunerado - weekly paid rest)
+- Discounts (lateness, absences, transport voucher)
+- Mid-month advance
 
-## Fórmulas de Cálculo
+## Calculation formulas
 
-### Valor da Hora
+### Hourly rate
 ```
-valor_hora = valor_contrato_mensal ÷ 220
-```
-
-### Adiantamento Quinzenal (padrão 40%)
-```
-adiantamento = valor_contrato_mensal × 0.40
+hourly_rate = monthly_contract_value / 220
 ```
 
-### Horas Extras 50%
+### Mid-month advance (default 40%)
 ```
-valor_hora_extra = valor_hora × 1.5
-total_horas_extras = horas_extras × valor_hora_extra
+advance = monthly_contract_value x 0.40
 ```
 
-### Horas em Feriado (100%)
+### Overtime +50%
 ```
-valor_hora_feriado = valor_hora × 2.0
-total_feriados = horas_feriado × valor_hora_feriado
+overtime_hourly_rate = hourly_rate x 1.5
+total_overtime = overtime_hours x overtime_hourly_rate
+```
+
+### Hours on holidays (+100%)
+```
+holiday_hourly_rate = hourly_rate x 2.0
+total_holidays = holiday_hours x holiday_hourly_rate
 ```
 
 ### DSR (16.67%)
 ```
-dsr = total_horas_extras × 0.1667
+dsr = total_overtime x 0.1667
 ```
 
-### Adicional Noturno (20%)
+### Night-shift premium (+20%)
 ```
-adicional_noturno = horas_noturnas × (valor_hora × 0.20)
-```
-
-### Valor Final
-```
-proventos = saldo_base + horas_extras + feriados + dsr + adicional_noturno
-descontos = atrasos + faltas + dsr_sobre_faltas + vt + manuais
-líquido = proventos - descontos
+night_shift_premium = night_hours x (hourly_rate x 0.20)
 ```
 
-## Autenticação
+### Final amount
+```
+earnings  = base_balance + overtime + holidays + dsr + night_shift_premium
+discounts = lateness + absences + dsr_over_absences + voucher + manual
+net       = earnings - discounts
+```
 
-⚠️ **Nota**: Autenticação será implementada em fase futura. 
-Por enquanto, todos os endpoints estão abertos para desenvolvimento.
+> **Note**: the formulas above are the documented contract. Three of them
+> diverge from what the code actually computes (DSR, and the handling of DSR
+> over absences). The divergences are recorded as findings N-1 to N-3 in
+> TASK_TRACKER.md and are pinned by characterisation tests; they were not
+> "fixed" because the correct rule is a business decision.
+
+## Authentication
+
+Every endpoint requires authentication. A JWT is read either from the
+`access_token` cookie or from the `Authorization: Bearer <token>` header - see
+`site_manage.infrastructure.authentication.JWTCookieAuthentication`.
     """,
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
-    "CONTACT": {"name": "Equipe de Desenvolvimento", "email": "dev@payroll-system.com"},
+    "CONTACT": {"name": "Development Team", "email": "dev@payroll-system.com"},
     "LICENSE": {"name": "Proprietary"},
     "TAGS": [
-        {"name": "providers", "description": "Gerenciamento de prestadores PJ"},
+        {"name": "providers", "description": "PJ provider management"},
         {
             "name": "payrolls",
-            "description": "Folhas de pagamento com cálculos automáticos",
+            "description": "Payrolls with automatic calculations",
         },
     ],
     "COMPONENT_SPLIT_REQUEST": True,
@@ -325,20 +332,20 @@ SIMPLE_JWT = {
     "REFRESH_TOKEN_LIFETIME": timedelta(
         days=int(os.getenv("JWT_REFRESH_TOKEN_LIFETIME_DAYS", "7"))
     ),
-    "ROTATE_REFRESH_TOKENS": False,  # Desabilitado para evitar refresh excessivo
+    "ROTATE_REFRESH_TOKENS": False,  # Disabled to avoid excessive refreshing
     "BLACKLIST_AFTER_ROTATION": False,
-    # Cookie-based authentication para persistência de sessão
+    # Cookie-based authentication, so the session survives a reload
     "AUTH_COOKIE": "access_token",
     "AUTH_COOKIE_REFRESH": "refresh_token",
     "AUTH_COOKIE_SECURE": env_bool("JWT_COOKIE_SECURE", True),
-    "AUTH_COOKIE_HTTP_ONLY": True,  # Protege contra XSS
+    "AUTH_COOKIE_HTTP_ONLY": True,  # Guards against XSS
     "AUTH_COOKIE_SAMESITE": os.getenv("JWT_COOKIE_SAMESITE", "Lax"),
     "AUTH_COOKIE_PATH": "/",
     "AUTH_COOKIE_DOMAIN": None,
 }
 
-# Configuração de timeout de inatividade (padrão: 300 segundos = 5 minutos)
-SESSION_INACTIVITY_TIMEOUT = 300  # segundos
+# Inactivity timeout configuration (default: 300 seconds = 5 minutes)
+SESSION_INACTIVITY_TIMEOUT = 300  # seconds
 
 # Email Configuration (MailHog)
 EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"

@@ -1,0 +1,499 @@
+# REFACTORING_PLAN — Prioritized Migration Plan
+
+> Derived from [`docs/audit/ENVIRONMENT_AUDIT.md`](docs/audit/ENVIRONMENT_AUDIT.md),
+> [`docs/audit/DOCKER_AUDIT.md`](docs/audit/DOCKER_AUDIT.md) and
+> [`docs/audit/CODEBASE_AUDIT.md`](docs/audit/CODEBASE_AUDIT.md).
+> Target architecture: see [`ARCHITECTURE.md`](ARCHITECTURE.md) and the
+> [ADRs](docs/adr/README.md) — **both already describe the real state and remain valid**.
+>
+> ✅ **F1, F2 and F3 executed and validated** (T-01 … T-11), authorized on
+> 2026-12-09. Per-task state, before/after metrics and new findings:
+> [`TASK_TRACKER.md`](TASK_TRACKER.md).
+> Architectural decisions recorded in ADRs
+> [0008](docs/adr/0008-chronological-ordering-by-derived-field.md) and
+> [0009](docs/adr/0009-domain-boundary-and-dependency-direction.md).
+>
+> ⛔ **F4 onwards has not been started** and is still awaiting authorization.
+
+## 1. Premise: complete, do not restructure
+
+The audit concluded that the layered structure the refactoring prompt asks for
+**already exists** in this backend (§0 of `CODEBASE_AUDIT.md`), with 7 ADRs and
+documentation faithful to the code. A mass restructuring would produce churn,
+invalidate the ADRs and risk API contracts that are in use, with no gain.
+
+**That is why this plan does not create `config/settings/` up front, does not
+rename apps and does not move `site_manage`/`users` into `apps/`.** It attacks,
+in order of risk: broken environment → a test net around the calculation core →
+fixing measured bugs → domain boundaries → API consistency → performance →
+cleanup.
+
+**Deliberate divergences from the prompt's target structure**, with
+justification:
+
+| Template item | Decision | Why |
+|---|---|---|
+| `apps/<domain>/` | **Do not adopt** | only 3 apps; moving them breaks imports, migrations (`app_label`) and every ADR, with no benefit |
+| `config/settings/{base,dev,prod,test}.py` | **Adopt** (T-14) | `settings.py` is 411 lines with `if DEBUG` branches; the split has real value |
+| `config/` replacing `core/` | **Do not rename** | `core` is the project package; renaming touches `DJANGO_SETTINGS_MODULE`, `wsgi`, `asgi`, the Dockerfile and compose for pure cosmetics |
+| `common/` | **Do not create now** | `utils/` and `infrastructure/` already fill that role (ADR 0005); adding a third generic place makes it worse |
+| a top-level `infrastructure/` | **Do not create** | it already exists **per app**, by the decision in ADR 0005 |
+| `requirements/{base,dev,prod}.txt` | **Adopt** (T-05) | today `pytest`/`ruff`/`Faker` end up in the production image |
+| Celery / Redis cache / pooling | **Do not introduce** | there is no load that justifies it. Redis already exists for pub/sub; there is no evidence that a queue or a cache is needed |
+
+## 2. Phasing
+
+| Phase | Goal | Tasks | Aggregate risk | State |
+|---|---|---|---|---|
+| **F1** | Unblock the environment and build a safety net | T-01 … T-05 | Low | ✅ done |
+| **F2** | Fix measured bugs | T-06 … T-09 | **High** (touches data) | ✅ done |
+| **F3** | Domain boundaries | T-10 … T-11 | Medium-high | ✅ done |
+| **F4** | API and view consistency | T-12 … T-15 | Medium | not authorized |
+| **F5** | Performance | T-16 … T-17 | Low | not authorized |
+| **F6** | Cleanup and documentation | T-18 … T-22 | Low | not authorized |
+
+Rule: **no phase starts before the previous one is green.** F2 onwards depends
+on F1 because without CI and without calculation tests there is no way to prove
+that nothing regressed.
+
+---
+
+## 3. Tasks
+
+### PHASE 1 — Unblock and protect
+
+---
+
+#### T-01 🔴 Pass `SECRET_KEY` to the `backend` service
+
+| | |
+|---|---|
+| **Today** | `docker-compose.yml` does not pass `SECRET_KEY`; no `env_file`. `docker compose up` → `ValueError` (verified) |
+| **Target** | `env_file: .env` **or** `SECRET_KEY=${SECRET_KEY:?required}`; `cp .env.example .env` documented in the README as step 0 |
+| **Files** | `docker-compose.yml`, `README.md`, `.env.example` |
+| **Depends on** | — |
+| **Risk** | **Low** |
+| **Expected behaviour** | `docker compose up -d` brings the backend up; without the variable it fails with a clear message instead of a stacktrace |
+| **Tests** | `docker compose up -d && docker compose exec backend python manage.py check` |
+| **Rollback** | `git revert` (config only) |
+| **Agent** | Infra |
+
+---
+
+#### T-02 🔴 Test suite for the calculation engine (`payroll_calculator`)
+
+| | |
+|---|---|
+| **Today** | 782 LOC, 153 statements, **0%** coverage |
+| **Target** | ≥ 90% coverage of the pure functions, with **expected values derived from the formulas documented** in `SPECTACULAR_SETTINGS` and `FLOW_AND_FEATURES.md`: `calculate_hourly_rate`, `calculate_advance`, `calculate_overtime_pay`, `calculate_holiday_pay`, `calculate_night_shift_premium`, `calculate_dsr`, `calculate_lateness_discount`, `calculate_absence_discount_per_day`, `calculate_transport_voucher`, `calculate_transport_voucher_refund`, `calculate_proportional_salary`, `calculate_worked_days`, `calculate_total_earnings`, `calculate_total_discounts`, `calculate_net_value`, `validate_input_data`, `calculate_full_payroll` |
+| **Files** | **new** `site_manage/tests/test_payroll_calculator.py` |
+| **Depends on** | — |
+| **Risk** | **Low** (only adds tests) |
+| **Expected behaviour** | **No production change.** It characterizes the current behaviour; if a test disagrees with the documented formula, **report it, do not "fix" it** — it may be a bug or a real rule |
+| **Tests** | the task itself; `pytest --cov=site_manage.domain` |
+| **Rollback** | delete the file |
+| **Agent** | Test |
+
+> ⚠️ **User decision required:** if a test reveals a divergence between the
+> documented formula and the code, that changes amounts paid out. Only the
+> business owner decides which one is right. I will not "fix" a calculation on
+> my own.
+
+---
+
+#### T-03 🔴 `PayrollService` tests (transactions and the state machine)
+
+| | |
+|---|---|
+| **Today** | 766 LOC, **13%** |
+| **Target** | ≥ 80%: `create_payroll` (including the `unique_together` duplicate), `recalculate_payroll` (allowed fields, swapping a provider across companies), `close_payroll`/`mark_as_paid`/`reopen_payroll` (every valid and invalid transition), `_create_payroll_items`, atomicity |
+| **Files** | **new** `site_manage/tests/test_payroll_service.py` |
+| **Depends on** | T-02 |
+| **Risk** | Low |
+| **Tests** | `pytest --cov=site_manage.application.commands.payroll_service` |
+| **Agent** | Test |
+
+---
+
+#### T-04 🔴 Backend CI
+
+| | |
+|---|---|
+| **Today** | only `deploy-landing-page.yml`; nothing runs on PRs |
+| **Target** | a workflow that runs, in a container, in this order: `manage.py check` → `makemigrations --check --dry-run` → `ruff check .` → `pytest` with a coverage gate. The initial gate sits at **46%** (the measured baseline) so as not to block, rising with T-02/T-03 |
+| **Files** | **new** `.github/workflows/backend-ci.yml` |
+| **Depends on** | T-01 |
+| **Risk** | Low |
+| **Tests** | a red/green test PR |
+| **Agent** | Infra |
+
+---
+
+#### T-05 🟠 Split requirements and pin dependencies
+
+| | |
+|---|---|
+| **Today** | a single `requirements.txt` with `pytest`, `ruff`, `factory-boy`, `Faker` inside; the top is unpinned (`Django>=5.0`) |
+| **Target** | `requirements/{base,development,production}.txt`; versions **pinned to the ones already installed and tested** (Django 5.2.20 and so on) — no upgrade; `gunicorn` in `production.txt` |
+| **Files** | `requirements/` (new), `payroll-backend/Dockerfile`, `docker-compose*.yml` |
+| **Depends on** | T-04 |
+| **Risk** | Medium — it touches the build |
+| **Expected behaviour** | the same versions as today, now deterministic |
+| **Rollback** | restore `requirements.txt` |
+| **Agent** | Infra |
+
+> **Rule respected:** architectural refactoring ≠ framework upgrade. Pin to the
+> **current** versions; no major changes here.
+
+---
+
+### PHASE 2 — Measured bugs
+
+---
+
+#### T-06 🟠 Chronological ordering of `reference_month` (H8)
+
+| | |
+|---|---|
+| **Today** | a `CharField("MM/YYYY")` sorted as text → `['12/2025','11/2025','02/2026','01/2026']` (measured) |
+| **Target** | correct chronological ordering in every payroll listing |
+| **Options** | **(A)** a derived, indexed `reference_date = DateField` populated by a data migration and used in `ordering`, leaving `reference_month` untouched in the API — **recommended**. **(B)** `ordering` with `Substr`/`Cast` — no migration, but it ignores indexes. **(C)** change the field's type — **rejected**: it breaks the API contract |
+| **Files** | `site_manage/infrastructure/models.py`, a new migration + data migration, `site_manage/application/queries/selectors.py`, `site_manage/api/views.py` |
+| **Depends on** | T-02, T-03, T-04 |
+| **Risk** | 🔴 **High** — it changes the schema and the order of a response |
+| **Schema change (mandatory justification)** | *Why:* the ordering is wrong today. *Rows affected:* every `Payroll`. *Data migration:* **yes**, derive `reference_date` from `reference_month`. *Rollback:* a reversible migration that drops the column; `reference_month` is never touched |
+| **Tests** | a regression test with months crossing a year boundary; verify that the API **payload** does not change |
+| **Agent** | DB + Django |
+
+> **User decision required:** the order of the listings **will change** (it is
+> wrong today). It is a visible behaviour change, even though it is a fix.
+
+---
+
+#### T-07 🟠 Remove the write during a read in `math_template_list()` (H6)
+
+| | |
+|---|---|
+| **Today** | the selector calls `create()` on a `GET` (measured 0→1); the logic is duplicated in `payroll_service._calculate_payroll_values` |
+| **Target** | the default template is guaranteed by a **data migration** (plus `populate_db`); the selector becomes a pure read again; the service reads without creating |
+| **Files** | `site_manage/application/queries/selectors.py`, `site_manage/application/commands/payroll_service.py`, a new data migration, `populate_db.py` |
+| **Depends on** | T-02, T-04 |
+| **Risk** | Medium |
+| **Schema change** | none; only an **idempotent insert** of 1 configuration row |
+| **Expected behaviour** | `GET /users/math-templates/` creates nothing any more; the response is identical on an already seeded database |
+| **Tests** | a count before/after a `GET`; a concurrency test |
+| **Agent** | Django + DB |
+
+---
+
+#### T-08 🟠 Stop leaking exception text in a 500 (H7)
+
+| | |
+|---|---|
+| **Today** | `except Exception as e: return Response({"error": str(e)}, 500)` in 3 export/report/e-mail views, with no logging |
+| **Target** | let the exception propagate to `core.exceptions.custom_exception_handler` (which already logs with `exc_info` and returns a clean envelope), or catch a **specific** exception and log it |
+| **Files** | `site_manage/api/views.py` |
+| **Depends on** | T-04 |
+| **Risk** | Low-medium — it changes the **body** of 500 responses |
+| **Expected behaviour** | a 500 now carries the standard envelope. The success path is unchanged |
+| **Tests** | force a failure in `ExcelService` and assert the envelope plus the absence of internal detail |
+| **Agent** | Django + Security |
+
+---
+
+#### T-09 🟡 Timezone-aware dates
+
+| | |
+|---|---|
+| **Today** | naive `datetime.now()` in `site_manage/api/views.py:723` and `report_service.py:27`, with `USE_TZ=True` |
+| **Target** | `django.utils.timezone.localdate()` / `localtime()` |
+| **Risk** | Low (period filters shift at the day boundary — that is the fix) |
+| **Tests** | freeze time near midnight and assert the window |
+| **Agent** | Django |
+
+---
+
+### PHASE 3 — Domain boundaries
+
+---
+
+#### T-10 🟠 Move payroll templates and configuration to the domain owner (H1)
+
+| | |
+|---|---|
+| **Today** | `PayrollMathTemplate` and `PayrollConfiguration` are `site_manage` models, but the views/routes live in `users/api/` under `/users/math-templates/` and `/users/payroll-configs/`. `users/api/views.py` imports `site_manage` serializers, selectors and models directly |
+| **Target** | the views/serializers move to `site_manage/api/`; **the URLs stay at `/users/...`** (contract preserved), simply pointing at the real views through an `include` |
+| **Files** | `users/api/views.py` (−~250 LOC), `users/api/urls.py`, `site_manage/api/views.py`, `site_manage/api/urls.py` |
+| **Depends on** | T-04, T-07 |
+| **Risk** | Medium-high — it touches routing |
+| **Expected behaviour** | **the same URLs, the same payloads, the same permissions (`IsSuperAdmin`), the same statuses.** Zero observable change |
+| **Tests** | per-endpoint contract tests **before** the move (characterization), re-run afterwards |
+| **Rollback** | an atomic revert |
+| **Agent** | Domain + Django |
+
+---
+
+#### T-11 🟠 Eliminate the `users` ↔ `site_manage` circular dependency
+
+| | |
+|---|---|
+| **Today** | `users/integration.py:18` imports `site_manage.integration` **inside the function** to escape the cycle; `users/application/queries/selectors.py` imports from both `integration` modules |
+| **Target** | one direction only. `super_admin_stats` **composes** in the caller (or receives the provider total by injection), instead of `users` calling `site_manage` which calls `users`. Every module import at the top; no defensive late import |
+| **Files** | `users/integration.py`, `users/application/queries/selectors.py`, `site_manage/integration.py`, `users/api/views.py` |
+| **Depends on** | T-10 |
+| **Risk** | Medium |
+| **Expected behaviour** | `GET /users/super-admin/stats/` returns exactly the same 5 keys and values |
+| **Tests** | an endpoint contract test; a check that no late import remains |
+| **Agent** | Domain |
+
+---
+
+### PHASE 4 — API and views
+
+---
+
+#### T-12 🟠 Unify the error envelope (H4)
+
+| | |
+|---|---|
+| **Today** | ~25 views return raw `{"error": "..."}` / `{"detail": "..."}` / `serializer.errors`, outside the `core/exceptions.py` envelope |
+| **Target** | views **raise** DRF exceptions (`ValidationError`, `PermissionDenied`, `NotFound`, mapped domain exceptions) and the global handler formats them. A single contract |
+| **Files** | `site_manage/api/views.py`, `users/api/views.py`, `core/exceptions.py` |
+| **Depends on** | T-04, T-08 |
+| **Risk** | 🔴 **High** — it **changes error response bodies**, which the frontend parses |
+| **Expected behaviour** | **identical** HTTP statuses; the error body becomes the envelope everywhere. The frontend already parses that envelope (commit `c1d2692`), but the ad-hoc paths need to be checked one by one |
+| **Tests** | a per-endpoint error contract test, **before** and after |
+| **Agent** | API + Django |
+
+> **User decision required:** this is the only task that changes the API
+> contract deliberately. The conservative alternative: unify only where the
+> frontend already expects the envelope and leave the rest, accepting the
+> inconsistency.
+
+---
+
+#### T-13 🟠 Convert hand-written CRUD into DRF generics (H2)
+
+| | |
+|---|---|
+| **Today** | ~12 `APIView`s with hand-written `get/put/patch/delete`; manual pagination in 8; filters reimplemented; 86 schema warnings |
+| **Target** | `ListCreateAPIView` / `RetrieveUpdateDestroyAPIView` with `serializer_class`, `get_queryset()` delegating to the selector, `filterset_fields`, `ordering_fields`. Domain actions (`transition`, `calculate`, `bulk-vt-fare`, exports) **stay** explicit `APIView`s |
+| **Files** | `users/api/views.py`, `site_manage/api/views.py` |
+| **Depends on** | T-10, T-12 |
+| **Risk** | Medium-high |
+| **Expected behaviour** | the same URLs, methods, permissions, shapes and pagination. A side benefit: `check --deploy` drops from 88 to about 2 issues and the OpenAPI schema becomes usable |
+| **Tests** | per-endpoint contract; `manage.py spectacular --validate`; a warning count before/after |
+| **Agent** | API + Django |
+
+---
+
+#### T-14 🟡 Split `settings.py` into a package
+
+| | |
+|---|---|
+| **Today** | `core/settings.py`, 411 lines, with `if DEBUG` branches |
+| **Target** | `core/settings/{__init__,base,development,production,test}.py`; `DJANGO_SETTINGS_MODULE` per environment. **`core` is not renamed to `config`** |
+| **Files** | `core/settings/` (new), `manage.py`, `wsgi.py`, `asgi.py`, `pytest.ini`, `Dockerfile`, `docker-compose*.yml` |
+| **Depends on** | T-04, T-05 |
+| **Risk** | Medium — it touches every entry point |
+| **Expected behaviour** | identical effective values per environment |
+| **Tests** | `check` + `check --deploy` + the suite on each settings module; a diff of the effective settings |
+| **Agent** | Infra + Django |
+
+---
+
+#### T-15 🟡 Fix the misleading published API description
+
+| | |
+|---|---|
+| **Today** | `SPECTACULAR_SETTINGS["DESCRIPTION"]` publishes *"Authentication will be implemented in a future phase. For now, every endpoint is open"* — which is false |
+| **Target** | document the real scheme: JWT via httpOnly cookie or header, roles, throttling |
+| **Risk** | None (text) |
+| **Agent** | API |
+
+---
+
+### PHASE 5 — Performance
+
+---
+
+#### T-16 🟠 Fix the N+1 on `/users/companies/` (H5)
+
+| | |
+|---|---|
+| **Today** | **32 queries for 10 rows** (measured) — 3 `SerializerMethodField`s per row |
+| **Target** | `annotate(Count)` + `select_related("subscription")` in the selector; the serializer reads the annotated fields. Goal: **≤ 4 queries** regardless of the number of rows |
+| **Files** | `users/application/queries/selectors.py`, `users/api/serializers.py` |
+| **Depends on** | T-04 |
+| **Risk** | Low-medium |
+| **Expected behaviour** | a **byte-for-byte identical payload** (`admin_count`, `provider_count`, `subscription_end_date` with the same values) |
+| **Tests** | `django_assert_num_queries` with 10 and 50 companies; a payload diff before/after |
+| **Agent** | Performance + DB |
+
+---
+
+#### T-17 🟡 Dashboard and stats
+
+| | |
+|---|---|
+| **Today** | `DashboardView` has ~130 LOC of aggregation and `Payroll.objects` straight in the view (H3); `/payrolls/stats/` does 3 `COUNT`s |
+| **Target** | move the aggregation into `dashboard_stats_for_company` / a new selector; `stats` with conditional aggregation (1 query) |
+| **Files** | `site_manage/api/views.py`, `site_manage/application/queries/selectors.py` |
+| **Depends on** | T-09, T-16 |
+| **Risk** | Medium — the dashboard response is rich and the frontend depends on it |
+| **Expected behaviour** | **identical `monthly_aggregation`, `trends`, `stats`, `recent_activity`** |
+| **Tests** | a dashboard payload snapshot before/after; a query count |
+| **Agent** | Performance + Django |
+
+---
+
+### PHASE 6 — Cleanup and documentation
+
+---
+
+#### T-18 🟡 Clear the lint and the local imports (M5)
+
+22 findings (11 F401, 6 F811, 4 E402, 1 F841) plus 34 imports inside functions.
+Hoist the imports, remove the dead ones. **Depends on T-11** (some local imports
+exist because of the cycle). Low risk; a CI gate afterwards. *Agent: Django.*
+
+---
+
+#### T-19 🟡 Remove dead code (M4)
+
+`Payroll.save()`/`Subscription.save()` that only call `super()`; the
+`require_role`/`*_only` decorators, never used; the `users/api/permissions.py`
+shim; the unreachable `SUPER_ADMIN` branch in provider-create. Replace role
+string literals with `UserRole.*` (~15 places) and remove the inline role checks
+that are redundant with `permission_classes` (M3).
+
+> **User decision required:** the `Payment` model + `PaymentSerializer` +
+> `/receipt/<pk>/` have no creation path in the API (admin only). Removing them
+> loses functionality — it **requires explicit approval** (rule 9). Until then,
+> they stay. The same goes for `absence_hours` and `vt_discount`, marked
+> `DEPRECATED` but still read by the calculator.
+
+*Risk: low (except where approval is required). Agent: Reviewer + Django.*
+
+---
+
+#### T-20 🟡 De-duplicate `_format_currency` (M6)
+
+3 implementations → `site_manage/application/commands/_formatting.py`.
+Prerequisite: characterization tests for CSV/XLSX/report (**0%** today),
+otherwise there is no way to prove the output did not change.
+*Agent: Django + Test.*
+
+---
+
+#### T-21 🟠 Database constraints for monetary invariants (M8)
+
+`CHECK` constraints for non-negativity on monetary values and a 0–100 range on
+percentages. **It requires auditing the existing data first** — if any row
+violates them, the migration fails.
+
+> **Schema change — justification:** *Why:* `bulk-vt-fare` uses `.update()`,
+> which does not run validators; the database accepts invalid values.
+> *Rows affected:* to be checked first. *Data migration:* only if invalid data
+> exists — and then the fix is a **business decision**, not mine.
+> *Rollback:* a reversible migration that drops the constraints.
+> **Do not execute without approval.** *Agent: DB.*
+
+---
+
+#### T-22 🟡 Residual infrastructure and documentation
+
+- Close the deprecation window for `close/`/`mark-as-paid/`/`reopen/` (M6) — **needs a date decided by the user**.
+- Paginate `CompanyAdminsAPIView` and `CompanyProvidersAPIView` (M7) — ⚠️ **it changes the shape**: array → paginated envelope. Requires approval.
+- INFRA-2 (a `prod` target + gunicorn + collectstatic), INFRA-4 (multi-stage),
+  INFRA-5 (`.dockerignore`), INFRA-6 (healthcheck/restart), INFRA-7
+  (`recreate_db.sh`), INFRA-9 (nginx), INFRA-10 (unpublish artifacts).
+- Mitigate CSRF in the cookie-based flow (M1) — **the user's architectural decision**.
+- Update `ARCHITECTURE.md`, write a new ADR for each decision in this list, and
+  `docs/{architecture,development,api,database}/` per §8 of the policy.
+
+---
+
+## 4. TASK_TRACKER
+
+> **Extracted into [`TASK_TRACKER.md`](TASK_TRACKER.md)** at the F1–F3
+> authorization, as foreseen here. The table below remains as a record of the
+> original plan; the real state, the before/after metrics and the new findings
+> live in that file.
+
+| ID | Task | Agent | Status | Risk | Validation |
+|---|---|---|---|---|---|
+| T-01 | `SECRET_KEY` in compose | Infra | PENDING | Low | `up` + `check` |
+| T-02 | Calculator tests | Test | PENDING | Low | `--cov` ≥ 90% domain |
+| T-03 | `PayrollService` tests | Test | PENDING | Low | `--cov` ≥ 80% |
+| T-04 | Backend CI | Infra | PENDING | Low | a red/green PR |
+| T-05 | `requirements/` + pins | Infra | PENDING | Medium | build + suite |
+| T-06 | `reference_month` ordering | DB+Django | PENDING | **High** | cross-year regression + payload |
+| T-07 | No more writes on reads | Django+DB | PENDING | Medium | a count on a `GET` |
+| T-08 | No exception leak in a 500 | Django+Sec | PENDING | Medium | the envelope on failure |
+| T-09 | Timezone-aware dates | Django | PENDING | Low | frozen time |
+| T-10 | Config/templates to their owner | Domain+Django | PENDING | Medium-high | per-endpoint contract |
+| T-11 | End of the import cycle | Domain | PENDING | Medium | the `stats` contract |
+| T-12 | A single error envelope | API+Django | PENDING | **High** | error contract |
+| T-13 | DRF generics | API+Django | PENDING | Medium-high | `spectacular --validate` |
+| T-14 | Settings package | Infra+Django | PENDING | Medium | `check --deploy` per env |
+| T-15 | API description | API | PENDING | None | review |
+| T-16 | N+1 on companies | Perf+DB | PENDING | Low-medium | `assert_num_queries` ≤ 4 |
+| T-17 | Dashboard/stats | Perf+Django | PENDING | Medium | payload snapshot |
+| T-18 | Zero lint findings | Django | PENDING | Low | a clean `ruff check .` |
+| T-19 | Dead code | Reviewer+Django | PENDING | Low | the suite |
+| T-20 | A single `_format_currency` | Django+Test | PENDING | Low | identical output |
+| T-21 | Database constraints | DB | PENDING | **High** | a data audit |
+| T-22 | Infra + docs | Infra+Lead | PENDING | Low | the §11 checklist |
+
+Possible statuses: `PENDING` · `ANALYZING` · `IN_PROGRESS` · `BLOCKED` ·
+`REVIEW` · `VALIDATED` · `COMPLETED`.
+
+## 5. File ownership (conflict avoidance)
+
+One file, one owner at a time. The contended files and their mandatory order:
+
+| File | Tasks that touch it | Imposed order |
+|---|---|---|
+| `users/api/views.py` | T-10, T-11, T-12, T-13, T-18, T-19 | T-10 → T-11 → T-12 → T-13 → T-18/19 |
+| `site_manage/api/views.py` | T-06, T-08, T-10, T-12, T-13, T-17, T-18 | T-08 → T-06 → T-10 → T-12 → T-13 → T-17 → T-18 |
+| `core/settings.py` | T-05, T-14, T-15 | T-05 → T-14 → T-15 |
+| `docker-compose.yml` | T-01, T-05, T-14, T-22 | T-01 → T-05 → T-14 → T-22 |
+| `selectors.py` (both) | T-07, T-11, T-16, T-17, T-18 | T-07 → T-11 → T-16 → T-17 → T-18 |
+| `infrastructure/models.py` | T-06, T-19, T-21 | T-06 → T-21 → T-19 |
+
+Exclusive owner of the `Dockerfile`, `docker-compose*.yml`, networks, volumes,
+entrypoints and environment templates: **Lead/Infra** (policy §10).
+
+Where the environment supports it, each F2+ task goes on its own branch
+(`refactor/t-06-…`), with a reviewed PR. A branch
+`refactor/structure-and-architecture` already exists — check it before opening
+new ones.
+
+## 6. Definition of Done, per task
+
+- [ ] Characterization tests written **before** the change, whenever it touches existing behaviour
+- [ ] The full suite green in a container
+- [ ] `manage.py check` and `makemigrations --check --dry-run` clean
+- [ ] `ruff check .` with no regression
+- [ ] API contracts verified (status, shape, permissions) or the change documented and **approved**
+- [ ] No new circular dependency
+- [ ] Query count measured when the task is about performance
+- [ ] An ADR written for architectural decisions
+- [ ] `ARCHITECTURE.md` and `TASK_TRACKER.md` updated
+- [ ] An independent review approved
+
+## 7. Pending user decisions (they block tasks)
+
+| # | Decision | Blocks |
+|---|---|---|
+| 1 | **4 real divergences found** (N-1 to N-4 in `TASK_TRACKER.md`): the night-shift premium, business days for mid-month hiring, the R$ 4.60 transport voucher with the voucher disabled, and the 500 when supplying a hiring date with an advance already paid. All locked by tests, **none fixed** | — (T-02/T-03 are done) |
+| 2 | ~~Accept the change in listing order~~ — **decided** with the F2 authorization; applied in T-06 | — |
+| 3 | Unify the error envelope (it changes error response bodies) | T-12 |
+| 4 | Remove `Payment` / `/receipt/` and the `DEPRECATED` fields | T-19 |
+| 5 | The closing date for the transition routes' deprecation window | T-22 |
+| 6 | Paginate `companies/<pk>/admins` and `/providers` (array → envelope) | T-22 |
+| 7 | The CSRF strategy for the cookie-based flow | T-22 |
+| 8 | Database constraints and how to handle data that is already invalid | T-21 |
+| 9 | Move the repository to `~/projects` on the WSL2 filesystem | INFRA-8 |
+| 10 | The e-mail worker: bring it into the repo, declare it in compose, or document it as external | C4 |

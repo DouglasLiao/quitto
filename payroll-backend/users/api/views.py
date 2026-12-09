@@ -17,6 +17,7 @@ Sections:
 import logging
 
 from django.conf import settings
+from django.shortcuts import get_object_or_404
 from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import (
     action,
@@ -30,14 +31,14 @@ from rest_framework.throttling import ScopedRateThrottle, SimpleRateThrottle
 from rest_framework.views import APIView
 from rest_framework_simplejwt.views import TokenObtainPairView
 
-from site_manage.api.serializers import (
-    PayrollConfigurationSerializer,
-    ProviderSerializer,
-)
-from site_manage.application.queries.selectors import (
-    math_template_get_by_id,
-    provider_list_for_user,
-)
+from site_manage.api.serializers import ProviderSerializer
+from site_manage.application.queries.selectors import provider_list_for_user
+
+# T-11: the API layer is the only place that composes both domains, and it does
+# so through the public interface (`integration`), with a top-level import -
+# never one inside a function. The application/domain layers of `users` know
+# nothing about site_manage.
+from site_manage.integration import get_total_providers_for_super_admin
 
 # ── Selectors (read-only queries) ─────────────────────────────────────────────
 from users.application.commands.company_manager import CompanyManager
@@ -48,18 +49,18 @@ from users.application.commands.user_service import (
     EmailAlreadyExistsError,
     InvalidPasswordError,
     InvalidTokenError,
-    PayrollConfigService,
     SubscriptionService,
     UsernameAlreadyExistsError,
     UserService,
     UserServiceError,
 )
 from users.application.queries.selectors import (
-    company_get_by_id,
     company_list_filtered,
+    subscription_list,
     super_admin_stats,
     user_list_for_company,
 )
+from users.infrastructure.models import Subscription
 from users.models import User, UserRole
 from site_manage.infrastructure.pagination import CustomPageNumberPagination
 
@@ -177,7 +178,7 @@ class CustomTokenObtainPairView(TokenObtainPairView):
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def current_user(request):
-    """Retorna informações do usuário logado incluindo timeout configurado."""
+    """Return the signed-in user's details, including the configured timeout."""
     data = UserSerializer(request.user).data
     data["inactivity_timeout"] = getattr(
         request.user, "inactivity_timeout", settings.SESSION_INACTIVITY_TIMEOUT
@@ -189,13 +190,13 @@ def current_user(request):
 @permission_classes([IsAuthenticated])
 @throttle_classes([ChangePasswordRateThrottle])
 def change_password(request):
-    """Altera senha do usuário via UserService."""
+    """Change the user's password through UserService."""
     old_password = request.data.get("old_password")
     new_password = request.data.get("new_password")
 
     if not old_password or not new_password:
         return Response(
-            {"error": "old_password e new_password são obrigatórios"},
+            {"error": "old_password and new_password are required"},
             status=status.HTTP_400_BAD_REQUEST,
         )
 
@@ -214,17 +215,17 @@ def change_password(request):
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def update_timeout_preference(request):
-    """Atualiza preferência de timeout de inatividade via UserService."""
+    """Update the inactivity timeout preference through UserService."""
     timeout = request.data.get("timeout")
     if timeout is None:
         return Response(
-            {"error": "timeout é obrigatório"}, status=status.HTTP_400_BAD_REQUEST
+            {"error": "timeout is required"}, status=status.HTTP_400_BAD_REQUEST
         )
     try:
         timeout = int(timeout)
     except (ValueError, TypeError):
         return Response(
-            {"error": "timeout deve ser um número inteiro"},
+            {"error": "timeout must be an integer"},
             status=status.HTTP_400_BAD_REQUEST,
         )
 
@@ -246,7 +247,7 @@ def update_timeout_preference(request):
 @api_view(["POST"])
 @permission_classes([AllowAny])
 def logout(request):
-    """Logout do usuário removendo cookies."""
+    """Log the user out by clearing the cookies."""
     response = Response({"message": "Logout realizado com sucesso"})
     response.delete_cookie("access_token")
     response.delete_cookie("refresh_token")
@@ -276,13 +277,13 @@ class RegisterSerializer(serializers.Serializer):
     def validate_email(self, value):
         """Surface a clean field-level error on duplicate email (no 500)."""
         if User.objects.filter(email=value).exists():
-            raise serializers.ValidationError("Este email já está cadastrado.")
+            raise serializers.ValidationError("This email is already registered.")
         return value
 
     def validate(self, data):
         if data["password"] != data["password_confirm"]:
             raise serializers.ValidationError(
-                {"password_confirm": "As senhas não coincidem."}
+                {"password_confirm": "The passwords do not match."}
             )
         return data
 
@@ -303,7 +304,7 @@ class PasswordResetConfirmSerializer(serializers.Serializer):
     def validate(self, data):
         if data["new_password"] != data["new_password_confirm"]:
             raise serializers.ValidationError(
-                {"new_password_confirm": "As senhas não coincidem."}
+                {"new_password_confirm": "The passwords do not match."}
             )
         return data
 
@@ -337,7 +338,7 @@ def register(request):
     except Exception as e:
         logger.error(f"Error during registration: {e}", exc_info=True)
         return Response(
-            {"message": "Erro ao criar conta. Tente novamente."},
+            {"message": "Could not create the account. Please try again."},
             status=status.HTTP_500_INTERNAL_SERVER_ERROR,
         )
 
@@ -345,7 +346,7 @@ def register(request):
 
     return Response(
         {
-            "message": "Conta criada com sucesso! Aguardando aprovação.",
+            "message": "Account created. It is now awaiting approval.",
             "user": {
                 "id": user.id,
                 "username": user.username,
@@ -398,7 +399,7 @@ def password_reset_request(request):
     # Always 200 — don't reveal if email exists
     return Response(
         {
-            "message": "Se o email estiver cadastrado, você receberá instruções para redefinir sua senha."
+            "message": "If the email is registered, you will receive instructions to reset your password."
         },
         status=status.HTTP_200_OK,
     )
@@ -424,7 +425,7 @@ def password_reset_confirm(request):
 
     return Response(
         {
-            "message": "Senha redefinida com sucesso! Você já pode fazer login com sua nova senha."
+            "message": "Your password has been reset. You can now sign in with the new one."
         },
         status=status.HTTP_200_OK,
     )
@@ -498,7 +499,7 @@ class CompanyDetailAPIView(APIView):
         company = self._get_object(pk)
         if company.id == 1:
             return Response(
-                {"error": "A empresa Super Admin não pode ser excluída."},
+                {"error": "The Super Admin company cannot be deleted."},
                 status=status.HTTP_403_FORBIDDEN,
             )
         company.delete()
@@ -586,7 +587,7 @@ class CompanyCreateAdminAPIView(APIView):
 
         if not all([username, email, password]):
             return Response(
-                {"error": "username, email e password são obrigatórios"},
+                {"error": "username, email and password are required"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -639,206 +640,25 @@ class CompanyProvidersAPIView(APIView):
         return Response(ProviderSerializer(providers, many=True).data)
 
 
-from django.shortcuts import get_object_or_404
-
-from site_manage.infrastructure.models import PayrollConfiguration, PayrollMathTemplate
-
-
-class PayrollMathTemplateListCreateAPIView(APIView):
-    """GET/POST /users/math-templates/"""
-
-    permission_classes = [IsSuperAdmin]
-
-    def get(self, request):
-        from site_manage.api.serializers import PayrollMathTemplateSerializer
-        from site_manage.application.queries.selectors import math_template_list
-
-        qs = math_template_list()
-        paginator = CustomPageNumberPagination()
-        page = paginator.paginate_queryset(qs, request)
-        if page is not None:
-            serializer = PayrollMathTemplateSerializer(page, many=True)
-            return paginator.get_paginated_response(serializer.data)
-
-        return Response(PayrollMathTemplateSerializer(qs, many=True).data)
-
-    def post(self, request):
-        from site_manage.api.serializers import PayrollMathTemplateSerializer
-
-        serializer = PayrollMathTemplateSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        serializer.save()
-        return Response(serializer.data, status=status.HTTP_201_CREATED)
-
-
-class PayrollMathTemplateDetailAPIView(APIView):
-    """GET/PUT/PATCH/DELETE /users/math-templates/<pk>/"""
-
-    permission_classes = [IsSuperAdmin]
-
-    def _get_object(self, pk):
-        return get_object_or_404(PayrollMathTemplate, pk=pk)
-
-    def get(self, request, pk):
-        from site_manage.api.serializers import PayrollMathTemplateSerializer
-
-        template = self._get_object(pk)
-        return Response(PayrollMathTemplateSerializer(template).data)
-
-    def put(self, request, pk):
-        from site_manage.api.serializers import PayrollMathTemplateSerializer
-
-        template = self._get_object(pk)
-        if getattr(template, "is_default", False):
-            return Response(
-                {"error": "Não é possível alterar o template padrão do sistema."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-        serializer = PayrollMathTemplateSerializer(template, data=request.data)
-        serializer.is_valid(raise_exception=True)
-        serializer.save()
-        return Response(serializer.data)
-
-    def patch(self, request, pk):
-        from site_manage.api.serializers import PayrollMathTemplateSerializer
-
-        template = self._get_object(pk)
-        if getattr(template, "is_default", False):
-            return Response(
-                {"error": "Não é possível alterar o template padrão do sistema."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-        serializer = PayrollMathTemplateSerializer(
-            template, data=request.data, partial=True
-        )
-        serializer.is_valid(raise_exception=True)
-        serializer.save()
-        return Response(serializer.data)
-
-    def delete(self, request, pk):
-        template = self._get_object(pk)
-        if getattr(template, "is_default", False):
-            return Response(
-                {"error": "Não é possível excluir o template padrão do sistema."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-        template.delete()
-        return Response(status=status.HTTP_204_NO_CONTENT)
-
-
-class PayrollConfigurationListCreateAPIView(APIView):
-    """GET/POST /users/payroll-configs/"""
-
-    permission_classes = [IsSuperAdmin]
-
-    def get(self, request):
-        from site_manage.api.serializers import PayrollConfigurationSerializer
-        from site_manage.application.queries.selectors import payroll_config_list
-
-        qs = payroll_config_list(company_id=request.query_params.get("company_id"))
-
-        paginator = CustomPageNumberPagination()
-        page = paginator.paginate_queryset(qs, request)
-        if page is not None:
-            serializer = PayrollConfigurationSerializer(page, many=True)
-            return paginator.get_paginated_response(serializer.data)
-
-        return Response(PayrollConfigurationSerializer(qs, many=True).data)
-
-    def post(self, request):
-        from site_manage.api.serializers import PayrollConfigurationSerializer
-
-        serializer = PayrollConfigurationSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        serializer.save()
-        return Response(serializer.data, status=status.HTTP_201_CREATED)
-
-
-class PayrollConfigurationDetailAPIView(APIView):
-    """GET/PUT/PATCH/DELETE /users/payroll-configs/<pk>/"""
-
-    permission_classes = [IsSuperAdmin]
-
-    def _get_object(self, pk):
-        return get_object_or_404(PayrollConfiguration, pk=pk)
-
-    def get(self, request, pk):
-        from site_manage.api.serializers import PayrollConfigurationSerializer
-
-        config = self._get_object(pk)
-        return Response(PayrollConfigurationSerializer(config).data)
-
-    def put(self, request, pk):
-        from site_manage.api.serializers import PayrollConfigurationSerializer
-
-        config = self._get_object(pk)
-        serializer = PayrollConfigurationSerializer(config, data=request.data)
-        serializer.is_valid(raise_exception=True)
-        serializer.save()
-        return Response(serializer.data)
-
-    def patch(self, request, pk):
-        from site_manage.api.serializers import PayrollConfigurationSerializer
-
-        config = self._get_object(pk)
-        serializer = PayrollConfigurationSerializer(
-            config, data=request.data, partial=True
-        )
-        serializer.is_valid(raise_exception=True)
-        serializer.save()
-        return Response(serializer.data)
-
-    def delete(self, request, pk):
-        config = self._get_object(pk)
-        config.delete()
-        return Response(status=status.HTTP_204_NO_CONTENT)
-
-
-class PayrollConfigurationApplyTemplateAPIView(APIView):
-    """POST /users/payroll-configs/apply-template/"""
-
-    permission_classes = [IsSuperAdmin]
-
-    def post(self, request):
-        from site_manage.api.serializers import PayrollConfigurationSerializer
-
-        company_id = request.data.get("company_id")
-        template_id = request.data.get("template_id")
-
-        if not company_id or not template_id:
-            return Response(
-                {"error": "company_id e template_id são obrigatórios"},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        company = company_get_by_id(company_id=company_id)
-        template = math_template_get_by_id(template_id=template_id)
-
-        if not company:
-            return Response(
-                {"error": "Empresa não encontrada."}, status=status.HTTP_404_NOT_FOUND
-            )
-        if not template:
-            return Response(
-                {"error": "Template não encontrado."}, status=status.HTTP_404_NOT_FOUND
-            )
-
-        config = PayrollConfigService.apply_template(company=company, template=template)
-        return Response(
-            PayrollConfigurationSerializer(config).data, status=status.HTTP_200_OK
-        )
+# ==============================================================================
+# PAYROLL CONFIGURATION - moved in task T-10
+# ==============================================================================
+# The `math-templates/` and `payroll-configs/` views used to live here, even
+# though `PayrollMathTemplate` and `PayrollConfiguration` are `site_manage`
+# models. They now live in `site_manage/api/views.py`, with their routes in
+# `site_manage/api/config_urls.py`, included by `users/api/urls.py`.
+#
+# The public URLs have NOT changed: they are still `/users/math-templates/` and
+# `/users/payroll-configs/`, with the same names, statuses and payloads.
 
 
 # ==============================================================================
 # 5. SUBSCRIPTIONS
 # ==============================================================================
 
-from users.application.queries.selectors import subscription_list
-from users.infrastructure.models import Subscription
-
 
 class SubscriptionListAPIView(APIView):
-    """GET /users/subscriptions/ - Lista assinaturas"""
+    """GET /users/subscriptions/ - list subscriptions"""
 
     permission_classes = [IsSuperAdmin]
 
@@ -912,9 +732,16 @@ class SubscriptionRenewAPIView(APIView):
 
 
 class SuperAdminStatsAPIView(APIView):
-    """Estatísticas globais para o Dashboard do Super Admin."""
+    """Platform-wide statistics for the Super Admin dashboard."""
 
     permission_classes = [IsSuperAdmin]
 
     def get(self, request):
-        return Response(super_admin_stats())
+        # O total de prestadores vive em `site_manage`; esta view o busca e
+        # injeta no selector de `users` (T-11). Resposta idêntica à de antes:
+        # as mesmas 5 chaves, com os mesmos valores.
+        return Response(
+            super_admin_stats(
+                total_providers=get_total_providers_for_super_admin()
+            )
+        )

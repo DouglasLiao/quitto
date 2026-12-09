@@ -264,12 +264,21 @@ export const PayrollFormDialog = ({
   }
 
   return (
-    <Dialog open={open} onClose={handleFormClose} maxWidth="lg" fullWidth>
-      <DialogTitle>
+    <Dialog
+      open={open}
+      onClose={handleFormClose}
+      maxWidth="lg"
+      fullWidth
+      aria-labelledby="payroll-form-dialog-title"
+    >
+      <DialogTitle id="payroll-form-dialog-title">
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
           {isEditMode ? 'Editar Folha de Pagamento' : 'Nova Folha de Pagamento'}
           <Tooltip title="Hora extra e DSR são adicionais contratuais (PJ), não obrigações legais">
-            <IconButton size="small">
+            <IconButton
+              size="small"
+              aria-label="Sobre hora extra e DSR para PJ"
+            >
               <InfoIcon fontSize="small" />
             </IconButton>
           </Tooltip>

@@ -1,0 +1,14 @@
+# Dependências de DESENVOLVIMENTO e TESTE.
+# Usado pelos targets `dev` e `test` do Dockerfile. NÃO entra em produção.
+-r base.txt
+
+# ── Testes ───────────────────────────────────────────────────────────────────
+pytest==9.2.0
+pytest-django==4.14.0
+pytest-cov==7.1.0
+coverage==7.18.0
+factory-boy==3.3.3
+Faker==40.69.0
+
+# ── Lint ─────────────────────────────────────────────────────────────────────
+ruff==0.14.10
