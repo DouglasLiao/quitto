@@ -1,0 +1,17 @@
+# Line endings are deterministic regardless of each machine's core.autocrlf.
+# Text files are stored and checked out as LF on every platform (Windows, WSL,
+# Linux, macOS), which matches the index, the tooling (eslint/prettier) and CI.
+* text=auto eol=lf
+
+# Binary files — never normalize or diff as text.
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.gif  binary
+*.ico  binary
+*.webp binary
+*.woff  binary
+*.woff2 binary
+*.ttf  binary
+*.eot  binary
+*.pdf  binary
