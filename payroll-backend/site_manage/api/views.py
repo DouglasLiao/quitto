@@ -32,11 +32,6 @@ from rest_framework.exceptions import (
 )
 from core.messages import ErrorMessages, SuccessMessages
 
-
-class ConflictError(APIException):
-    status_code = status.HTTP_409_CONFLICT
-    default_code = "conflict"
-
 from site_manage.api.serializers import (
     PayrollConfigurationSerializer,
     PayrollCreateSerializer,
@@ -80,6 +75,11 @@ from users.application.queries.selectors import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+class ConflictError(APIException):
+    status_code = status.HTTP_409_CONFLICT
+    default_code = "conflict"
 
 # ==============================================================================
 # PROVIDERS
