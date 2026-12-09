@@ -3,7 +3,7 @@ Tests for the payroll calculation engine
 (`site_manage.domain.payroll_calculator`).
 
 This is the system's financial core and it sat at **0% coverage**
-(task T-02 of REFACTORING_PLAN).
+before this suite.
 
 The principle followed here: the expected values are **derived from the
 formulas documented** in the module's own docstrings, not copied from the

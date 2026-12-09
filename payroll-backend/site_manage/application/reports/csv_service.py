@@ -8,7 +8,7 @@ import csv
 import unicodedata
 from io import StringIO
 
-from site_manage.application.commands._formatting import format_brl
+from site_manage.application.reports._formatting import format_brl
 
 
 class CsvService:

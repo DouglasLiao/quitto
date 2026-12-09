@@ -13,7 +13,7 @@ overview, see [`../../ARCHITECTURE.md`](../../ARCHITECTURE.md).
 | [0002](0002-models-re-export-shim.md) | `models.py` as a re-export shim | `models.py` explicitly re-exports the models from `infrastructure/models.py`, preserving Django's `app_label`. |
 | [0003](0003-test-organization.md) | Test organization | Tests live only in each app's `tests/` package; the `tests.py` that shadowed the package was removed. |
 | [0004](0004-single-seeder-via-management-command.md) | A single seeder | Seeding only via `manage.py populate_db`; the duplicated standalone script was removed. |
-| [0005](0005-cross-cutting-concerns-in-infrastructure.md) | Cross-cutting concerns in `infrastructure/` | Auth, pagination, permissions and signals moved to `site_manage/infrastructure/`. |
+| [0005](0005-cross-cutting-concerns-in-infrastructure.md) | Cross-cutting concerns in `infrastructure/` | Auth, pagination, permissions and signals moved to `site_manage/infrastructure/` (pagination later to `core/`, 0017). |
 | [0006](0006-frontend-feature-first.md) | Feature-first frontend | `src/features/` + `src/shared/`; `use*` reserved for real hooks. |
 | [0007](0007-encrypted-reset-token-for-email-worker.md) | Encrypted reset token for the worker | The reset token is encrypted (Fernet) in the Redis event; the database stores only the hash. |
 | [0008](0008-chronological-ordering-by-derived-field.md) | Chronological ordering via a derived field | `Payroll.reference_date` (internal, indexed) orders the payrolls; `reference_month` remains the public field. |
@@ -25,10 +25,11 @@ overview, see [`../../ARCHITECTURE.md`](../../ARCHITECTURE.md).
 | [0014](0014-production-image-and-container-health.md) | Production image and container health | Multi-stage `prod` target with gunicorn + collectstatic; `GET /health/`; compose healthchecks; nginx by service name. |
 | [0015](0015-class-based-views-and-tested-openapi-schema.md) | Class-based views, selector reads, tested OpenAPI schema | No ORM in `api/`; auth endpoints as `APIView`s with `throttle_scope`; `spectacular --fail-on-warn` in the suite (0 warnings). |
 | [0016](0016-business-rules-out-of-the-api-layer.md) | Business rules out of the API layer | Rules in commands/`domain/`, filters in selectors, no queries in serializers; `users` gets `site_manage` behaviour by injection; `integration.py` only delegates. AST/source guards in the suite. |
+| [0017](0017-domain-errors-tenant-scoped-commands-and-session-hardening.md) | Domain errors, tenant-scoped commands, session hardening | `DomainError` mapped centrally (no `try/except` in views); `PayrollService(company=)` with row locks and an explicit state machine; exports in `application/reports/`; refresh from cookie with rotation + blacklist; no personal data in logs; no `Any`. |
 
 ## How to add a new ADR
 
-1. Take the next number in the sequence (`0010-...`), with a short, descriptive
+1. Take the next number in the sequence (`0018-...`), with a short, descriptive
    slug in the file name.
 2. Follow the standard format (simplified MADR): **Title**, **Status**
    (Proposed / Accepted / Superseded / Deprecated), **Date**, **Context**,

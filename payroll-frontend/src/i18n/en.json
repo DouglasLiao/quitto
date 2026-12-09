@@ -39,6 +39,9 @@
   "error.payroll_transition_admin_only": "Only a Customer Admin can change a payroll's state.",
   "error.payroll_invalid_action": "Invalid action. Use: close, mark-paid or reopen.",
   "error.payroll_operation_failed": "Could not complete the payroll operation.",
+  "error.payroll_already_exists": "A payroll already exists for this provider in this month.",
+  "error.payroll_edit_only_draft": "Only draft payrolls can be edited. Reopen it first.",
+  "error.payroll_invalid_transition": "This status change is not allowed for the payroll's current status.",
   "error.customer_admin_only": "Customer Admin access only.",
   "error.dashboard_admin_only": "Access denied. Only Customer Admin can access the dashboard.",
   "error.report_reference_month_required": "The reference_month parameter is required.",
@@ -52,6 +55,7 @@
 
   "success.auth_password_changed": "Password changed successfully.",
   "success.auth_logged_out": "Logged out successfully.",
+  "success.auth_token_refreshed": "Session renewed.",
   "success.auth_account_created_pending": "Account created. It is now awaiting approval.",
   "success.auth_password_reset_sent": "If the email is registered, you will receive instructions to reset your password.",
   "success.auth_password_reset_confirmed": "Your password has been reset. You can now sign in with the new one.",

@@ -20,11 +20,11 @@ from unittest import mock
 import pytest
 from openpyxl import load_workbook
 
-from site_manage.application.commands._formatting import format_brl
-from site_manage.application.commands.csv_service import CsvService
-from site_manage.application.commands.excel_service import ExcelService
+from site_manage.application.reports._formatting import format_brl
+from site_manage.application.reports.csv_service import CsvService
+from site_manage.application.reports.excel_service import ExcelService
 from site_manage.application.commands.payroll_service import PayrollService
-from site_manage.application.commands.report_service import ReportService
+from site_manage.application.reports.report_service import ReportService
 from testing.factories import (
     CompanyFactory,
     PayrollConfigurationFactory,
@@ -103,7 +103,7 @@ def payroll(db):
     company = CompanyFactory()
     PayrollConfigurationFactory(company=company)
     provider = ProviderFactory(company=company, monthly_value=Decimal("12345.67"))
-    return PayrollService().create_payroll(
+    return PayrollService(company=provider.company).create_payroll(
         provider_id=provider.id, reference_month="01/2025"
     )
 
@@ -133,7 +133,7 @@ def test_excel_export_renders_amounts_with_the_currency_symbol(payroll):
 
 def test_monthly_report_renders_amounts_without_thousands_separator(payroll):
     with mock.patch(
-        "site_manage.application.commands.report_service.timezone.localdate",
+        "site_manage.application.reports.report_service.timezone.localdate",
         return_value=date(2025, 3, 15),
     ):
         report = ReportService().generate_monthly_summary(

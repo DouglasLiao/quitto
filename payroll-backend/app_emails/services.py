@@ -102,11 +102,11 @@ class EmailSender:
             email_log.sent_at = timezone.now()
             email_log.save()
 
-            logger.info(f"Email sent successfully to {to_email}")
+            logger.info("Email sent (template: %s)", template_name or "inline")
             return True
 
         except Exception as e:
-            logger.error(f"Failed to send email to {to_email}: {e}", exc_info=True)
+            logger.error("Failed to send an email (template: %s)", template_name or "inline", exc_info=True)
             email_log.status = "failed"
             email_log.error_message = str(e)
             email_log.save()

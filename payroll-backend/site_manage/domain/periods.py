@@ -12,12 +12,10 @@ from typing import Optional
 
 from dateutil.relativedelta import relativedelta
 
+from site_manage.domain.exceptions import InvalidPeriodDateError
+
 PERIOD_DAYS = {"7d": 7, "30d": 30, "90d": 90, "1y": 365}
 DEFAULT_PERIOD = "30d"
-
-
-class InvalidPeriodDate(ValueError):
-    """A `start_date`/`end_date` value is not in `YYYY-MM-DD` format."""
 
 
 def resolve_period(
@@ -35,14 +33,14 @@ def resolve_period(
     bound, so `start` is None.
 
     Raises:
-        InvalidPeriodDate: when an explicit date is malformed.
+        InvalidPeriodDateError: when an explicit date is malformed.
     """
     if start_date and end_date:
         try:
             start = datetime.strptime(start_date, "%Y-%m-%d").date()
             end = datetime.strptime(end_date, "%Y-%m-%d").date()
         except ValueError as exc:
-            raise InvalidPeriodDate(str(exc)) from exc
+            raise InvalidPeriodDateError(str(exc)) from exc
         return start, end
 
     days = PERIOD_DAYS.get(period)

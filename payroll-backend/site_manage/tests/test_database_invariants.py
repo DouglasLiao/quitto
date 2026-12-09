@@ -9,7 +9,7 @@ Three things are pinned here:
    Without serializer validation the constraint itself would fire and the
    client would get a 500 for a plain input mistake.
 3. A payroll whose discounts exceed its earnings can still be created, with a
-   negative net value - see finding N-7 in TASK_TRACKER.md. Migration 0009
+   negative net value - see finding N-7 in docs/BACKLOG.md. Migration 0009
    briefly constrained `net_value >= 0`, which turned that case into an
    IntegrityError (HTTP 500). Whether a negative net should be allowed,
    clamped or rejected is a business decision, so 0010 restores the behaviour
@@ -218,7 +218,7 @@ def test_payroll_with_discounts_above_earnings_is_created_with_negative_net(comp
         advance_percentage=Decimal("40"),
     )
 
-    payroll = PayrollService().create_payroll(
+    payroll = PayrollService(company=provider.company).create_payroll(
         provider_id=provider.id,
         reference_month="01/2025",
         absence_days=20,

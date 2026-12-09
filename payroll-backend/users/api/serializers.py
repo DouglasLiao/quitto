@@ -168,3 +168,39 @@ class PasswordResetConfirmSerializer(serializers.Serializer):
                 {"new_password_confirm": ErrorMessages.AUTH_PASSWORDS_MISMATCH}
             )
         return data
+
+
+class SubscriptionRenewSerializer(serializers.Serializer):
+    """
+    Input of `POST /users/subscriptions/<pk>/renew/`.
+
+    E2: the view used to pass `request.data` straight to the service, so a
+    malformed date reached the model and answered 500 (and even a valid date
+    was saved as a string). The plan is checked by the service
+    (`InvalidPlanError`), which keeps its `error.subscription_error` key.
+    """
+
+    plan_type = serializers.CharField(required=False, allow_blank=True)
+    end_date = serializers.DateField(
+        required=False,
+        allow_null=True,
+        error_messages={"invalid": ErrorMessages.INVALID_DATE_FORMAT},
+    )
+
+
+class UpdateTimeoutSerializer(serializers.Serializer):
+    """
+    Input of `POST /users/auth/update-timeout/`.
+
+    Only the shape is checked here (present, an integer); the allowed range
+    is the service's rule (`InvalidTimeoutError`).
+    """
+
+    timeout = serializers.IntegerField(
+        error_messages={
+            "required": ErrorMessages.USER_TIMEOUT_REQUIRED,
+            "null": ErrorMessages.USER_TIMEOUT_REQUIRED,
+            "invalid": ErrorMessages.USER_TIMEOUT_INVALID,
+            "max_string_length": ErrorMessages.USER_TIMEOUT_INVALID,
+        }
+    )

@@ -15,14 +15,12 @@ from site_manage.application.queries.selectors import (
     provider_count_for_company,
     provider_list_for_user,
 )
+from site_manage.domain.exceptions import ProviderLimitReachedError
 from site_manage.infrastructure.models import Provider
 from users.application.queries.selectors import subscription_can_add_provider
+from users.models import Company
 
 logger = logging.getLogger(__name__)
-
-
-class ProviderLimitReachedError(Exception):
-    """The company has no active plan, or its plan is full."""
 
 
 class ProviderService:
@@ -38,14 +36,21 @@ class ProviderService:
 
         Raises:
             ProviderLimitReachedError: when the plan cannot take another one.
+
+        `data` is persisted as given, like `ModelSerializer.create` would: if
+        `ProviderSerializer` ever needs custom creation (nested or m2m fields),
+        it moves here.
         """
+        # Lock the company row: two concurrent creations would otherwise both
+        # see "4 of 5" and end at 6 of 5.
+        Company.objects.select_for_update().filter(pk=company.pk).first()
         # T-11: `Provider` belongs to this app, so the count is taken here and
         # injected into the `users` selector (site_manage -> users only).
         if not subscription_can_add_provider(
             company=company,
             current_provider_count=provider_count_for_company(company_id=company.id),
         ):
-            raise ProviderLimitReachedError(company.name)
+            raise ProviderLimitReachedError(f"company {company.pk}")
         return Provider.objects.create(company=company, **data)
 
     @staticmethod
@@ -63,5 +68,5 @@ class ProviderService:
             .filter(vt_enabled=True)
             .update(vt_fare=fare)
         )
-        logger.info(f"[ProviderService] VT fare set to {fare} on {updated} providers")
+        logger.info("[ProviderService] VT fare set to %s on %s providers", fare, updated)
         return updated

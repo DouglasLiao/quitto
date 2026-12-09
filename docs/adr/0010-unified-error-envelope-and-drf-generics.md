@@ -1,6 +1,6 @@
 # 0010 — Unified Error Envelope, Message Keys, and DRF Generics
 
-- **Status:** Accepted
+- **Status:** Accepted; business-rule errors are raised as `DomainError` and mapped centrally since [0017](0017-domain-errors-tenant-scoped-commands-and-session-hardening.md)
 - **Date:** 2026-12-09
 
 ## Context

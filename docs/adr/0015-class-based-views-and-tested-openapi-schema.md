@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-09
 - **Tasks:** B1, B2 and B3 of the post-F6 architecture review (§8 of
-  [`REFACTORING_PLAN.md`](../../REFACTORING_PLAN.md))
+  the refactoring plan (removed; see git history))
 
 ## Context
 

@@ -28,6 +28,7 @@ from django.urls import reverse
 from rest_framework.test import APIClient
 
 from site_manage.application.commands.payroll_service import PayrollService
+from site_manage.domain.exceptions import PayrollAlreadyExistsError
 from site_manage.domain.payroll_calculator import reference_month_to_date
 from site_manage.infrastructure.models import Payroll
 from testing.factories import (
@@ -66,7 +67,7 @@ def provider(company):
 @pytest.fixture
 def payrolls(provider):
     """One payroll per month in `MONTHS`, created out of order."""
-    service = PayrollService()
+    service = PayrollService(company=provider.company)
     return [
         service.create_payroll(provider_id=provider.id, reference_month=month)
         for month in MONTHS
@@ -130,7 +131,7 @@ def test_reference_month_to_date_sorts_chronologically_where_text_failed():
 
 
 def test_create_payroll_fills_in_reference_date(provider):
-    payroll = PayrollService().create_payroll(
+    payroll = PayrollService(company=provider.company).create_payroll(
         provider_id=provider.id, reference_month="01/2026"
     )
     payroll.refresh_from_db()
@@ -138,7 +139,7 @@ def test_create_payroll_fills_in_reference_date(provider):
 
 
 def test_recalculate_payroll_keeps_reference_date_consistent(provider):
-    service = PayrollService()
+    service = PayrollService(company=provider.company)
     payroll = service.create_payroll(
         provider_id=provider.id, reference_month="12/2025"
     )
@@ -235,10 +236,10 @@ def test_unique_together_stays_on_reference_month(provider):
     `reference_date` did NOT become a uniqueness key: the constraint is still
     (provider, reference_month), as before.
     """
-    service = PayrollService()
+    service = PayrollService(company=provider.company)
     service.create_payroll(provider_id=provider.id, reference_month="01/2026")
 
-    with pytest.raises(ValueError, match="A payroll already exists"):
+    with pytest.raises(PayrollAlreadyExistsError):
         service.create_payroll(provider_id=provider.id, reference_month="01/2026")
 
 
@@ -293,7 +294,7 @@ def test_migration_0005_does_not_abort_on_an_unreadable_reference_month(
     """
     _mod = _migration_0005()
 
-    row = PayrollService().create_payroll(
+    row = PayrollService(company=provider.company).create_payroll(
         provider_id=provider.id, reference_month="01/2026"
     )
     # Writes an invalid value straight to the database, bypassing the service.

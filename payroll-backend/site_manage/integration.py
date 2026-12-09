@@ -8,13 +8,18 @@ delegates to a command (writes) or a selector (reads), so the rules live in one
 place whichever app asks.
 """
 
+from site_manage.api.serializers import ProviderSerializer
 from site_manage.application.commands.payroll_config_service import (
     PayrollConfigService,
 )
 from site_manage.application.queries.selectors import (
     provider_count_for_company,
     provider_count_total,
+    provider_list_for_company,
 )
+
+# The provider representation, for callers that document it (OpenAPI).
+ProviderRepresentation = ProviderSerializer
 
 
 def create_default_payroll_config(*, company_id: int) -> None:
@@ -33,3 +38,10 @@ def get_provider_count_for_company(*, company_id: int) -> int:
 
 def get_total_providers_for_super_admin() -> int:
     return provider_count_total()
+
+
+def get_company_providers(*, company_id: int) -> list[dict]:
+    """Every provider of a company, in the public provider representation."""
+    return ProviderSerializer(
+        provider_list_for_company(company_id=company_id), many=True
+    ).data

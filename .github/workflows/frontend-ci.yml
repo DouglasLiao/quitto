@@ -1,7 +1,7 @@
 name: Frontend CI
 
 # Before this, nothing in the frontend ran on PR — which allowed the debt
-# measured in the audit (docs/audit/FRONTEND_AUDIT.md): lint accumulated 398
+# measured in the 2026-12 frontend audit: lint accumulated 398
 # issues (F-02) and coverage was 1.72%, with `test:coverage` missing its
 # provider (F-01). Running on Linux also avoids the Windows path gotcha
 # described in F-01 (lowercase drive letter causes Vitest to report zero tests

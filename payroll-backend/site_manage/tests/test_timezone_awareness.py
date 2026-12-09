@@ -28,7 +28,8 @@ from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from site_manage.application.commands.report_service import ReportService
+from site_manage.application.reports.report_service import ReportService
+from site_manage.domain.exceptions import ReportUnavailableError
 
 from testing.factories import (
     CompanyFactory,
@@ -152,7 +153,7 @@ def test_a_december_report_is_refused_while_december_has_not_ended(
     With `datetime.now()` (UTC = 01/01/2026) the code released the report of a
     month still in progress, with incomplete data.
     """
-    with pytest.raises(ValueError, match="months that have ended"):
+    with pytest.raises(ReportUnavailableError, match="has not ended"):
         ReportService().generate_monthly_summary(
             company_id=company.id, reference_month="12/2025"
         )
@@ -171,21 +172,21 @@ def test_a_report_for_a_clearly_finished_month_is_still_allowed(
 
 
 def test_a_report_for_a_future_month_is_refused(company, frozen_time):
-    with pytest.raises(ValueError, match="months that have ended"):
+    with pytest.raises(ReportUnavailableError, match="has not ended"):
         ReportService().generate_monthly_summary(
             company_id=company.id, reference_month="06/2026"
         )
 
 
 def test_the_report_rejects_an_invalid_format(company):
-    with pytest.raises(ValueError, match="Invalid date format"):
+    with pytest.raises(ReportUnavailableError, match="malformed month"):
         ReportService().generate_monthly_summary(
             company_id=company.id, reference_month="2025-11"
         )
 
 
 def test_the_report_requires_a_reference_month(company):
-    with pytest.raises(ValueError, match="was not provided"):
+    with pytest.raises(ReportUnavailableError, match="not provided"):
         ReportService().generate_monthly_summary(
             company_id=company.id, reference_month=""
         )

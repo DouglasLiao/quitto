@@ -11,7 +11,11 @@ contracts that the schema does not express well.
 
 - JWT goes in an **httpOnly cookie** (`access_token` / `refresh_token`), issued
   by the login endpoint. `JWTCookieAuthentication` also accepts
-  `Authorization: Bearer`.
+  `Authorization: Bearer`. No token ever travels in a response body.
+- `POST /users/auth/token/refresh/` reads the `refresh_token` cookie (or
+  `{"refresh"}` in the body), **rotates** it (the used one is blacklisted, so
+  a replay answers 401) and sets both cookies. `POST /users/auth/logout/`
+  revokes the refresh token and works with an expired access cookie (ADR 0017).
 - Roles (`users.models.UserRole`): `SUPER_ADMIN`, `CUSTOMER_ADMIN`, `PROVIDER`.
   The guard is each view's `permission_classes`
   (`users/infrastructure/permissions.py`). Tenant scoping happens in the
@@ -31,6 +35,14 @@ shape:
 `message` and `field_errors` carry **keys** from `core/messages.py`, which the
 frontend translates (`payroll-frontend/src/i18n/{en,ptbr}.json`). A new key
 must be added to all three files. A 500 never carries exception text.
+
+Business-rule violations (ADR 0017) use the status of their kind: 400
+validation, 403 forbidden, 404 not found, **409 conflict**. Payroll conflicts:
+`error.payroll_already_exists` (duplicate month),
+`error.payroll_edit_only_draft`, `error.payroll_delete_only_draft`,
+`error.payroll_invalid_transition` (close / mark-paid / reopen from the wrong
+status). A refused monthly report (malformed month, month not over) is a 400
+with `error.report_generation_failed`.
 
 Range validation on money and percentages (ADR 0013):
 `error.validation_negative_value` and `error.validation_percentage_out_of_range`.

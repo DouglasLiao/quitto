@@ -66,5 +66,5 @@ class EmailService:
             )
 
         except Exception as e:
-            logger.error(f"Error sending email via legacy wrapper: {str(e)}")
+            logger.error("Error sending the report email: %s", type(e).__name__, exc_info=True)
             return False

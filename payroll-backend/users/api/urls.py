@@ -14,7 +14,6 @@ belong to `site_manage`; see `site_manage/api/config_urls.py` (T-10).
 """
 
 from django.urls import include, path
-from rest_framework_simplejwt.views import TokenRefreshView
 
 from .views import (
     CompanyAdminsAPIView,
@@ -35,6 +34,7 @@ from .views import (
     # Stats
     SuperAdminStatsAPIView,
     ChangePasswordAPIView,
+    CookieTokenRefreshView,
     CurrentUserAPIView,
     LogoutAPIView,
     UpdateTimeoutPreferenceAPIView,
@@ -51,7 +51,7 @@ urlpatterns = [
         CustomTokenObtainPairView.as_view(),
         name="users_token_obtain_pair",
     ),
-    path("auth/token/refresh/", TokenRefreshView.as_view(), name="users_token_refresh"),
+    path("auth/token/refresh/", CookieTokenRefreshView.as_view(), name="users_token_refresh"),
     path("auth/me/", CurrentUserAPIView.as_view(), name="users_current_user"),
     path("auth/logout/", LogoutAPIView.as_view(), name="users_logout"),
     path("auth/change-password/", ChangePasswordAPIView.as_view(), name="users_change_password"),

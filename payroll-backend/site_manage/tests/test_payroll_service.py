@@ -1,6 +1,6 @@
 """
 Tests for `PayrollService` - creation, recalculation and the payroll state
-machine (task T-03 of REFACTORING_PLAN; starting coverage: 13%).
+machine (written when its coverage was 13%).
 
 As in `test_payroll_calculator.py`, the expected values are derived from the
 documented formulas. Where the service's real behaviour contradicts the
@@ -18,12 +18,19 @@ from site_manage.application.commands.payroll_service import (
     PayrollService,
     calculate_month_days,
 )
+from site_manage.domain.exceptions import (
+    InvalidPayrollInputError,
+    PayrollAlreadyExistsError,
+    PayrollNotEditableError,
+    PayrollNotFoundError,
+    PayrollTransitionError,
+    ProviderNotFoundError,
+)
 from site_manage.infrastructure.models import (
     ItemType,
     Payroll,
     PayrollItem,
     PayrollStatus,
-    Provider,
 )
 from testing.factories import (
     CompanyFactory,
@@ -35,16 +42,17 @@ pytestmark = pytest.mark.django_db
 
 
 @pytest.fixture
-def service():
-    return PayrollService()
-
-
-@pytest.fixture
 def company():
     """A company that already has a payroll config (defaults: 50/20/100/40)."""
     company = CompanyFactory()
     PayrollConfigurationFactory(company=company)
     return company
+
+
+@pytest.fixture
+def service(company):
+    """The service bound to `company` (ADR 0017: there is no unscoped one)."""
+    return PayrollService(company=company)
 
 
 @pytest.fixture
@@ -297,7 +305,7 @@ def test_create_payroll_uses_the_company_configuration_multipliers(service):
     )
     prov = ProviderFactory(company=company, monthly_value=Decimal("5000.00"))
 
-    payroll = service.create_payroll(
+    payroll = PayrollService(company=company).create_payroll(
         provider_id=prov.id,
         reference_month="01/2026",
         overtime_hours_50=Decimal("10"),
@@ -317,7 +325,7 @@ def test_create_payroll_without_company_config_falls_back_to_the_default_templat
         company=company_without_config, monthly_value=Decimal("5000.00")
     )
 
-    payroll = service.create_payroll(
+    payroll = PayrollService(company=company_without_config).create_payroll(
         provider_id=prov.id,
         reference_month="01/2026",
         overtime_hours_50=Decimal("10"),
@@ -335,7 +343,7 @@ def test_create_payroll_rejects_a_duplicate_payroll_in_the_same_month(service, p
     """Protege o `unique_together = ["provider", "reference_month"]`."""
     service.create_payroll(provider_id=provider.id, reference_month="01/2026")
 
-    with pytest.raises(ValueError, match="A payroll already exists"):
+    with pytest.raises(PayrollAlreadyExistsError):
         service.create_payroll(provider_id=provider.id, reference_month="01/2026")
 
     assert Payroll.objects.filter(provider=provider).count() == 1
@@ -349,7 +357,7 @@ def test_create_payroll_allows_the_same_provider_in_different_months(service, pr
 
 
 def test_create_payroll_rejects_an_advance_above_the_monthly_value(service, provider):
-    with pytest.raises(ValueError, match="cannot be greater"):
+    with pytest.raises(InvalidPayrollInputError):
         service.create_payroll(
             provider_id=provider.id,
             reference_month="01/2026",
@@ -359,8 +367,8 @@ def test_create_payroll_rejects_an_advance_above_the_monthly_value(service, prov
     assert not Payroll.objects.exists()
 
 
-def test_create_payroll_raises_doesnotexist_for_an_unknown_provider(service):
-    with pytest.raises(Provider.DoesNotExist):
+def test_create_payroll_raises_not_found_for_an_unknown_provider(service):
+    with pytest.raises(ProviderNotFoundError):
         service.create_payroll(provider_id=999999, reference_month="01/2026")
 
 
@@ -376,7 +384,7 @@ def test_create_payroll_is_atomic_nothing_persists_when_the_calculation_fails(
         company=company, monthly_value=Decimal("0.00"), advance_enabled=False
     )
 
-    with pytest.raises(ValueError):
+    with pytest.raises(InvalidPayrollInputError):
         service.create_payroll(provider_id=prov.id, reference_month="01/2026")
 
     assert not Payroll.objects.exists()
@@ -508,7 +516,7 @@ def test_close_payroll_rejects_an_already_closed_payroll(service, provider):
     payroll = service.create_payroll(provider_id=provider.id, reference_month="01/2026")
     service.close_payroll(payroll.id)
 
-    with pytest.raises(ValueError, match="Only draft payrolls can be"):
+    with pytest.raises(PayrollTransitionError):
         service.close_payroll(payroll.id)
 
 
@@ -517,12 +525,12 @@ def test_close_payroll_rejects_a_paid_payroll(service, provider):
     service.close_payroll(payroll.id)
     service.mark_as_paid(payroll.id)
 
-    with pytest.raises(ValueError, match="Only draft payrolls can be"):
+    with pytest.raises(PayrollTransitionError):
         service.close_payroll(payroll.id)
 
 
-def test_close_payroll_raises_doesnotexist_for_an_unknown_id(service):
-    with pytest.raises(Payroll.DoesNotExist):
+def test_close_payroll_raises_not_found_for_an_unknown_id(service):
+    with pytest.raises(PayrollNotFoundError):
         service.close_payroll(999999)
 
 
@@ -545,7 +553,7 @@ def test_mark_as_paid_moves_closed_to_paid_and_stamps_the_date(service, provider
 def test_mark_as_paid_rejects_a_draft_payroll(service, provider):
     payroll = service.create_payroll(provider_id=provider.id, reference_month="01/2026")
 
-    with pytest.raises(ValueError, match="must be closed before"):
+    with pytest.raises(PayrollTransitionError):
         service.mark_as_paid(payroll.id)
 
 
@@ -554,7 +562,7 @@ def test_mark_as_paid_rejects_an_already_paid_payroll(service, provider):
     service.close_payroll(payroll.id)
     service.mark_as_paid(payroll.id)
 
-    with pytest.raises(ValueError, match="already marked as paid"):
+    with pytest.raises(PayrollTransitionError):
         service.mark_as_paid(payroll.id)
 
 
@@ -578,14 +586,14 @@ def test_reopen_payroll_rejects_a_paid_payroll(service, provider):
     service.close_payroll(payroll.id)
     service.mark_as_paid(payroll.id)
 
-    with pytest.raises(ValueError, match="cannot be reopened"):
+    with pytest.raises(PayrollTransitionError):
         service.reopen_payroll(payroll.id)
 
 
 def test_reopen_payroll_rejects_an_already_draft_payroll(service, provider):
     payroll = service.create_payroll(provider_id=provider.id, reference_month="01/2026")
 
-    with pytest.raises(ValueError, match="already a draft"):
+    with pytest.raises(PayrollTransitionError):
         service.reopen_payroll(payroll.id)
 
 
@@ -620,7 +628,7 @@ def test_recalculate_updates_an_allowed_field_and_recomputes(service, provider):
 def test_recalculate_rejects_a_field_outside_the_allowed_list(service, provider):
     payroll = service.create_payroll(provider_id=provider.id, reference_month="01/2026")
 
-    with pytest.raises(ValueError, match="cannot be updated"):
+    with pytest.raises(InvalidPayrollInputError):
         service.recalculate_payroll(payroll.id, net_value=Decimal("1.00"))
 
 
@@ -628,7 +636,7 @@ def test_recalculate_does_not_allow_changing_the_reference_month(service, provid
     """`reference_month` is not in `allowed_fields` - it is the unique key."""
     payroll = service.create_payroll(provider_id=provider.id, reference_month="01/2026")
 
-    with pytest.raises(ValueError, match="cannot be updated"):
+    with pytest.raises(InvalidPayrollInputError):
         service.recalculate_payroll(payroll.id, reference_month="02/2026")
 
 
@@ -636,7 +644,7 @@ def test_recalculate_rejects_a_closed_payroll(service, provider):
     payroll = service.create_payroll(provider_id=provider.id, reference_month="01/2026")
     service.close_payroll(payroll.id)
 
-    with pytest.raises(ValueError, match="Only draft payrolls can be"):
+    with pytest.raises(PayrollNotEditableError):
         service.recalculate_payroll(payroll.id, overtime_hours_50=Decimal("5"))
 
 
@@ -645,7 +653,7 @@ def test_recalculate_rejects_a_paid_payroll(service, provider):
     service.close_payroll(payroll.id)
     service.mark_as_paid(payroll.id)
 
-    with pytest.raises(ValueError, match="Only draft payrolls can be"):
+    with pytest.raises(PayrollNotEditableError):
         service.recalculate_payroll(payroll.id, overtime_hours_50=Decimal("5"))
 
 
@@ -690,7 +698,7 @@ def test_recalculate_rejects_a_provider_from_another_company(service, provider):
     outsider = ProviderFactory(company=other_company)
     payroll = service.create_payroll(provider_id=provider.id, reference_month="01/2026")
 
-    with pytest.raises(ValueError, match="same company"):
+    with pytest.raises(ProviderNotFoundError):
         service.recalculate_payroll(payroll.id, provider_id=outsider.id)
 
     payroll.refresh_from_db()
@@ -702,7 +710,7 @@ def test_recalculate_rejects_a_provider_that_already_has_a_payroll_that_month(se
     payroll = service.create_payroll(provider_id=provider.id, reference_month="01/2026")
     service.create_payroll(provider_id=other.id, reference_month="01/2026")
 
-    with pytest.raises(ValueError, match="already has a payroll"):
+    with pytest.raises(PayrollAlreadyExistsError):
         service.recalculate_payroll(payroll.id, provider_id=other.id)
 
 
@@ -778,7 +786,8 @@ def test_recalculate_with_hired_date_breaks_when_the_advance_exceeds_the_base(
     `advance_value / base_value × 100` = 2000 / 1935,48 × 100 = 103.33%,
     and `calculate_advance` rejects any percentage above 100.
 
-    Today's result: a generic `ValueError`, which the API turns into a **500**.
+    Today's result: `InvalidPayrollInputError`, a 400 (a 500 before ADR 0017).
+    Finding N-4 in docs/BACKLOG.md.
 
     Which rule is correct (cap the advance at the proportional base, scale it
     down proportionally, or refuse with a 400 domain error) is a **business
@@ -820,8 +829,8 @@ def test_create_payroll_with_hired_date_and_advance_has_the_same_defect(
     assert not Payroll.objects.exists()
 
 
-def test_recalculate_raises_doesnotexist_for_an_unknown_id(service):
-    with pytest.raises(Payroll.DoesNotExist):
+def test_recalculate_raises_not_found_for_an_unknown_id(service):
+    with pytest.raises(PayrollNotFoundError):
         service.recalculate_payroll(999999, overtime_hours_50=Decimal("1"))
 
 
@@ -869,6 +878,6 @@ def test_get_payroll_details_returns_the_full_shape(service, provider):
     ).count()
 
 
-def test_get_payroll_details_raises_doesnotexist_for_an_unknown_id(service):
-    with pytest.raises(Payroll.DoesNotExist):
+def test_get_payroll_details_raises_not_found_for_an_unknown_id(service):
+    with pytest.raises(PayrollNotFoundError):
         service.get_payroll_details(999999)

@@ -6,8 +6,8 @@
  * (`primary.main`, `text.secondary`, `divider`, ...).
  *
  * Before refactoring, the same pair of hexes appeared 8 times inside
- * `theme.ts` (once per typography variant) — see F-04 in
- * docs/audit/FRONTEND_AUDIT.md.
+ * `theme.ts` (once per typography variant) — finding F-04 of the 2026-12
+ * frontend audit.
  *
  * The scale is Tailwind Slate + Indigo, matching the original values in the
  * project. Preserved verbatim to avoid changing brand identity.

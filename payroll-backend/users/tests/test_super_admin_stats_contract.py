@@ -394,14 +394,6 @@ def test_the_users_api_composes_through_the_integration_interface():
         m for m in _imported_modules(users_views) if m.startswith("site_manage")
     ]
 
-    assert "site_manage.integration" in from_site_manage
-    assert all(
-        m
-        in {
-            "site_manage.integration",
-            "site_manage.api.serializers",
-            "site_manage.application.queries.selectors",
-            "site_manage.infrastructure.pagination",
-        }
-        for m in from_site_manage
-    ), from_site_manage
+    # ADR 0017 (A9): only the public interface. Pagination moved to `core`,
+    # and the company drill-down goes through `integration` as well.
+    assert from_site_manage == ["site_manage.integration"], from_site_manage

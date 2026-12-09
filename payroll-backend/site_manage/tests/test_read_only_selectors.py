@@ -164,7 +164,7 @@ def test_calculating_a_payroll_without_a_company_config_creates_no_template():
     provider = ProviderFactory(company=company, monthly_value=Decimal("5000.00"))
     before = PayrollMathTemplate.objects.count()
 
-    PayrollService().create_payroll(
+    PayrollService(company=provider.company).create_payroll(
         provider_id=provider.id,
         reference_month="01/2026",
         overtime_hours_50=Decimal("10"),
@@ -178,7 +178,7 @@ def test_the_calculation_uses_the_default_templates_percentages():
     company = CompanyFactory()
     provider = ProviderFactory(company=company, monthly_value=Decimal("5000.00"))
 
-    payroll = PayrollService().create_payroll(
+    payroll = PayrollService(company=provider.company).create_payroll(
         provider_id=provider.id,
         reference_month="01/2026",
         overtime_hours_50=Decimal("10"),
@@ -198,7 +198,7 @@ def test_the_calculation_falls_back_to_the_domain_constants():
     company = CompanyFactory()
     provider = ProviderFactory(company=company, monthly_value=Decimal("5000.00"))
 
-    payroll = PayrollService().create_payroll(
+    payroll = PayrollService(company=provider.company).create_payroll(
         provider_id=provider.id,
         reference_month="01/2026",
         overtime_hours_50=Decimal("10"),
@@ -219,7 +219,7 @@ def test_the_company_config_takes_precedence_over_the_default_template():
     )
     provider = ProviderFactory(company=company, monthly_value=Decimal("5000.00"))
 
-    payroll = PayrollService().create_payroll(
+    payroll = PayrollService(company=provider.company).create_payroll(
         provider_id=provider.id,
         reference_month="01/2026",
         overtime_hours_50=Decimal("10"),
@@ -232,7 +232,7 @@ def test_several_consecutive_calculations_accumulate_no_templates():
     PayrollMathTemplate.objects.all().delete()
     company = CompanyFactory()
     provider = ProviderFactory(company=company, monthly_value=Decimal("5000.00"))
-    service = PayrollService()
+    service = PayrollService(company=provider.company)
 
     for month in ["01/2026", "02/2026", "03/2026"]:
         service.create_payroll(provider_id=provider.id, reference_month=month)

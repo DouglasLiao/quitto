@@ -4,20 +4,31 @@ Payroll service for PJ (Brazilian service provider) contracts.
 This module holds the application logic that creates and manages payrolls,
 orchestrating the Django models and the domain calculation functions.
 
-Following the Django-Styleguide:
-- Services own every write-side business rule
-- Model.save() only persists data - no calculations
-- Every calculation rule is centralised here
+- A `PayrollService` is bound to ONE company (`PayrollService(company=...)`).
+  Every lookup goes through that scope, so a command can never touch another
+  tenant's payroll or provider, whoever calls it (view, seeder, integration).
+- Writes lock the row they check (`select_for_update`) inside the same
+  transaction, so the status check and the write see the same data.
+- The lifecycle rules live in `site_manage.domain.payroll_status`; rule
+  violations raise `site_manage.domain.exceptions` (mapped to HTTP centrally).
+- Model.save() only persists data - no calculations.
 """
 
 import logging
 from decimal import Decimal
 from typing import Dict, Optional
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from site_manage.application.queries.selectors import math_template_get_default
+from site_manage.domain import payroll_status
+from site_manage.domain.exceptions import (
+    InvalidPayrollInputError,
+    PayrollAlreadyExistsError,
+    PayrollNotFoundError,
+    ProviderNotFoundError,
+)
 from site_manage.domain.payroll_calculator import (
     DEFAULT_HOLIDAY_MULTIPLIER,
     DEFAULT_NIGHT_SHIFT_MULTIPLIER,
@@ -25,9 +36,7 @@ from site_manage.domain.payroll_calculator import (
     calculate_full_payroll,
     calculate_month_days,
     calculate_proportional_salary,
-    calculate_transport_voucher,
     calculate_transport_voucher_refund,
-    calculate_worked_days,
     reference_month_to_date,
 )
 from site_manage.infrastructure.models import (
@@ -35,11 +44,75 @@ from site_manage.infrastructure.models import (
     Payroll,
     PayrollConfiguration,
     PayrollItem,
-    PayrollStatus,
     Provider,
 )
 
 logger = logging.getLogger(__name__)
+
+# Fields `recalculate_payroll` accepts.
+EDITABLE_FIELDS = frozenset(
+    {
+        "overtime_hours_50",
+        "holiday_hours",
+        "night_hours",
+        "late_minutes",
+        "absence_days",
+        "absence_hours",
+        "manual_discounts",
+        "vt_discount",
+        "notes",
+        "provider_id",
+        "hired_date",
+    }
+)
+
+
+def _percentage_to_multiplier(percentage: Decimal) -> Decimal:
+    return Decimal("1") + (percentage / Decimal("100"))
+
+
+def _resolve_multipliers(company) -> dict:
+    """
+    The overtime / holiday / night-shift multipliers for a company.
+
+    Precedence: the company's configuration, then the system default template,
+    then the domain constants. T-07: this only READS - it never creates the
+    template. The template is guaranteed by the data migration
+    `0006_default_payroll_math_template`; the constants (numerically identical:
+    1.5 / 2.0 / 1.2) only cover a hand-edited database.
+    """
+    try:
+        source = company.payroll_config
+    except PayrollConfiguration.DoesNotExist:
+        source = math_template_get_default()
+
+    if source is None:
+        logger.warning(
+            "No default PayrollMathTemplate found; using the domain constants "
+            "(company id %s).",
+            company.pk,
+        )
+        return {
+            "overtime_multiplier": DEFAULT_OVERTIME_MULTIPLIER,
+            "holiday_multiplier": DEFAULT_HOLIDAY_MULTIPLIER,
+            "night_shift_multiplier": DEFAULT_NIGHT_SHIFT_MULTIPLIER,
+        }
+    return {
+        "overtime_multiplier": _percentage_to_multiplier(source.overtime_percentage),
+        "holiday_multiplier": _percentage_to_multiplier(source.holiday_percentage),
+        "night_shift_multiplier": _percentage_to_multiplier(
+            source.night_shift_percentage
+        ),
+    }
+
+
+def _default_advance(provider: Provider) -> Decimal:
+    """The provider's mid-month advance, from its percentage (0 when disabled)."""
+    if not provider.advance_enabled:
+        return Decimal("0.00")
+    return (
+        provider.monthly_value * provider.advance_percentage / Decimal("100")
+    ).quantize(Decimal("0.01"))
 
 
 def _calculate_payroll_values(payroll: Payroll) -> dict:
@@ -76,70 +149,13 @@ def _calculate_payroll_values(payroll: Payroll) -> dict:
 
     base_value = result.get("base_value", payroll.base_value)
 
-    # -- Transport voucher -----------------------------------------------------
-    if payroll.provider.vt_enabled:
-        effective_days = calculate_worked_days(
-            reference_month=payroll.reference_month,
-            absence_days=payroll.absence_days,
-            hired_date=payroll.hired_date,
-        )
-        result["vt_value"] = calculate_transport_voucher(
-            trips_per_day=payroll.provider.vt_trips_per_day,
-            fare=payroll.provider.vt_fare,
-            worked_days=effective_days,
-        )
-    else:
-        result["vt_value"] = Decimal("0.00")
-
     # -- Business days / holidays ----------------------------------------------
     business_days, sundays_and_holidays = calculate_month_days(
         payroll.reference_month
     )
 
     # -- Company configuration -------------------------------------------------
-    calc_kwargs = {}
-    try:
-        config = payroll.provider.company.payroll_config
-        calc_kwargs["overtime_multiplier"] = Decimal("1") + (
-            config.overtime_percentage / Decimal("100")
-        )
-        calc_kwargs["holiday_multiplier"] = Decimal("1") + (
-            config.holiday_percentage / Decimal("100")
-        )
-        calc_kwargs["night_shift_multiplier"] = Decimal("1") + (
-            config.night_shift_percentage / Decimal("100")
-        )
-    except PayrollConfiguration.DoesNotExist:
-        # The company has no configuration of its own, so fall back to the
-        # system default template. T-07: this path only READS. It used to create
-        # the template when it was missing, which made a payroll calculation
-        # write global configuration as a side effect.
-        #
-        # The template is guaranteed to exist by the data migration
-        # `0006_default_payroll_math_template`. If it is still missing (a
-        # hand-edited database), we fall back to the domain constants, which are
-        # numerically identical to the default template (1.5 / 2.0 / 1.2).
-        default_template = math_template_get_default()
-
-        if default_template is not None:
-            calc_kwargs["overtime_multiplier"] = Decimal("1") + (
-                default_template.overtime_percentage / Decimal("100")
-            )
-            calc_kwargs["holiday_multiplier"] = Decimal("1") + (
-                default_template.holiday_percentage / Decimal("100")
-            )
-            calc_kwargs["night_shift_multiplier"] = Decimal("1") + (
-                default_template.night_shift_percentage / Decimal("100")
-            )
-        else:
-            logger.warning(
-                "No default PayrollMathTemplate found; falling back to the "
-                "domain default constants for the %s payroll.",
-                payroll.reference_month,
-            )
-            calc_kwargs["overtime_multiplier"] = DEFAULT_OVERTIME_MULTIPLIER
-            calc_kwargs["holiday_multiplier"] = DEFAULT_HOLIDAY_MULTIPLIER
-            calc_kwargs["night_shift_multiplier"] = DEFAULT_NIGHT_SHIFT_MULTIPLIER
+    calc_kwargs = _resolve_multipliers(payroll.provider.company)
 
     # -- Main calculation ------------------------------------------------------
     # The voucher is now computed as a REFUND of the absence days (when any)
@@ -155,7 +171,6 @@ def _calculate_payroll_values(payroll: Payroll) -> dict:
     else:
         vt_for_calculation = Decimal("0.00")
 
-    # Store the computed amount on the object for reference
     result["vt_value"] = vt_for_calculation
 
     advance_value = payroll.advance_value
@@ -209,20 +224,50 @@ def _apply_calculated_values(payroll: Payroll, values: dict) -> None:
         setattr(payroll, field, value)
 
 
-class PayrollNotDeletableError(Exception):
-    """Only a DRAFT payroll can be deleted."""
-
-
 class PayrollService:
     """
-    Service that manages PJ payrolls.
+    Creates payrolls and drives their lifecycle, for ONE company.
 
-    Orchestrates creation, updates and the payroll lifecycle, wiring the Django
-    models to the domain calculation rules.
-
-    Following the Django-Styleguide: every business rule lives here, not in
-    Model.save().
+    Args:
+        company: the tenant (`users.Company`). Required: there is no unscoped
+            service. The API passes `request.user.company`; the seeder passes
+            the company it is seeding.
     """
+
+    def __init__(self, *, company):
+        if company is None:
+            raise TypeError("PayrollService needs the company it acts for")
+        self.company = company
+
+    # ── Scoped lookups ────────────────────────────────────────────────────
+
+    def _payrolls(self):
+        return Payroll.objects.filter(provider__company=self.company)
+
+    def _lock_payroll(self, payroll_id) -> Payroll:
+        """The company's payroll, row-locked for the current transaction."""
+        payroll = (
+            self._payrolls()
+            .select_for_update()
+            .select_related("provider__company")
+            .filter(pk=payroll_id)
+            .first()
+        )
+        if payroll is None:
+            raise PayrollNotFoundError(f"payroll {payroll_id}")
+        return payroll
+
+    def _provider(self, provider_id) -> Provider:
+        provider = (
+            Provider.objects.select_related("company__payroll_config")
+            .filter(pk=provider_id, company=self.company)
+            .first()
+        )
+        if provider is None:
+            raise ProviderNotFoundError(f"provider {provider_id}")
+        return provider
+
+    # ── Creation ──────────────────────────────────────────────────────────
 
     @transaction.atomic
     def create_payroll(
@@ -241,62 +286,31 @@ class PayrollService:
         notes: str = None,
     ) -> Payroll:
         """
-        Create a new payroll for a PJ provider.
-
-        Runs every calculation before persisting.
+        Create and calculate a payroll for one of the company's providers.
 
         Args:
-            provider_id: provider ID
-            reference_month: reference month (MM/YYYY)
-            overtime_hours_50: overtime hours at +50%
-            holiday_hours: hours worked on holidays
-            night_hours: hours eligible for the night-shift premium
-            late_minutes: late minutes
-            absence_days: absence days
-            absence_hours: absence hours (deprecated - use absence_days)
-            manual_discounts: manual discounts
-            advance_already_paid: advance already paid (when None, computed
-                automatically)
-            hired_date: hiring date (drives the proportional salary)
-            notes: free-form notes
-
-        Returns:
-            The created Payroll instance, with every amount computed
+            advance_already_paid: when None, derived from the provider's
+                advance percentage.
+            hired_date: drives the proportional salary.
+            (the others are the payroll's input fields)
 
         Raises:
-            Provider.DoesNotExist: when the provider does not exist
-            ValueError: when the input data is invalid
+            ProviderNotFoundError: the provider is not the company's.
+            PayrollAlreadyExistsError: the month already has a payroll.
+            InvalidPayrollInputError: inconsistent input values.
         """
-        provider = Provider.objects.select_related("company__payroll_config").get(
-            pk=provider_id
-        )
+        provider = self._provider(provider_id)
 
-        # Reject duplicates
         if Payroll.objects.filter(
             provider=provider, reference_month=reference_month
         ).exists():
-            raise ValueError(
-                f"A payroll already exists for {provider.name} in {reference_month}"
-            )
+            raise PayrollAlreadyExistsError(f"provider {provider.pk}, {reference_month}")
 
-        # Compute the advance
         if advance_already_paid is None:
-            if provider.advance_enabled:
-                advance_already_paid = (
-                    provider.monthly_value
-                    * provider.advance_percentage
-                    / Decimal("100")
-                ).quantize(Decimal("0.01"))
-            else:
-                advance_already_paid = Decimal("0.00")
-
+            advance_already_paid = _default_advance(provider)
         if advance_already_paid > provider.monthly_value:
-            raise ValueError(
-                f"The advance (R$ {advance_already_paid}) cannot be greater than "
-                f"the monthly value (R$ {provider.monthly_value})"
-            )
+            raise InvalidPayrollInputError("the advance exceeds the monthly value")
 
-        # Build the object without saving it
         payroll = Payroll(
             provider=provider,
             reference_month=reference_month,
@@ -313,17 +327,21 @@ class PayrollService:
             hired_date=hired_date,
             notes=notes,
         )
+        _apply_calculated_values(payroll, _calculate_payroll_values(payroll))
 
-        # Run every calculation and assign the results onto the object
-        values = _calculate_payroll_values(payroll)
-        _apply_calculated_values(payroll, values)
+        try:
+            # A savepoint, so a lost race on the unique key leaves the outer
+            # transaction usable.
+            with transaction.atomic():
+                payroll.save()
+        except IntegrityError as exc:
+            # Two concurrent requests passed the `exists()` check; the
+            # unique key (provider, reference_month) decided.
+            raise PayrollAlreadyExistsError(
+                f"provider {provider.pk}, {reference_month}"
+            ) from exc
 
-        # Persist
-        payroll.save()
-
-        # Create the itemised breakdown
         self._create_payroll_items(payroll)
-
         return payroll
 
     def _create_payroll_items(self, payroll: Payroll) -> None:
@@ -460,230 +478,111 @@ class PayrollService:
 
         PayrollItem.objects.bulk_create(items)
 
+    # ── Lifecycle ─────────────────────────────────────────────────────────
+
+    def _transition(self, payroll_id, action: str) -> Payroll:
+        payroll = self._lock_payroll(payroll_id)
+        payroll.status = payroll_status.next_status(payroll.status, action)
+        now = timezone.now()
+        if action == "close":
+            payroll.closed_at = now
+        elif action == "mark_paid":
+            payroll.paid_at = now
+        elif action == "reopen":
+            payroll.closed_at = None
+        payroll.save()
+        return payroll
+
     @transaction.atomic
     def close_payroll(self, payroll_id: int) -> Payroll:
-        """
-        Close the payroll (DRAFT -> CLOSED).
-
-        Args:
-            payroll_id: ID of the payroll to close
-
-        Returns:
-            The updated payroll
-
-        Raises:
-            Payroll.DoesNotExist: when the payroll does not exist
-            ValueError: when the payroll is already closed or paid
-        """
-        payroll = Payroll.objects.get(pk=payroll_id)
-
-        if payroll.status != PayrollStatus.DRAFT:
-            raise ValueError(
-                f"The payroll is already in status "
-                f"'{payroll.get_status_display()}'. Only draft payrolls can be "
-                f"closed."
-            )
-
-        payroll.status = PayrollStatus.CLOSED
-        payroll.closed_at = timezone.now()
-        payroll.save()
-
-        return payroll
+        """DRAFT -> CLOSED. Raises PayrollTransitionError otherwise."""
+        return self._transition(payroll_id, "close")
 
     @transaction.atomic
     def mark_as_paid(self, payroll_id: int) -> Payroll:
-        """
-        Mark the payroll as paid (CLOSED -> PAID).
-
-        Args:
-            payroll_id: payroll ID
-
-        Returns:
-            The updated payroll
-
-        Raises:
-            Payroll.DoesNotExist: when the payroll does not exist
-            ValueError: when the payroll is not closed
-        """
-        payroll = Payroll.objects.get(pk=payroll_id)
-
-        if payroll.status == PayrollStatus.PAID:
-            raise ValueError("The payroll is already marked as paid")
-
-        if payroll.status != PayrollStatus.CLOSED:
-            raise ValueError(
-                f"The payroll must be closed before it can be marked as paid. "
-                f"Current status: '{payroll.get_status_display()}'"
-            )
-
-        payroll.status = PayrollStatus.PAID
-        payroll.paid_at = timezone.now()
-        payroll.save()
-
-        return payroll
+        """CLOSED -> PAID. Raises PayrollTransitionError otherwise."""
+        return self._transition(payroll_id, "mark_paid")
 
     @transaction.atomic
     def reopen_payroll(self, payroll_id: int) -> Payroll:
-        """
-        Reopen a closed payroll (CLOSED -> DRAFT).
-
-        Args:
-            payroll_id: payroll ID
-
-        Returns:
-            The reopened payroll
-
-        Raises:
-            ValueError: when the payroll is already paid or already a draft
-        """
-        payroll = Payroll.objects.get(pk=payroll_id)
-
-        if payroll.status == PayrollStatus.PAID:
-            raise ValueError("Paid payrolls cannot be reopened")
-
-        if payroll.status == PayrollStatus.DRAFT:
-            raise ValueError("The payroll is already a draft")
-
-        payroll.status = PayrollStatus.DRAFT
-        payroll.closed_at = None
-        payroll.save()
-
-        return payroll
+        """CLOSED -> DRAFT. Raises PayrollTransitionError otherwise."""
+        return self._transition(payroll_id, "reopen")
 
     @transaction.atomic
-    @staticmethod
-    def delete_payroll(*, payroll: Payroll) -> None:
+    def delete_payroll(self, payroll_id: int) -> None:
         """
-        Delete a payroll. Only drafts can go: a closed or paid payroll is a
-        record of what was (or will be) paid.
+        Delete a draft. A closed or paid payroll is a record of what was (or
+        will be) paid, so it stays.
 
         Raises:
-            PayrollNotDeletableError: when the payroll is not a draft.
+            PayrollNotFoundError, PayrollNotDeletableError.
         """
-        if payroll.status != PayrollStatus.DRAFT:
-            raise PayrollNotDeletableError(payroll.status)
+        payroll = self._lock_payroll(payroll_id)
+        payroll_status.ensure_deletable(payroll.status)
         payroll.delete()
 
+    @transaction.atomic
     def recalculate_payroll(
         self, payroll_id: int, sync_provider_data: bool = False, **updates
     ) -> Payroll:
         """
-        Recalculate the payroll with new values (only while it is a DRAFT).
+        Apply new input values to a draft and recalculate it.
 
         Args:
-            payroll_id: payroll ID
-            sync_provider_data: when True, refresh the base data (salary,
-                transport voucher) from the provider
-            **updates: fields to update (e.g. overtime_hours_50=10)
-
-        Returns:
-            The recalculated payroll
+            sync_provider_data: refresh salary, advance and voucher from the
+                provider before recalculating.
+            **updates: fields from `EDITABLE_FIELDS`.
 
         Raises:
-            Payroll.DoesNotExist: when the payroll does not exist
-            ValueError: when the payroll is not a draft
+            PayrollNotFoundError: not the company's payroll.
+            PayrollNotEditableError: the payroll is not a draft.
+            InvalidPayrollInputError: a field that cannot be edited.
+            ProviderNotFoundError: `provider_id` is not the company's.
+            PayrollAlreadyExistsError: that provider already has the month.
         """
-        payroll = (
-            Payroll.objects.select_for_update()
-            .select_related("provider__company")
-            .get(pk=payroll_id)
-        )
+        payroll = self._lock_payroll(payroll_id)
+        payroll_status.ensure_editable(payroll.status)
 
-        if payroll.status != PayrollStatus.DRAFT:
-            raise ValueError(
-                f"Only draft payrolls can be edited. "
-                f"Current status: '{payroll.get_status_display()}'"
-            )
-
-        allowed_fields = [
-            "overtime_hours_50",
-            "holiday_hours",
-            "night_hours",
-            "late_minutes",
-            "absence_days",
-            "absence_hours",
-            "manual_discounts",
-            "vt_discount",
-            "notes",
-            "provider_id",
-            "hired_date",
-        ]
+        unknown = set(updates) - EDITABLE_FIELDS
+        if unknown:
+            raise InvalidPayrollInputError(f"not editable: {sorted(unknown)}")
 
         if sync_provider_data:
-            # Refresh the base data from the provider
             provider = payroll.provider
             payroll.base_value = provider.monthly_value
-
-            # Recompute the advance when it is enabled
-            if provider.advance_enabled:
-                payroll.advance_value = (
-                    provider.monthly_value
-                    * provider.advance_percentage
-                    / Decimal("100")
-                ).quantize(Decimal("0.01"))
-            else:
-                payroll.advance_value = Decimal("0.00")
-
-            # Refresh the voucher defaults (a full refresh is assumed here).
-            # The voucher itself is computed dynamically in
-            # _calculate_payroll_values, straight from the provider; the
-            # vt_discount field is legacy, but we keep it in sync when used.
+            payroll.advance_value = _default_advance(provider)
+            # The voucher itself is computed from the provider in
+            # _calculate_payroll_values; vt_discount is legacy, kept in sync.
             payroll.vt_discount = provider.vt_fare
 
         for field, value in updates.items():
-            if field not in allowed_fields:
-                raise ValueError(f"Field '{field}' cannot be updated")
-
             if field == "provider_id":
-                # Reject a provider that already has a payroll this month
-                # (other than this very one)
-                if (
-                    Payroll.objects.filter(
-                        provider_id=value, reference_month=payroll.reference_month
-                    )
-                    .exclude(pk=payroll.id)
-                    .exists()
-                ):
-                    raise ValueError(
-                        f"The selected provider already has a payroll for "
-                        f"{payroll.reference_month}"
-                    )
+                self._switch_provider(payroll, value)
+            else:
+                setattr(payroll, field, value)
 
-                new_provider = Provider.objects.select_related(
-                    "company__payroll_config"
-                ).get(pk=value)
-
-                # The new provider must belong to the same company
-                if new_provider.company_id != payroll.provider.company_id:
-                    raise ValueError(
-                        "The new provider must belong to the same company."
-                    )
-
-                payroll.provider = new_provider
-                payroll.base_value = new_provider.monthly_value
-                if new_provider.advance_enabled:
-                    payroll.advance_value = (
-                        new_provider.monthly_value
-                        * new_provider.advance_percentage
-                        / Decimal("100")
-                    ).quantize(Decimal("0.01"))
-                else:
-                    payroll.advance_value = Decimal("0.00")
-                continue
-
-            setattr(payroll, field, value)
-
-        # Recalculate and apply
-        values = _calculate_payroll_values(payroll)
-        _apply_calculated_values(payroll, values)
-
+        _apply_calculated_values(payroll, _calculate_payroll_values(payroll))
         payroll.save()
 
-        # Rebuild the itemised breakdown
         PayrollItem.objects.filter(payroll=payroll).delete()
         self._create_payroll_items(payroll)
-
         return payroll
+
+    def _switch_provider(self, payroll: Payroll, provider_id) -> None:
+        if (
+            Payroll.objects.filter(
+                provider_id=provider_id, reference_month=payroll.reference_month
+            )
+            .exclude(pk=payroll.pk)
+            .exists()
+        ):
+            raise PayrollAlreadyExistsError(
+                f"provider {provider_id}, {payroll.reference_month}"
+            )
+        provider = self._provider(provider_id)
+        payroll.provider = provider
+        payroll.base_value = provider.monthly_value
+        payroll.advance_value = _default_advance(provider)
 
     def get_payroll_details(self, payroll_id: int) -> Dict:
         """
@@ -696,9 +595,11 @@ class PayrollService:
             Dict holding every payroll field and its items
 
         Raises:
-            Payroll.DoesNotExist: when the payroll does not exist
+            PayrollNotFoundError: not the company's payroll.
         """
-        payroll = Payroll.objects.select_related("provider").get(pk=payroll_id)
+        payroll = self._payrolls().select_related("provider").filter(pk=payroll_id).first()
+        if payroll is None:
+            raise PayrollNotFoundError(f"payroll {payroll_id}")
         items = PayrollItem.objects.filter(payroll=payroll).order_by(
             "type", "description"
         )

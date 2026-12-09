@@ -18,10 +18,16 @@ contract to parse:
 import logging
 
 from rest_framework import status
-from rest_framework.exceptions import APIException
+from rest_framework.exceptions import (
+    APIException,
+    NotFound,
+    PermissionDenied,
+    ValidationError,
+)
 from rest_framework.response import Response
 from rest_framework.views import exception_handler as drf_exception_handler
 
+from core.errors import DomainError, ErrorKind
 from core.messages import ErrorMessages
 
 logger = logging.getLogger(__name__)
@@ -76,7 +82,23 @@ def _normalize_detail(data):
     return message, field_errors
 
 
+def _to_api_exception(exc: DomainError) -> APIException:
+    """Translate a business-rule violation into the matching DRF exception."""
+    if exc.field:
+        return ValidationError({exc.field: [exc.message_key]})
+    return {
+        ErrorKind.FORBIDDEN: PermissionDenied,
+        ErrorKind.NOT_FOUND: NotFound,
+        ErrorKind.CONFLICT: ConflictError,
+    }.get(exc.kind, ValidationError)(exc.message_key)
+
+
 def custom_exception_handler(exc, context):
+    if isinstance(exc, DomainError):
+        # The free text is for operators; the client only sees the key.
+        logger.info("Domain rule refused the request: %s (%s)", type(exc).__name__, exc)
+        exc = _to_api_exception(exc)
+
     response = drf_exception_handler(exc, context)
 
     if response is None:

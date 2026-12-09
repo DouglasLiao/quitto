@@ -45,7 +45,7 @@ def test_payroll_stats_uses_single_query_and_returns_exact_counts(
     admin_client, company, django_assert_num_queries
 ):
     provider = ProviderFactory(company=company, monthly_value=Decimal("4000.00"))
-    service = PayrollService()
+    service = PayrollService(company=provider.company)
     service.create_payroll(provider_id=provider.id, reference_month="01/2026")
     closed = service.create_payroll(provider_id=provider.id, reference_month="02/2026")
     service.close_payroll(closed.id)
@@ -64,7 +64,7 @@ def test_dashboard_overview_query_count_and_contract(
     admin_client, company, django_assert_num_queries
 ):
     provider = ProviderFactory(company=company, monthly_value=Decimal("5000.00"))
-    service = PayrollService()
+    service = PayrollService(company=provider.company)
     service.create_payroll(provider_id=provider.id, reference_month="01/2026")
     paid = service.create_payroll(provider_id=provider.id, reference_month="02/2026")
     service.close_payroll(paid.id)

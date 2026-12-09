@@ -15,6 +15,7 @@ from typing import Optional
 
 from django.db.models import Count, Q, QuerySet, Sum
 
+from site_manage.domain import dashboard
 from site_manage.infrastructure.models import (
     Payment,
     Payroll,
@@ -82,37 +83,15 @@ def payroll_get_by_id(*, payroll_id: int, user: User) -> Optional[Payroll]:
     )
 
 
-def payroll_filter(
-    *,
-    user: User,
-    reference_month: Optional[str] = None,
-    provider_id: Optional[int] = None,
-    status: Optional[str] = None,
-) -> QuerySet:
-    """
-    Filter payrolls with optional parameters.
-
-    Args:
-        user: the authenticated user (sets the base scope)
-        reference_month: filter by month (MM/YYYY)
-        provider_id: filter by provider
-        status: filter by status (DRAFT, CLOSED, PAID)
-
-    Returns:
-        The filtered QuerySet
-    """
-    qs = payroll_list_for_user(user=user)
-
-    if reference_month:
-        qs = qs.filter(reference_month=reference_month)
-
-    if provider_id:
-        qs = qs.filter(provider_id=provider_id)
-
-    if status:
-        qs = qs.filter(status=status)
-
-    return qs.order_by("-created_at")
+def payroll_list_for_month(*, company_id: int, reference_month: str) -> list[Payroll]:
+    """The company's payrolls of one month, by provider name (monthly report)."""
+    return list(
+        Payroll.objects.filter(
+            provider__company_id=company_id, reference_month=reference_month
+        )
+        .select_related("provider")
+        .order_by("provider__name")
+    )
 
 
 def payroll_list_filtered(
@@ -217,8 +196,9 @@ def dashboard_overview_for_company(
     *, company_id: int, months_in_range: Optional[list[str]] = None
 ) -> dict:
     """
-    Compute full dashboard overview (stats, monthly aggregation, trends, and
-    recent payrolls) for a company.
+    Full dashboard overview (stats, monthly aggregation, trends, and recent
+    payrolls) for a company. This function only queries: the aggregation shape
+    and the trend arithmetic live in `site_manage.domain.dashboard`.
     """
     stats = dashboard_stats_for_company(company_id=company_id)
 
@@ -234,69 +214,7 @@ def dashboard_overview_for_company(
         .order_by("reference_month", "status")
     )
 
-    monthly_data: dict = {}
-    for item in monthly_aggregated:
-        month = item["reference_month"]
-        item_status = item["status"].lower()
-
-        if month not in monthly_data:
-            monthly_data[month] = {
-                "draft": {"count": 0, "value": 0},
-                "closed": {"count": 0, "value": 0},
-                "paid": {"count": 0, "value": 0},
-                "total_count": 0,
-                "total_value": 0,
-                "avg_value": 0,
-            }
-
-        monthly_data[month][item_status] = {
-            "count": item["count"],
-            "value": float(item["total_value"] or Decimal("0")),
-        }
-        monthly_data[month]["total_count"] += item["count"]
-        monthly_data[month]["total_value"] += float(
-            item["total_value"] or Decimal("0")
-        )
-
-    for month in monthly_data:
-        count = monthly_data[month]["total_count"]
-        if count > 0:
-            monthly_data[month]["avg_value"] = (
-                monthly_data[month]["total_value"] / count
-            )
-
-    trends: dict = {
-        "monthly_growth_percentage": 0,
-        "period_vs_previous": {
-            "payrolls_change": 0,
-            "value_change": 0,
-        },
-    }
-    sorted_months = sorted(
-        monthly_data.keys(), key=lambda x: (x.split("/")[1], x.split("/")[0])
-    )
-    if len(sorted_months) >= 2:
-        last_month = sorted_months[-1]
-        prev_month = sorted_months[-2]
-        last_total = sum(
-            monthly_data[last_month][s]["value"] for s in ["draft", "closed", "paid"]
-        )
-        prev_total = sum(
-            monthly_data[prev_month][s]["value"] for s in ["draft", "closed", "paid"]
-        )
-        last_count = monthly_data[last_month]["total_count"]
-        prev_count = monthly_data[prev_month]["total_count"]
-        if prev_total > 0:
-            trends["monthly_growth_percentage"] = (
-                (last_total - prev_total) / prev_total
-            ) * 100
-            trends["period_vs_previous"]["value_change"] = (
-                (last_total - prev_total) / prev_total
-            ) * 100
-        if prev_count > 0:
-            trends["period_vs_previous"]["payrolls_change"] = (
-                (last_count - prev_count) / prev_count
-            ) * 100
+    monthly_data = dashboard.monthly_aggregation(monthly_aggregated)
 
     recent_payrolls = company_payrolls.select_related("provider").order_by(
         "-created_at"
@@ -305,7 +223,7 @@ def dashboard_overview_for_company(
     return {
         "stats": stats,
         "monthly_aggregation": monthly_data,
-        "trends": trends,
+        "trends": dashboard.trends(monthly_data),
         "recent_payrolls": recent_payrolls,
     }
 

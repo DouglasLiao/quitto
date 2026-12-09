@@ -105,7 +105,7 @@ Set-Location D:\Documentos\Estudos\quitto\payroll-frontend   # PowerShell
 ```
 
 CI runs on Linux and is unaffected. This caused a misdiagnosis during the audit
-— see F-01 in [`docs/audit/FRONTEND_AUDIT.md`](../docs/audit/FRONTEND_AUDIT.md).
+(finding F-01 of the 2026-12 frontend audit).
 
 ### Tests Requiring the Full Stack
 

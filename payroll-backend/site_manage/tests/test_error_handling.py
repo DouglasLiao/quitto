@@ -12,10 +12,10 @@ ourselves) are still returned, and they are now logged. Any other exception
 propagates to `core.exceptions.custom_exception_handler`, which logs it with
 `exc_info` and returns the standard envelope with no internal detail.
 
-The HTTP status codes were **preserved** on purpose: these views return 500
-today and keep returning 500. Switching to 400 (the correct status for an
-invalid client payload) changes the API contract and is task T-12, which
-depends on explicit approval.
+Status codes: an unexpected failure is still a 500 with the clean envelope.
+A refused report (a malformed month, or one that has not ended) used to be a
+500 as well; since ADR 0017 it is `ReportUnavailableError`, a client error
+answered with 400 and the same `error.report_generation_failed` key.
 """
 
 from decimal import Decimal
@@ -25,7 +25,7 @@ from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from site_manage.application.commands import excel_service, report_service
+from site_manage.application.reports import excel_service, report_service
 from site_manage.application.commands.payroll_service import PayrollService
 from testing.factories import (
     CompanyFactory,
@@ -62,7 +62,7 @@ def client_admin(customer_admin):
 @pytest.fixture
 def payroll(company):
     provider = ProviderFactory(company=company, monthly_value=Decimal("5000.00"))
-    return PayrollService().create_payroll(
+    return PayrollService(company=company).create_payroll(
         provider_id=provider.id, reference_month="01/2026"
     )
 
@@ -159,16 +159,13 @@ def test_monthly_report_does_not_leak_unexpected_exception_detail(
     _assert_envelope_does_not_leak(response)
 
 
-def test_monthly_report_still_returns_the_domain_message(client_admin):
-    """
-    A domain error (a `ValueError` from ReportService) still reaches the
-    client: the message is ours, not internal detail. Status 500 preserved.
-    """
+def test_monthly_report_malformed_month_is_a_400_with_the_domain_key(client_admin):
+    """A refused report is the client's error (ADR 0017): 400, our key."""
     response = client_admin.get(
         reverse("payroll-monthly-report"), {"reference_month": "invalid-month"}
     )
 
-    assert response.status_code == 500
+    assert response.status_code == 400
     assert response.data["error"]["message"] == "error.report_generation_failed"
 
 
@@ -180,7 +177,7 @@ def test_monthly_report_rejects_a_month_that_has_not_ended(
         reverse("payroll-monthly-report"), {"reference_month": current_month}
     )
 
-    assert response.status_code == 500
+    assert response.status_code == 400
     assert response.data["error"]["message"] == "error.report_generation_failed"
 
 

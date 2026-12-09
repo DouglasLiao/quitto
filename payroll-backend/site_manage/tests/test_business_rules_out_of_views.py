@@ -195,7 +195,7 @@ def test_provider_list_filters(company, admin_client):
 def test_payroll_list_filters_and_ordering(company, admin_client):
     ana = ProviderFactory(company=company, name="Ana")
     bia = ProviderFactory(company=company, name="Bia")
-    service = PayrollService()
+    service = PayrollService(company=company)
     p1 = service.create_payroll(provider_id=bia.id, reference_month="12/2025")
     p2 = service.create_payroll(provider_id=ana.id, reference_month="02/2026")
     p3 = service.create_payroll(provider_id=bia.id, reference_month="02/2026")
@@ -215,7 +215,7 @@ def test_payroll_list_filters_and_ordering(company, admin_client):
 
 
 def test_delete_draft_payroll_is_204(company, admin_client):
-    payroll = PayrollService().create_payroll(
+    payroll = PayrollService(company=company).create_payroll(
         provider_id=ProviderFactory(company=company).id, reference_month="01/2026"
     )
 
@@ -226,7 +226,7 @@ def test_delete_draft_payroll_is_204(company, admin_client):
 
 
 def test_delete_closed_payroll_is_409(company, admin_client):
-    service = PayrollService()
+    service = PayrollService(company=company)
     payroll = service.create_payroll(
         provider_id=ProviderFactory(company=company).id, reference_month="01/2026"
     )
@@ -241,8 +241,9 @@ def test_delete_closed_payroll_is_409(company, admin_client):
 
 
 def test_delete_payroll_of_another_company_is_404(admin_client):
-    payroll = PayrollService().create_payroll(
-        provider_id=ProviderFactory(company=CompanyFactory()).id,
+    foreign = ProviderFactory(company=CompanyFactory())
+    payroll = PayrollService(company=foreign.company).create_payroll(
+        provider_id=foreign.id,
         reference_month="01/2026",
     )
 
@@ -253,7 +254,7 @@ def test_delete_payroll_of_another_company_is_404(admin_client):
 
 
 def test_update_payroll_returns_the_recalculated_detail(company, admin_client):
-    payroll = PayrollService().create_payroll(
+    payroll = PayrollService(company=company).create_payroll(
         provider_id=ProviderFactory(company=company).id, reference_month="01/2026"
     )
 
@@ -320,7 +321,7 @@ def test_custom_template_can_be_updated_and_deleted(super_client, custom_templat
 
 def test_dashboard_custom_range_selects_the_months_inside_it(company, admin_client):
     provider = ProviderFactory(company=company)
-    service = PayrollService()
+    service = PayrollService(company=company)
     for month in ("12/2025", "01/2026", "03/2026"):
         service.create_payroll(provider_id=provider.id, reference_month=month)
 
@@ -358,7 +359,9 @@ def test_integration_helpers(company):
 
 def test_dashboard_period_all_has_no_month_filter(company, admin_client):
     provider = ProviderFactory(company=company)
-    PayrollService().create_payroll(provider_id=provider.id, reference_month="01/2019")
+    PayrollService(company=company).create_payroll(
+        provider_id=provider.id, reference_month="01/2019"
+    )
 
     res = admin_client.get(reverse("dashboard"), {"period": "all"})
 

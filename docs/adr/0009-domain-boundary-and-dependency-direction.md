@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-09
-- **Tasks:** T-07, T-10 and T-11 of [`REFACTORING_PLAN.md`](../../REFACTORING_PLAN.md)
+- **Tasks:** T-07, T-10 and T-11 of the refactoring plan (removed; see git history)
 
 ## Context
 

@@ -1,10 +1,9 @@
 # Architecture — Quitto (PJ Payroll)
 
-This document is the architectural overview of the **Quitto** monorepo. For the
-feature map and the business flows, see
-[`FLOW_AND_FEATURES.md`](FLOW_AND_FEATURES.md) and [`README.md`](README.md). For
-the decisions that led to this structure, see the
-[ADRs](docs/adr/README.md).
+How the **Quitto** monorepo is structured and which rules the code follows.
+What the product does is in [`README.md`](README.md); why each rule exists is
+in the [ADRs](docs/adr/README.md); what is still open is in
+[`docs/BACKLOG.md`](docs/BACKLOG.md).
 
 ## Monorepo overview
 
@@ -20,13 +19,14 @@ quitto/
 ├── .agents/                  # AI agent instructions (Gemini, Claude, OpenAI)
 ├── docker-compose.yml        # Service orchestration
 ├── Makefile
-└── docs/adr/                 # Architecture Decision Records
+└── docs/                     # ADRs, API, development, database, backlog
 ```
 
 ## Backend (`payroll-backend`)
 
 Django REST Framework organized by app. Apps with meaningful business rules are
-layered (Clean Architecture / DDD + CQRS); trivial apps stay flat.
+layered (Clean Architecture, with commands and queries kept apart; see
+"What this architecture is not" below); trivial apps stay flat.
 
 Apps: `users`, `site_manage`, `app_emails`, `core` (project configuration) and
 `utils` (shared helpers).
@@ -42,36 +42,45 @@ site_manage/                     # layered app (the complete example)
 │   ├── views.py
 │   ├── serializers.py
 │   └── urls.py
-├── application/                 # orchestration (CQRS)
-│   ├── commands/                # writes: payroll/report/csv/excel/email services
-│   └── queries/                 # reads: selectors.py
-├── domain/                      # pure logic — ONLY when it exists (ADR 0001)
-│   └── payroll_calculator.py
+├── application/                 # orchestration
+│   ├── commands/                # writes: payroll, provider, payroll-config services
+│   ├── queries/                 # reads: selectors.py (never write)
+│   └── reports/                 # exports: CSV, Excel, monthly report, report e-mail
+├── domain/                      # pure logic, no ORM (ADR 0001)
+│   ├── payroll_calculator.py    # the calculation engine
+│   ├── payroll_status.py        # the payroll state machine
+│   ├── dashboard.py  periods.py
+│   └── exceptions.py            # DomainError hierarchy (ADR 0017)
 ├── infrastructure/              # technical detail (ADR 0005)
 │   ├── models.py                # the real ORM models
-│   ├── authentication.py        # JWTCookieAuthentication
-│   └── pagination.py
+│   └── authentication.py        # JWTCookieAuthentication
+├── integration.py               # facade used by users/api (ADR 0016)
 ├── management/commands/
 │   └── populate_db.py           # the single seeder (ADR 0004)
 ├── migrations/
 └── tests/                       # test package (ADR 0003)
 
-users/                           # layered app, WITHOUT domain/ (no domain logic)
+users/                           # layered app
 ├── models.py                    # re-export shim (ADR 0002)
-├── api/            (views, serializers, urls)
-├── application/    (commands/, queries/)
-├── infrastructure/ (models.py, permissions.py — role-based DRF permissions, next to UserRole)
+├── api/            (views, serializers, urls, auth_cookies)
+├── application/    (commands/, queries/, exceptions.py)
+├── domain/         (subscription.py)
+├── infrastructure/ (models.py, permissions.py: role-based DRF permissions, next to UserRole)
+├── integration.py
 └── tests/
 
 app_emails/                      # trivial app: stays FLAT (ADR 0001)
 ├── models.py  services.py  views.py  admin.py  tests.py  migrations/
 
 utils/                           # shared helper package (not a layered app)
-└── redis_publisher.py
+├── redis_publisher.py           # fire-and-forget Redis pub/sub (ADR 0007)
+└── token_crypto.py              # Fernet for the reset token
 
 core/                            # Django project configuration
 ├── settings/                # Split by env: __init__, base, development, production, test
+├── errors.py                # DomainError base + ErrorKind (ADR 0017)
 ├── exceptions.py            # Unified error envelope (ADR 0010)
+├── pagination.py            # DEFAULT_PAGINATION_CLASS
 ├── openapi.py               # schema-only helpers for @extend_schema (ADR 0015)
 ├── messages.py              # error.* and success.* i18n message keys
 ├── health.py                # GET /health/ for container healthchecks (ADR 0014)
@@ -82,7 +91,7 @@ core/                            # Django project configuration
 ### Backend conventions
 
 - **Layers (apps with business rules):** `api/` (HTTP) → `application/`
-  (`commands/` writes, `queries/` reads — CQRS) → `domain/` (pure business
+  (`commands/` writes, `queries/` reads) → `domain/` (pure business
   logic, only when it exists) → `infrastructure/` (ORM + cross-cutting
   concerns).
 - **`domain/` is conditional:** it exists only where there is real domain logic,
@@ -93,9 +102,9 @@ core/                            # Django project configuration
 - **Trivial apps stay flat** by explicit decision (`app_emails`) — layering an
   almost empty app would be over-engineering (ADR 0001).
 - **`utils/`** is a shared helper package, not a layered app.
-- **Cross-cutting concerns** (auth, pagination, permissions) live in
-  `infrastructure/`; the dotted paths in `core/settings/` point there
-  (ADR 0005). Role-based permissions belong to `users`, which owns `UserRole`
+- **Cross-cutting concerns** (auth, permissions) live in `infrastructure/`,
+  pagination in `core/pagination.py`; the dotted paths in `core/settings/`
+  point there (ADR 0005). Role-based permissions belong to `users`, which owns `UserRole`
   (ADR 0009, follow-up).
 - **Role checks:** `permission_classes` is the guard. An inline
   `request.user.role` check is only for what the class cannot express: a
@@ -128,11 +137,27 @@ core/                            # Django project configuration
   are selector parameters (`provider_list_filtered`, `payroll_list_filtered`),
   never `.filter()` in `get_queryset()` (ADR 0016).
 - **Views hold no business rules.** A view parses input, calls a selector or a
-  command, maps domain exceptions to HTTP errors (e.g.
-  `PayrollNotDeletableError` → 409 `ConflictError`) and serializes the result.
+  command and serializes the result; domain exceptions reach the central
+  exception handler untouched.
   Writes, deletes, transactions and rules live in `application/commands/`.
   Plain CRUD with no rule may still go through the generic `perform_*` and the
   `ModelSerializer` (ADR 0016).
+- **Business-rule violations are `DomainError`s** (`core/errors.py`), one
+  hierarchy per domain (`site_manage/domain/exceptions.py`,
+  `users/application/exceptions.py`). Each declares its kind and message key;
+  `core.exceptions.custom_exception_handler` maps it to HTTP. Views do not
+  `try/except` to translate errors, and never catch `ValueError`/`Exception`
+  (AST guard). The exception text is for logs only (ADR 0017).
+- **Commands enforce the tenant.** `PayrollService(company=...)` is mandatory;
+  every lookup is scoped to the company and writes lock the row they check
+  (`select_for_update` in the same transaction). The payroll lifecycle is the
+  state machine in `site_manage/domain/payroll_status.py` (ADR 0017).
+- **`application/` has three parts:** `commands/` (writes), `queries/`
+  (selectors) and `reports/` (exports: CSV, Excel, monthly report, report
+  e-mail). Pagination is cross-cutting and lives in `core/pagination.py`.
+- **Logs carry ids, never personal data** (e-mail, username, CNPJ, names),
+  with `%`-style lazy formatting (ADR 0017).
+- **No `Any`.** Untyped dicts get a `TypedDict` (ADR 0017).
 - **Serializers never query.** Counters come from selector annotations;
   derived values come from `domain/` functions (ADR 0016).
 - **API views are class-based** (generics for CRUD, `APIView` for actions).
@@ -156,7 +181,7 @@ core/                            # Django project configuration
   serializer validation (400 with an `error.*` key instead of a 500).
   `Payroll.net_value` is deliberately unconstrained (ADR 0013, N-7).
 - **Export currency formatting** goes through
-  `site_manage/application/commands/_formatting.format_brl` (CSV, Excel,
+  `site_manage/application/reports/_formatting.format_brl` (CSV, Excel,
   monthly report).
 - **Images:** the `dev`/`test` Dockerfile targets are for local work and CI.
   `prod` is a multi-stage gunicorn image with static files collected at build
@@ -207,91 +232,34 @@ src/
   formerly named `usePayrollCalculations` was renamed to `calculatePayroll` in
   `features/payroll/calculations/payrollCalculations.ts` (ADR 0006).
 
-## Architectural decisions (ADRs)
+## What this architecture is not
 
-The decisions that shaped this structure live in
-[`docs/adr/`](docs/adr/README.md):
+The folder names say `commands/` and `queries/`, and an event goes to Redis.
+That is **not** CQRS or Event Sourcing in the full sense, and nothing here
+should be read as if it were:
 
-- 0001 — Backend layered structure
-- 0002 — `models.py` as a re-export shim
-- 0003 — Test organization
-- 0004 — A single seeder via management command
-- 0005 — Cross-cutting concerns in `infrastructure/`
-- 0006 — Feature-first frontend
-- 0007 — Encrypted reset token for the e-mail worker
-- 0008 — Chronological ordering via a derived field
-- 0009 — Domain boundary between `users` and `site_manage`, and the direction of
-  the dependency
-- 0010 — Unified error envelope, message keys and DRF generics
-- 0011 — Split settings package and i18n contract
-- 0012 — Query optimization, selector aggregation and DB invariants
-- 0013 — DB invariants validated at the API; the net value stays unconstrained
-- 0014 — Production image (multi-stage, gunicorn) and container health
-- 0015 — Class-based views only, reads through selectors, tested OpenAPI schema
-- 0016 — Business rules out of the API layer; integration modules are facades
+- **Commands and queries are split in code only.** Both use the same Django
+  models and the same PostgreSQL database. There are no read models,
+  projections or separate read store; commands return entities.
+- **State is stored, not events.** Rows are updated in place; `updated_at` is
+  the only trace of a change. There is no event store, replay or audit history
+  of payroll transitions.
+- **Redis is a fire-and-forget pub/sub, not an event bus.** One event exists
+  (`user.password_reset_requested`), published right after the token row is
+  saved, with no outbox, retry or persistence; a failed publish is only
+  logged. No consumer lives in this repository
+  (`docs/BACKLOG.md`, C4).
+- **There is no non-relational store.** PostgreSQL is the only database;
+  Redis holds nothing durable.
 
-## Known issues / follow-ups
+For the current scale this is the right trade-off: a single relational
+database keeps every write transactional and every read consistent. If the
+need appears, the next steps are, in order: an append-only history table for
+payroll transitions (audit), a transactional outbox for the events, and only
+then dedicated read models.
 
-Known problems surfaced during the structural refactor. All of them are already
-**resolved** in the security follow-ups; the record is kept for history.
+## Decisions and open items
 
-- **Orphaned `site_manage/infrastructure/signals.py`.** ✅ Resolved: the
-  `update_draft_payrolls_on_provider_change` receiver was never registered in
-  `AppConfig.ready()`. The dead code was removed (ADR 0005, follow-up note);
-  recalculation stays explicit, through the endpoint.
-- **`tests/test_config_integration.py::test_get_configuration` (`4 != 1`).**
-  ✅ Resolved: the endpoint's response is **paginated** (`{count, next,
-  previous, results}` = 4 keys), and the test read `len(response.data)` over the
-  envelope instead of `results`. The selector
-  `payroll_config_list(company_id=...)` always filtered correctly; the fix was
-  in the test.
-- **Reset token vs. the e-mail worker.** ✅ Resolved: see ADR 0007 — the raw
-  token is encrypted (Fernet) and only the ciphertext travels in the Redis
-  event; the database still stores only the hash.
-- **Receipts for SUPER_ADMIN.** ✅ Decided: deny-by-default (a SUPER_ADMIN with
-  no company gets a 404), locked by a regression test.
-
-### Surfaced in the F1–F3 refactor (2026-12-09)
-
-Resolved:
-
-- **The dev stack would not start.** ✅ `docker-compose.yml` did not pass
-  `SECRET_KEY`; it now fails with an actionable message when it is missing, and
-  `DEBUG` has a development default (with `DEBUG=0` the settings required
-  `ALLOWED_HOSTS` and turned on `SECURE_SSL_REDIRECT`, which made the HTTP
-  gateway unusable).
-- **Payroll listings out of order at a year boundary.** ✅ ADR 0008.
-- **A `GET` that wrote to the database.** ✅ ADR 0009.
-- **Exception text leaking in 500 responses.** ✅ The `except Exception` blocks
-  in the export/report/e-mail views were narrowed to the domain error; any other
-  exception propagates to `core.exceptions.custom_exception_handler`, which logs
-  it with `exc_info` and returns the standard envelope with no internal detail.
-- **Naive dates with `USE_TZ=True`.** ✅ See the conventions above.
-
-**Open, recorded in characterization tests and awaiting a business decision**
-(detail in [`TASK_TRACKER.md`](TASK_TRACKER.md), N-1 to N-6): the night-shift
-premium pays the whole hour at 1.2× instead of a 20% premium; the business-day
-proportionality for mid-month hiring diverges from the docstring and changes the
-transport voucher; a provider without a transport voucher still loses
-R$ 4.60/month; supplying a hiring date on a payroll whose advance is already
-paid returns a 500; and `POST /users/payroll-configs/` is unreachable by
-construction.
-
-### Surfaced in the F6 cleanup (2026-12-09)
-
-Resolved:
-
-- **Unvalidated database constraints.** The constraints from migration 0009 had
-  turned input mistakes into 500s and made a reachable payroll (net value below
-  zero) impossible to create. Serializer validation was added, and the
-  `net_value` constraint was withdrawn in 0010 (ADR 0013).
-- **No production server.** The `prod` image, `/health/`, the compose
-  healthchecks and nginx by service name are covered in ADR 0014.
-- **A permission shim that hid a cross-app import.** Covered in the ADR 0009
-  follow-up.
-
-**Open:** N-7 (what to do when the discounts exceed the earnings) needs a
-business decision. Serving `/static/` in production needs a reverse proxy, which
-the repository does not have yet. ~~`check --deploy` still reports 78 OpenAPI
-schema warnings~~: resolved by ADR 0015 (0 schema warnings; `check --deploy` is
-down to 2 issues, both expected).
+- Why each rule exists: [`docs/adr/`](docs/adr/README.md) (0001–0017).
+- What is still open, including the business-rule divergences locked by
+  tests: [`docs/BACKLOG.md`](docs/BACKLOG.md).

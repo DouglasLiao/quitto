@@ -24,7 +24,6 @@ from rest_framework.exceptions import (
     PermissionDenied,
     ValidationError,
 )
-from core.exceptions import ConflictError
 from core.messages import ErrorMessages, SuccessMessages
 from core.openapi import file_response, message_response, object_response
 
@@ -38,21 +37,14 @@ from site_manage.api.serializers import (
     PayrollUpdateSerializer,
     ProviderSerializer,
 )
-from site_manage.application.commands.email_service import EmailService
-from site_manage.application.commands.excel_service import ExcelService
+from site_manage.application.reports.email_service import EmailService
+from site_manage.application.reports.excel_service import ExcelService
 from site_manage.application.commands.payroll_config_service import (
-    DefaultTemplateImmutableError,
     PayrollConfigService,
 )
-from site_manage.application.commands.payroll_service import (
-    PayrollNotDeletableError,
-    PayrollService,
-)
-from site_manage.application.commands.provider_service import (
-    ProviderLimitReachedError,
-    ProviderService,
-)
-from site_manage.application.commands.report_service import ReportService
+from site_manage.application.commands.payroll_service import PayrollService
+from site_manage.application.commands.provider_service import ProviderService
+from site_manage.application.reports.report_service import ReportService
 from site_manage.application.queries.selectors import (
     dashboard_overview_for_company,
     math_template_get_by_id,
@@ -68,11 +60,10 @@ from site_manage.application.queries.selectors import (
 )
 from site_manage.domain.periods import (
     DEFAULT_PERIOD,
-    InvalidPeriodDate,
     reference_months_between,
     resolve_period,
 )
-from site_manage.infrastructure.pagination import CustomPageNumberPagination
+from core.pagination import CustomPageNumberPagination
 from users.infrastructure.permissions import (
     IsCustomerAdminOrReadOnly,
     IsSuperAdmin,
@@ -113,14 +104,12 @@ class ProviderListCreateAPIView(generics.ListCreateAPIView):
     def perform_create(self, serializer):
         # Only a CUSTOMER_ADMIN reaches this point: IsCustomerAdminOrReadOnly
         # rejects every other role on POST. The provider joins the admin's
-        # company; the plan limit is the command's rule.
-        try:
-            serializer.instance = ProviderService.create_provider(
-                company=self.request.user.company,
-                data=serializer.validated_data,
-            )
-        except ProviderLimitReachedError:
-            raise ValidationError(ErrorMessages.PROVIDER_LIMIT_REACHED)
+        # company; the plan limit is the command's rule (ProviderLimitReachedError,
+        # mapped centrally like every DomainError).
+        serializer.instance = ProviderService.create_provider(
+            company=self.request.user.company,
+            data=serializer.validated_data,
+        )
 
 
 class ProviderDetailAPIView(generics.RetrieveUpdateDestroyAPIView):
@@ -228,25 +217,24 @@ class PayrollDetailAPIView(generics.RetrieveUpdateDestroyAPIView):
             return PayrollUpdateSerializer
         return PayrollDetailSerializer
 
+    # A3: writes do not read the payroll here first. The command looks it up
+    # inside the company scope and locks the row in the same transaction as
+    # the status check and the write (404 / 409 come from its DomainErrors).
+
     def update(self, request, *args, **kwargs):
         partial = kwargs.pop("partial", False)
-        instance = self.get_object()
-        serializer = PayrollUpdateSerializer(
-            instance, data=request.data, partial=partial
-        )
+        serializer = PayrollUpdateSerializer(data=request.data, partial=partial)
         serializer.is_valid(raise_exception=True)
-        payroll = PayrollService().recalculate_payroll(
-            instance.id, **serializer.validated_data
+        payroll = PayrollService(company=request.user.company).recalculate_payroll(
+            self.kwargs["pk"], **serializer.validated_data
         )
         return Response(
             PayrollDetailSerializer(payroll).data, status=status.HTTP_200_OK
         )
 
-    def perform_destroy(self, instance):
-        try:
-            PayrollService.delete_payroll(payroll=instance)
-        except PayrollNotDeletableError:
-            raise ConflictError(ErrorMessages.PAYROLL_DELETE_ONLY_DRAFT)
+    def destroy(self, request, *args, **kwargs):
+        PayrollService(company=request.user.company).delete_payroll(self.kwargs["pk"])
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class PayrollCalculateAPIView(APIView):
@@ -270,8 +258,7 @@ class PayrollCalculateAPIView(APIView):
                 raise PermissionDenied(ErrorMessages.PAYROLL_CREATE_PROVIDER_FORBIDDEN)
             raise NotFound(ErrorMessages.PROVIDER_NOT_FOUND)
 
-        try:
-            payroll = PayrollService().create_payroll(
+        payroll = PayrollService(company=request.user.company).create_payroll(
                 provider_id=provider_id,
                 reference_month=serializer.validated_data["reference_month"],
                 overtime_hours_50=serializer.validated_data.get("overtime_hours_50", 0),
@@ -282,9 +269,7 @@ class PayrollCalculateAPIView(APIView):
                 absence_hours=serializer.validated_data.get("absence_hours", 0),
                 manual_discounts=serializer.validated_data.get("manual_discounts", 0),
                 notes=serializer.validated_data.get("notes", ""),
-            )
-        except ValueError:
-            raise ValidationError(ErrorMessages.PAYROLL_OPERATION_FAILED)
+        )
 
         return Response(
             PayrollDetailSerializer(payroll).data, status=status.HTTP_201_CREATED
@@ -301,17 +286,7 @@ class PayrollCloseAPIView(APIView):
 
     @extend_schema(request=None, responses=PayrollDetailSerializer, deprecated=True)
     def post(self, request, pk, *args, **kwargs):
-        payroll = payroll_get_by_id(payroll_id=pk, user=request.user)
-        if payroll is None:
-            raise NotFound(ErrorMessages.PAYROLL_NOT_FOUND)
-
-        if payroll.provider.company != request.user.company:
-            raise PermissionDenied(ErrorMessages.PERMISSION_DENIED)
-
-        try:
-            payroll = PayrollService().close_payroll(payroll_id=payroll.id)
-        except ValueError:
-            raise ValidationError(ErrorMessages.PAYROLL_OPERATION_FAILED)
+        payroll = PayrollService(company=request.user.company).close_payroll(pk)
 
         return Response(
             PayrollDetailSerializer(payroll).data, status=status.HTTP_200_OK
@@ -328,14 +303,7 @@ class PayrollMarkPaidAPIView(APIView):
 
     @extend_schema(request=None, responses=PayrollDetailSerializer, deprecated=True)
     def post(self, request, pk, *args, **kwargs):
-        payroll = payroll_get_by_id(payroll_id=pk, user=request.user)
-        if payroll is None:
-            raise NotFound(ErrorMessages.PAYROLL_NOT_FOUND)
-
-        try:
-            payroll = PayrollService().mark_as_paid(payroll_id=payroll.id)
-        except ValueError:
-            raise ValidationError(ErrorMessages.PAYROLL_OPERATION_FAILED)
+        payroll = PayrollService(company=request.user.company).mark_as_paid(pk)
 
         return Response(
             PayrollDetailSerializer(payroll).data, status=status.HTTP_200_OK
@@ -352,14 +320,7 @@ class PayrollReopenAPIView(APIView):
 
     @extend_schema(request=None, responses=PayrollDetailSerializer, deprecated=True)
     def post(self, request, pk, *args, **kwargs):
-        payroll = payroll_get_by_id(payroll_id=pk, user=request.user)
-        if payroll is None:
-            raise NotFound(ErrorMessages.PAYROLL_NOT_FOUND)
-
-        try:
-            payroll = PayrollService().reopen_payroll(payroll_id=payroll.id)
-        except ValueError:
-            raise ValidationError(ErrorMessages.PAYROLL_OPERATION_FAILED)
+        payroll = PayrollService(company=request.user.company).reopen_payroll(pk)
 
         return Response(
             PayrollDetailSerializer(payroll).data, status=status.HTTP_200_OK
@@ -395,17 +356,8 @@ class PayrollTransitionAPIView(APIView):
         if method_name is None:
             raise ValidationError(ErrorMessages.PAYROLL_INVALID_ACTION)
 
-        payroll = payroll_get_by_id(payroll_id=pk, user=request.user)
-        if payroll is None:
-            raise NotFound(ErrorMessages.PAYROLL_NOT_FOUND)
-
-        if payroll.provider.company != request.user.company:
-            raise PermissionDenied(ErrorMessages.PERMISSION_DENIED)
-
-        try:
-            payroll = getattr(PayrollService(), method_name)(payroll_id=payroll.id)
-        except ValueError:
-            raise ValidationError(ErrorMessages.PAYROLL_OPERATION_FAILED)
+        service = PayrollService(company=request.user.company)
+        payroll = getattr(service, method_name)(pk)
 
         return Response(
             PayrollDetailSerializer(payroll).data, status=status.HTTP_200_OK
@@ -425,20 +377,16 @@ class PayrollExportFileAPIView(APIView):
         payroll = payroll_get_by_id(payroll_id=pk, user=request.user)
         if payroll is None:
             raise NotFound(ErrorMessages.PAYROLL_NOT_FOUND)
-        try:
-            excel_service = ExcelService()
-            file_content = excel_service.generate_payroll_excel(payroll)
-            filename = excel_service.get_filename(payroll)
+        excel_service = ExcelService()
+        file_content = excel_service.generate_payroll_excel(payroll)
+        filename = excel_service.get_filename(payroll)
 
-            response = HttpResponse(
-                file_content.getvalue(),
-                content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            )
-            response["Content-Disposition"] = f'attachment; filename="{filename}"'
-            return response
-        except ValueError as e:
-            logger.warning("Domain failure exporting payroll %s: %s", pk, e)
-            raise APIException(ErrorMessages.REPORT_GENERATION_FAILED)
+        response = HttpResponse(
+            file_content.getvalue(),
+            content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+        response["Content-Disposition"] = f'attachment; filename="{filename}"'
+        return response
 
 
 class PayrollMonthlyReportAPIView(APIView):
@@ -462,24 +410,17 @@ class PayrollMonthlyReportAPIView(APIView):
         if request.user.role != UserRole.CUSTOMER_ADMIN:
             raise PermissionDenied(ErrorMessages.CUSTOMER_ADMIN_ONLY)
 
-        try:
-            file_content = ReportService().generate_monthly_summary(
-                company_id=request.user.company.id, reference_month=reference_month
-            )
-            filename = f"monthly_report_{reference_month.replace('/', '-')}.csv"
-            response = HttpResponse(
-                file_content.getvalue(), content_type="text/csv; charset=utf-8"
-            )
-            response["Content-Disposition"] = f'attachment; filename="{filename}"'
-            return response
-        except ValueError as e:
-            logger.warning(
-                "Monthly report refused (company=%s, month=%s): %s",
-                request.user.company_id,
-                reference_month,
-                e,
-            )
-            raise APIException(ErrorMessages.REPORT_GENERATION_FAILED)
+        # A month that is malformed or has not ended raises
+        # ReportUnavailableError (400 REPORT_GENERATION_FAILED).
+        file_content = ReportService().generate_monthly_summary(
+            company_id=request.user.company.id, reference_month=reference_month
+        )
+        filename = f"monthly_report_{reference_month.replace('/', '-')}.csv"
+        response = HttpResponse(
+            file_content.getvalue(), content_type="text/csv; charset=utf-8"
+        )
+        response["Content-Disposition"] = f'attachment; filename="{filename}"'
+        return response
 
 
 class PayrollEmailReportAPIView(APIView):
@@ -507,36 +448,25 @@ class PayrollEmailReportAPIView(APIView):
         if not reference_month or not email_address:
             raise ValidationError(ErrorMessages.REPORT_MONTH_AND_EMAIL_REQUIRED)
 
-        try:
-            file_content = ReportService().generate_monthly_summary(
-                company_id=request.user.company.id, reference_month=reference_month
-            )
-            filename = f"monthly_report_{reference_month.replace('/', '-')}.csv"
+        file_content = ReportService().generate_monthly_summary(
+            company_id=request.user.company.id, reference_month=reference_month
+        )
+        filename = f"monthly_report_{reference_month.replace('/', '-')}.csv"
 
-            success = EmailService().send_report_email(
-                recipient_email=email_address,
-                subject=f"Payroll Report - {reference_month}",
-                body="The report is attached.",
-                attachment_name=filename,
-                attachment_content=file_content.getvalue(),
-                content_type="text/csv",
-            )
-            if success:
-                return Response(
-                    {
-                        "message": SuccessMessages.REPORT_EMAIL_SENT,
-                        "email": email_address,
-                    }
-                )
+        sent = EmailService().send_report_email(
+            recipient_email=email_address,
+            subject=f"Payroll Report - {reference_month}",
+            body="The report is attached.",
+            attachment_name=filename,
+            attachment_content=file_content.getvalue(),
+            content_type="text/csv",
+        )
+        if not sent:
+            # The mail server failed: a server-side error, so 500.
             raise APIException(ErrorMessages.REPORT_EMAIL_FAILED)
-        except ValueError as e:
-            logger.warning(
-                "Report delivery refused (company=%s, month=%s): %s",
-                request.user.company_id,
-                reference_month,
-                e,
-            )
-            raise APIException(ErrorMessages.REPORT_GENERATION_FAILED)
+        return Response(
+            {"message": SuccessMessages.REPORT_EMAIL_SENT, "email": email_address}
+        )
 
 
 class PayrollStatsAPIView(APIView):
@@ -595,17 +525,15 @@ class DashboardView(APIView):
         if user.role != UserRole.CUSTOMER_ADMIN:
             raise PermissionDenied(ErrorMessages.DASHBOARD_ADMIN_ONLY)
 
-        try:
-            # T-09: `timezone.localdate()` honours the configured TIME_ZONE;
-            # `datetime.now()` used the process' local time instead.
-            start, end = resolve_period(
-                today=timezone.localdate(),
-                period=request.GET.get("period", DEFAULT_PERIOD),
-                start_date=request.GET.get("start_date"),
-                end_date=request.GET.get("end_date"),
-            )
-        except InvalidPeriodDate:
-            raise ValidationError(ErrorMessages.INVALID_DATE_FORMAT)
+        # T-09: `timezone.localdate()` honours the configured TIME_ZONE;
+        # `datetime.now()` used the process' local time instead. A malformed
+        # date raises InvalidPeriodDateError (400 INVALID_DATE_FORMAT).
+        start, end = resolve_period(
+            today=timezone.localdate(),
+            period=request.GET.get("period", DEFAULT_PERIOD),
+            start_date=request.GET.get("start_date"),
+            end_date=request.GET.get("end_date"),
+        )
         months_in_range = reference_months_between(start, end)
 
         overview = dashboard_overview_for_company(
@@ -699,18 +627,12 @@ class PayrollMathTemplateDetailAPIView(generics.RetrieveUpdateDestroyAPIView):
         return math_template_list()
 
     def perform_update(self, serializer):
-        try:
-            serializer.instance = PayrollConfigService.update_template(
-                template=serializer.instance, data=serializer.validated_data
-            )
-        except DefaultTemplateImmutableError:
-            raise PermissionDenied(ErrorMessages.TEMPLATE_DEFAULT_IMMUTABLE)
+        serializer.instance = PayrollConfigService.update_template(
+            template=serializer.instance, data=serializer.validated_data
+        )
 
     def perform_destroy(self, instance):
-        try:
-            PayrollConfigService.delete_template(template=instance)
-        except DefaultTemplateImmutableError:
-            raise PermissionDenied(ErrorMessages.TEMPLATE_DEFAULT_UNDELETABLE)
+        PayrollConfigService.delete_template(template=instance)
 
 
 class PayrollConfigurationListCreateAPIView(generics.ListCreateAPIView):

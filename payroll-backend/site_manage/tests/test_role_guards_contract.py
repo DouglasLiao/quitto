@@ -47,7 +47,7 @@ def company():
 @pytest.fixture
 def payroll(company):
     provider = ProviderFactory(company=company, monthly_value=Decimal("4000.00"))
-    return PayrollService().create_payroll(
+    return PayrollService(company=provider.company).create_payroll(
         provider_id=provider.id, reference_month="01/2025"
     )
 

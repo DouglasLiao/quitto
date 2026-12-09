@@ -14,16 +14,16 @@ import logging
 
 from django.db import transaction
 
+from site_manage.domain.exceptions import (
+    DefaultTemplateImmutableError,
+    DefaultTemplateUndeletableError,
+)
 from site_manage.infrastructure.models import (
     PayrollConfiguration,
     PayrollMathTemplate,
 )
 
 logger = logging.getLogger(__name__)
-
-
-class DefaultTemplateImmutableError(Exception):
-    """The system default template (`is_default=True`) is read-only."""
 
 
 class PayrollConfigService:
@@ -58,7 +58,7 @@ class PayrollConfigService:
             DefaultTemplateImmutableError: for the system default template.
         """
         if template.is_default:
-            raise DefaultTemplateImmutableError(template.name)
+            raise DefaultTemplateImmutableError(f"template {template.pk}")
         for field, value in data.items():
             setattr(template, field, value)
         template.save()
@@ -70,10 +70,10 @@ class PayrollConfigService:
         Delete a template.
 
         Raises:
-            DefaultTemplateImmutableError: for the system default template.
+            DefaultTemplateUndeletableError: for the system default template.
         """
         if template.is_default:
-            raise DefaultTemplateImmutableError(template.name)
+            raise DefaultTemplateUndeletableError(f"template {template.pk}")
         template.delete()
 
     @staticmethod
@@ -102,8 +102,5 @@ class PayrollConfigService:
         config.save()
 
         action = "created" if created else "updated"
-        logger.info(
-            f"[PayrollConfigService] Config {action} for {company.name} "
-            f"using template '{template.name}'"
-        )
+        logger.info("[PayrollConfigService] Config %s for company %s from template %s", action, company.pk, template.pk)
         return config

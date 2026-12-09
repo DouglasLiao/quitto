@@ -4,7 +4,7 @@
  * Previously, keys were string literals scattered across 21 distinct patterns,
  * with three naming conventions coexisting (`mathTemplates`, `payroll-detail`,
  * `providers`). This caused two real issues, documented in
- * docs/audit/FRONTEND_AUDIT.md:
+ * the 2026-12 frontend audit:
  *
  *  • F-11 — `['providers']` and `['providers-all']` were distinct resources in
  *    the cache. Invalidating one did not reach the other, and mutations in

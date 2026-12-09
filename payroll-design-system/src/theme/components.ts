@@ -8,7 +8,7 @@ import { indigo, radius, shadow, slate, transition } from '../tokens'
  * preserved without value changes — only switched to tokens instead of raw hex.
  *
  * New overrides cover the most-used components that were outside the theme
- * (F-04 in docs/audit/FRONTEND_AUDIT.md): TextField (65 usages), Alert (14),
+ * (finding F-04 of the 2026-12 frontend audit): TextField (65 usages), Alert (14),
  * Chip (11), Select (9), and Dialog (7). Without them, each screen repeated
  * border, radius, and density tweaks in `sx` — part of the project's 393 `sx`.
  */

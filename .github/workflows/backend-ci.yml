@@ -1,6 +1,6 @@
 name: Backend CI
 
-# Task T-04 of REFACTORING_PLAN: before this, nothing in the backend ran on PR.
+# Before this workflow, nothing in the backend ran on PR.
 #
 # Runs everything in containers using the SAME docker-compose.test.yml that
 # `make test-backend` uses locally — so "passed here" and "passed on my

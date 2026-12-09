@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (amends [0012](0012-query-optimization-and-database-invariants.md), decision 3)
 - **Date:** 2026-12-09
-- **Tasks:** T-21 of [`REFACTORING_PLAN.md`](../../REFACTORING_PLAN.md)
+- **Tasks:** T-21 of the refactoring plan (removed; see git history)
 
 ## Context
 

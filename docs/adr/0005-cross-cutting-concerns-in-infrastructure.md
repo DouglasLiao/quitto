@@ -1,6 +1,6 @@
 # 0005 — Cross-cutting concerns live in `infrastructure/`
 
-- **Status:** Accepted
+- **Status:** Accepted; pagination moved to `core/pagination.py` by [0017](0017-domain-errors-tenant-scoped-commands-and-session-hardening.md)
 - **Date:** 2026-12-07
 
 ## Context

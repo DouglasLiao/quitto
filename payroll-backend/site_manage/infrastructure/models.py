@@ -627,7 +627,7 @@ class Payroll(models.Model):
             models.Index(fields=["-reference_date", "provider"]),
         ]
         # `net_value` is deliberately NOT constrained: discounts can exceed
-        # earnings (finding N-7 in TASK_TRACKER.md), and what to do then is a
+        # earnings (finding N-7 in docs/BACKLOG.md), and what to do then is a
         # business decision. See migration 0010.
         constraints = [
             models.CheckConstraint(

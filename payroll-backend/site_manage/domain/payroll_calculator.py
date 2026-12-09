@@ -15,9 +15,11 @@ import calendar
 from calendar import monthrange
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Dict
+from typing import Dict, TypedDict
 
 from workalendar.america import Brazil
+
+from site_manage.domain.exceptions import InvalidPayrollInputError
 
 # ==============================================================================
 # DEFAULT CONSTANTS (legacy / fallbacks)
@@ -63,7 +65,7 @@ def reference_month_to_date(reference_month: str) -> date:
         datetime.date(2026, 1, 1)
     """
     if not reference_month or not isinstance(reference_month, str):
-        raise ValueError(f"Invalid reference month: {reference_month!r}")
+        raise InvalidPayrollInputError(f"Invalid reference month: {reference_month!r}")
 
     text = reference_month.strip()
 
@@ -73,16 +75,16 @@ def reference_month_to_date(reference_month: str) -> date:
         elif "-" in text:
             year_str, month_str = text.split("-")
         else:
-            raise ValueError
+            raise ValueError  # caught right below
         month, year = int(month_str), int(year_str)
     except (ValueError, TypeError):
-        raise ValueError(
+        raise InvalidPayrollInputError(
             f"Invalid reference month format: {reference_month!r}. "
             "Use MM/YYYY or YYYY-MM."
         ) from None
 
     if not 1 <= month <= 12:
-        raise ValueError(f"Month out of the 1-12 range: {reference_month!r}")
+        raise InvalidPayrollInputError(f"Month out of the 1-12 range: {reference_month!r}")
 
     return date(year, month, 1)
 
@@ -127,7 +129,7 @@ def calculate_proportional_salary(
 
     # Check that the start date falls in the right month
     if start_date.month != month or start_date.year != year:
-        raise ValueError(
+        raise InvalidPayrollInputError(
             f"Start date {start_date} does not belong to month {reference_month}"
         )
 
@@ -223,7 +225,7 @@ def calculate_worked_days(
     """
 
     if absence_days < 0:
-        raise ValueError("Absence days cannot be negative")
+        raise InvalidPayrollInputError("Absence days cannot be negative")
 
     # Parse reference month
     if "/" in reference_month:
@@ -302,13 +304,13 @@ def calculate_transport_voucher(
     """
     # Validations
     if trips_per_day <= 0:
-        raise ValueError("trips_per_day must be a positive integer")
+        raise InvalidPayrollInputError("trips_per_day must be a positive integer")
 
     if fare <= 0:
-        raise ValueError("fare must be positive")
+        raise InvalidPayrollInputError("fare must be positive")
 
     if worked_days < 0:
-        raise ValueError("worked_days cannot be negative")
+        raise InvalidPayrollInputError("worked_days cannot be negative")
 
     # Calculate the voucher
     vt_total = (Decimal(trips_per_day) * fare * Decimal(worked_days)).quantize(
@@ -370,9 +372,9 @@ def calculate_hourly_rate(
         Decimal('10.00')
     """
     if monthly_contract_value <= 0:
-        raise ValueError("Contract value must be greater than zero")
+        raise InvalidPayrollInputError("Contract value must be greater than zero")
     if monthly_hours <= 0:
-        raise ValueError("Monthly workload must be greater than zero")
+        raise InvalidPayrollInputError("Monthly workload must be greater than zero")
 
     return (monthly_contract_value / Decimal(monthly_hours)).quantize(Decimal("0.01"))
 
@@ -396,7 +398,7 @@ def calculate_advance(
         Decimal('880.00')
     """
     if percentage < 0 or percentage > 100:
-        raise ValueError("Percentage must be between 0 and 100")
+        raise InvalidPayrollInputError("Percentage must be between 0 and 100")
 
     return ((monthly_contract_value * percentage) / Decimal("100")).quantize(
         Decimal("0.01")
@@ -442,7 +444,7 @@ def calculate_overtime_pay(
         multiplier: multiplication factor (e.g. 1.5 for +50%, 2.0 for +100%)
     """
     if overtime_hours < 0:
-        raise ValueError("Overtime hours cannot be negative")
+        raise InvalidPayrollInputError("Overtime hours cannot be negative")
 
     if multiplier < 1:
         # Should multipliers below 1 be allowed? Overtime is usually > 1.
@@ -467,7 +469,7 @@ def calculate_holiday_pay(
         multiplier: multiplication factor (e.g. 2.0 for +100%)
     """
     if holiday_hours < 0:
-        raise ValueError("Holiday hours cannot be negative")
+        raise InvalidPayrollInputError("Holiday hours cannot be negative")
 
     holiday_hourly_rate = hourly_rate * multiplier
     return (holiday_hours * holiday_hourly_rate).quantize(Decimal("0.01"))
@@ -487,7 +489,7 @@ def calculate_night_shift_premium(
         multiplier: multiplication factor (e.g. 1.2 for +20%)
     """
     if night_hours < 0:
-        raise ValueError("Night hours cannot be negative")
+        raise InvalidPayrollInputError("Night hours cannot be negative")
 
     night_hourly_rate = hourly_rate * multiplier
     return (night_hours * night_hourly_rate).quantize(Decimal("0.01"))
@@ -522,7 +524,7 @@ def calculate_dsr(
         Decimal('91.20')
     """
     if business_days <= 0:
-        raise ValueError("Business days must be greater than zero")
+        raise InvalidPayrollInputError("Business days must be greater than zero")
 
     total_overtime = overtime_value + holiday_value
     if total_overtime == 0:
@@ -592,7 +594,7 @@ def calculate_lateness_discount(late_minutes: int, hourly_rate: Decimal) -> Deci
         Decimal('5.00')
     """
     if late_minutes < 0:
-        raise ValueError("Late minutes cannot be negative")
+        raise InvalidPayrollInputError("Late minutes cannot be negative")
 
     late_hours = Decimal(late_minutes) / Decimal("60")
     return (late_hours * hourly_rate).quantize(Decimal("0.01"))
@@ -616,7 +618,7 @@ def calculate_absence_discount(
         Decimal('80.00')
     """
     if absence_hours < 0:
-        raise ValueError("Absence hours cannot be negative")
+        raise InvalidPayrollInputError("Absence hours cannot be negative")
 
     return (absence_hours * hourly_rate).quantize(Decimal("0.01"))
 
@@ -642,7 +644,7 @@ def calculate_absence_discount_per_day(
         Decimal('73.33')  # R$ 2200 / 30 (always 30 days)
     """
     if absence_days < 0:
-        raise ValueError("Absence days cannot be negative")
+        raise InvalidPayrollInputError("Absence days cannot be negative")
 
     # ALWAYS 30 days, fixed rule
     value_per_day = monthly_base_value / Decimal("30")
@@ -717,7 +719,27 @@ def calculate_net_value(
 # ==============================================================================
 
 
-def validate_input_data(data: Dict) -> Dict[str, any]:
+class PayrollInput(TypedDict, total=False):
+    """The values `validate_input_data` checks; every key is optional."""
+
+    monthly_contract_value: Decimal
+    overtime_hours: Decimal
+    holiday_hours: Decimal
+    night_hours: Decimal
+    absence_hours: Decimal
+    late_minutes: int
+    advance_percentage: Decimal
+    advance_value: Decimal
+
+
+class InputValidation(TypedDict):
+    """Result of `validate_input_data`."""
+
+    valid: bool
+    errors: list[str]
+
+
+def validate_input_data(data: PayrollInput) -> InputValidation:
     """
     Validate the input data for a payroll calculation.
 
@@ -735,7 +757,7 @@ def validate_input_data(data: Dict) -> Dict[str, any]:
         ... })
         {'valid': True, 'errors': []}
     """
-    errors = []
+    errors: list[str] = []
 
     # Monetary values
     if data.get("monthly_contract_value", 0) <= 0:
@@ -812,7 +834,7 @@ def calculate_full_payroll(
     )
 
     if not validation["valid"]:
-        raise ValueError(f"Invalid data: {', '.join(validation['errors'])}")
+        raise InvalidPayrollInputError(f"Invalid data: {', '.join(validation['errors'])}")
 
     # Base calculations
     hourly_rate = calculate_hourly_rate(monthly_contract_value, monthly_hours)

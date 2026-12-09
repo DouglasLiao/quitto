@@ -6,8 +6,9 @@ from decimal import Decimal
 
 from django.utils import timezone
 
-from site_manage.application.commands._formatting import format_brl
-from site_manage.infrastructure.models import Payroll
+from site_manage.application.queries.selectors import payroll_list_for_month
+from site_manage.application.reports._formatting import format_brl
+from site_manage.domain.exceptions import ReportUnavailableError
 
 logger = logging.getLogger(__name__)
 
@@ -23,48 +24,32 @@ class ReportService:
         Build a CSV report summarising a given month's payrolls.
         """
         logger.info(
-            f"Starting CSV report generation for company {company_id} and "
-            f"month {reference_month}"
+            "Starting CSV report generation for company %s and month %s",
+            company_id,
+            reference_month,
         )
 
         if not reference_month:
-            logger.error("Reference month was not provided")
-            raise ValueError("Reference month was not provided")
+            raise ReportUnavailableError("reference month was not provided")
 
         try:
             ref_date = datetime.strptime(reference_month, "%m/%Y")
-            # T-09: "today" comes from the timezone Django is configured with,
-            # not from the process' local clock. Close to midnight on the 1st,
-            # using `datetime.now()` wrongly allowed (or blocked) a month.
-            today = timezone.localdate()
-            current_month_start = datetime(today.year, today.month, 1)
-
-            if ref_date >= current_month_start:
-                logger.warning(
-                    f"Attempt to build a report for a month that has not ended: "
-                    f"{reference_month}"
-                )
-                raise ValueError("Reports can only be generated for months that have ended.")
-        except ValueError as e:
-            if "Reports can only" in str(e):
-                raise
-            logger.error(f"Invalid date format: {e}")
-            raise ValueError("Invalid date format. Use MM/YYYY")
+        except ValueError as exc:
+            raise ReportUnavailableError(f"malformed month {reference_month!r}") from exc
+        # T-09: "today" comes from the timezone Django is configured with, not
+        # from the process' local clock. Close to midnight on the 1st, using
+        # `datetime.now()` wrongly allowed (or blocked) a month.
+        today = timezone.localdate()
+        current_month_start = datetime(today.year, today.month, 1)
+        if ref_date >= current_month_start:
+            raise ReportUnavailableError(f"month {reference_month} has not ended")
 
         # 1. Fetch the data
-        payrolls = (
-            Payroll.objects.filter(
-                provider__company_id=company_id, reference_month=reference_month
-            )
-            .select_related("provider")
-            .order_by("provider__name")
+        payrolls = payroll_list_for_month(
+            company_id=company_id, reference_month=reference_month
         )
-
-        count = payrolls.count()
-        logger.info(f"Found {count} payrolls for the period")
-
-        if count == 0:
-            logger.warning("No data found for the period")
+        if not payrolls:
+            logger.info("No payrolls for company %s in %s", company_id, reference_month)
 
         # 2. Build the CSV buffer
         # NOTE: the ";" delimiter and the comma decimal separator are kept on

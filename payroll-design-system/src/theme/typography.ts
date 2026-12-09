@@ -7,7 +7,7 @@ import { fontFamily, fontSize, fontWeight, slate } from '../tokens'
  * **What changed:** `h1`–`h6` no longer declare `color`.
  *
  * Previously, each of the 8 variants embedded `color: isLight ? '#0F172A' : '#F8FAFC'`
- * (F-04 in docs/audit/FRONTEND_AUDIT.md). On headings this was both redundant
+ * (finding F-04 of the 2026-12 frontend audit). On headings this was both redundant
  * and harmful: redundant because the value equals `palette.text.primary`, which
  * is already inherited via CssBaseline; harmful because the variant color
  * overrides the prop, so `<Typography variant="h6" color="error">` asked for

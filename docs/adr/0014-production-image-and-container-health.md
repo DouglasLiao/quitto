@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-09
 - **Tasks:** T-22 (INFRA-2, INFRA-4, INFRA-5, INFRA-6, INFRA-9, INFRA-10) of
-  [`REFACTORING_PLAN.md`](../../REFACTORING_PLAN.md)
+  the refactoring plan (removed; see git history)
 
 ## Context
 

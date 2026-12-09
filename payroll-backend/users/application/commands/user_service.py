@@ -29,6 +29,14 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.utils import timezone
 
+from users.application.exceptions import (
+    EmailAlreadyExistsError,
+    InvalidPasswordError,
+    InvalidPlanError,
+    InvalidTimeoutError,
+    InvalidTokenError,
+    UsernameAlreadyExistsError,
+)
 from utils.redis_publisher import event_publisher
 from utils.token_crypto import encrypt_reset_token
 
@@ -42,47 +50,6 @@ from users.models import (
 )
 
 logger = logging.getLogger(__name__)
-
-
-# ==============================================================================
-# EXCEPTIONS
-# ==============================================================================
-
-
-class UserServiceError(Exception):
-    """Base error raised by UserService."""
-
-
-class EmailAlreadyExistsError(UserServiceError):
-    """The email is already registered."""
-
-
-class UsernameAlreadyExistsError(UserServiceError):
-    """The username is already registered."""
-
-
-class InvalidPasswordError(UserServiceError):
-    """The password does not meet the requirements."""
-
-
-class InvalidTokenError(UserServiceError):
-    """The token is invalid or expired."""
-
-
-class SubscriptionLimitError(UserServiceError):
-    """The subscription's provider limit was reached."""
-
-
-class CompanyAlreadyActiveError(UserServiceError):
-    """The company is already active."""
-
-
-class CompanyUndeletableError(UserServiceError):
-    pass
-
-
-class PayrollConfigError(UserServiceError):
-    """Payroll configuration error."""
 
 
 # ==============================================================================
@@ -161,14 +128,10 @@ class UserService:
             UsernameAlreadyExistsError: when the username already exists
         """
         if User.objects.filter(email=email).exists():
-            raise EmailAlreadyExistsError(
-                f"Email '{email}' is already registered."
-            )
+            raise EmailAlreadyExistsError("email already registered")
 
         if User.objects.filter(username=username).exists():
-            raise UsernameAlreadyExistsError(
-                f"Username '{username}' already exists."
-            )
+            raise UsernameAlreadyExistsError("username already registered")
 
         # Enforce the configured password-strength validators (AUTH_PASSWORD_VALIDATORS).
         try:
@@ -189,10 +152,7 @@ class UserService:
             is_staff=False,
             is_superuser=False,
         )
-        logger.info(
-            f"[UserService] Customer Admin created: {user.username} "
-            f"(company: {company.name})"
-        )
+        logger.info("[UserService] Customer Admin %s created for company %s", user.pk, company.pk)
         return user
 
     @staticmethod
@@ -219,7 +179,7 @@ class UserService:
 
         user.set_password(new_password)
         user.save(update_fields=["password", "updated_at"])
-        logger.info(f"[UserService] Password changed for user: {user.username}")
+        logger.info("[UserService] Password changed for user %s", user.pk)
 
     @staticmethod
     def update_timeout_preference(*, user: User, timeout_seconds: int) -> User:
@@ -234,18 +194,16 @@ class UserService:
             The updated user
 
         Raises:
-            UserServiceError: when the value falls outside the allowed range
+            InvalidTimeoutError: when the value falls outside the allowed range
         """
         if not (60 <= timeout_seconds <= 3600):
-            raise UserServiceError(
+            raise InvalidTimeoutError(
                 "The timeout must be between 60 and 3600 seconds."
             )
 
         user.inactivity_timeout = timeout_seconds
         user.save(update_fields=["inactivity_timeout", "updated_at"])
-        logger.info(
-            f"[UserService] Timeout updated to {timeout_seconds}s: {user.username}"
-        )
+        logger.info("[UserService] Timeout set to %ss for user %s", timeout_seconds, user.pk)
         return user
 
     @staticmethod
@@ -277,9 +235,8 @@ class UserService:
         try:
             user = User.objects.get(email=email)
         except User.DoesNotExist:
-            logger.warning(
-                f"[UserService] Reset requested for an unknown email: {email}"
-            )
+            # The address is not logged (personal data, and an enumeration aid).
+            logger.info("[UserService] Reset requested for an unknown address")
             return None, None
 
         raw = secrets.token_urlsafe(32)
@@ -290,7 +247,7 @@ class UserService:
             token=token_hash,
             expires_at=expires_at,
         )
-        logger.info(f"[UserService] Reset token generated for: {user.username}")
+        logger.info("[UserService] Reset token %s issued for user %s", token_obj.pk, user.pk)
         return token_obj, raw
 
     @staticmethod
@@ -362,9 +319,7 @@ class UserService:
             used=True, used_at=timezone.now()
         )
 
-        logger.info(
-            f"[UserService] Password reset via token for: {user.username}"
-        )
+        logger.info("[UserService] Password reset via token for user %s", user.pk)
         return user
 
 
@@ -404,10 +359,10 @@ class SubscriptionService:
             The created Subscription instance
 
         Raises:
-            UserServiceError: when the plan is invalid
+            InvalidPlanError: when the plan is invalid
         """
         if plan_type not in PlanType.values:
-            raise UserServiceError(
+            raise InvalidPlanError(
                 f"Invalid plan: '{plan_type}'. Options: {PlanType.values}"
             )
 
@@ -421,10 +376,7 @@ class SubscriptionService:
             end_date=end_date,
             is_active=True,
         )
-        logger.info(
-            f"[SubscriptionService] Subscription created: {company.name} -> "
-            f"{plan_type} (max: {defaults['max_providers']} providers)"
-        )
+        logger.info("[SubscriptionService] Subscription created for company %s: %s", company.pk, plan_type)
         return subscription
 
     @staticmethod
@@ -451,11 +403,11 @@ class SubscriptionService:
             The updated subscription
 
         Raises:
-            UserServiceError: when the plan is invalid
+            InvalidPlanError: when the plan is invalid
         """
         if plan_type:
             if plan_type not in PlanType.values:
-                raise UserServiceError(
+                raise InvalidPlanError(
                     f"Invalid plan: '{plan_type}'. Options: {PlanType.values}"
                 )
 
@@ -470,8 +422,5 @@ class SubscriptionService:
         subscription.is_active = True
         subscription.save()
 
-        logger.info(
-            f"[SubscriptionService] Subscription renewed: "
-            f"{subscription.company.name} -> {subscription.plan_type}"
-        )
+        logger.info("[SubscriptionService] Subscription %s renewed: %s", subscription.pk, subscription.plan_type)
         return subscription

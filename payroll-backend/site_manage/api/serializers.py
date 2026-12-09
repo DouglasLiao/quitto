@@ -6,7 +6,6 @@ from rest_framework import serializers
 from core.messages import ErrorMessages
 
 from site_manage.infrastructure.models import (
-    Payment,
     Payroll,
     PayrollConfiguration,
     PayrollItem,
@@ -200,19 +199,6 @@ class BulkVTFareSerializer(serializers.Serializer):
                 ErrorMessages.PROVIDER_VT_FARE_LIMIT_EXCEEDED
             )
         return value
-
-
-# ==============================================================================
-# PAYMENT SERIALIZERS (kept for backwards compatibility)
-# ==============================================================================
-
-
-class PaymentSerializer(serializers.ModelSerializer):
-    provider_name = serializers.CharField(source="provider.name", read_only=True)
-
-    class Meta:
-        model = Payment
-        fields = "__all__"
 
 
 # ==============================================================================

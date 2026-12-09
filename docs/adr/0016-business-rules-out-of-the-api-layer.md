@@ -1,6 +1,6 @@
 # 0016 — Business rules leave the API layer; integration modules are facades
 
-- **Status:** Accepted
+- **Status:** Accepted; views no longer map domain exceptions themselves since [0017](0017-domain-errors-tenant-scoped-commands-and-session-hardening.md)
 - **Date:** 2026-12-09
 - **Tasks:** F7 follow-up to [0015](0015-class-based-views-and-tested-openapi-schema.md)
 

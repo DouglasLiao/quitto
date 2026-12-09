@@ -15,6 +15,7 @@ from decimal import Decimal
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
+from core.errors import DomainError
 from site_manage.application.commands.payroll_service import PayrollService
 from site_manage.infrastructure.models import (
     Payroll,
@@ -328,11 +329,11 @@ class Command(BaseCommand):
         start_date = date(2025, 1, 1)
         end_date = date(2026, 2, 1)
 
-        service = PayrollService()
         total_payrolls = 0
         skipped = 0
 
         for provider in providers:
+            service = PayrollService(company=provider.company)
             for month_date in date_range(start_date, end_date):
                 ref_month = month_date.strftime("%m/%Y")
 
@@ -375,7 +376,8 @@ class Command(BaseCommand):
                         absence_hours=absence_hours,
                         manual_discounts=manual_discounts,
                     )
-                except ValueError:
+                except DomainError:
+                    # Already seeded month, or inconsistent random input.
                     skipped += 1
                     continue
 

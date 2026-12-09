@@ -4,7 +4,7 @@
  * DECISION REQUIRING PRODUCT OWNER CONFIRMATION.
  *
  * Before refactoring, typographic identity did not exist in practice
- * (F-04 in docs/audit/FRONTEND_AUDIT.md):
+ * (finding F-04 of the 2026-12 frontend audit):
  *
  *   • the theme declared `'Inter', 'Public Sans', 'Roboto', sans-serif`, but
  *     NONE of those fonts were loaded in `payroll-frontend` — no <link>, no

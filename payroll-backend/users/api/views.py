@@ -27,39 +27,33 @@ from drf_spectacular.utils import extend_schema, inline_serializer
 from rest_framework import generics, serializers, status
 from rest_framework.exceptions import (
     APIException,
-    PermissionDenied,
+    NotAuthenticated,
     ValidationError,
 )
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from rest_framework_simplejwt.views import TokenObtainPairView
+from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
+from rest_framework_simplejwt.serializers import TokenRefreshSerializer
+from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
 from core.messages import ErrorMessages, SuccessMessages
 from core.openapi import message_response, object_response
 
-from site_manage.api.serializers import ProviderSerializer
-from site_manage.application.queries.selectors import provider_list_for_company
 
 # T-11 / ADR 0009: the API layer is the only place that composes both domains,
 # through the public interface (`integration`) and with top-level imports. The
 # payroll-config provisioner is injected into CompanyManager from here.
 from site_manage.integration import (
+    ProviderRepresentation,
     create_default_payroll_config,
+    get_company_providers,
     get_total_providers_for_super_admin,
 )
 from users.application.commands.company_manager import CompanyManager
-from users.application.commands.user_service import (
-    CompanyAlreadyActiveError,
-    CompanyUndeletableError,
-    EmailAlreadyExistsError,
-    InvalidPasswordError,
-    InvalidTokenError,
-    SubscriptionService,
-    UsernameAlreadyExistsError,
-    UserService,
-    UserServiceError,
-)
+from users.application.commands.user_service import SubscriptionService, UserService
+from users.application.exceptions import CompanyAlreadyActiveError, InvalidPasswordError
 from users.application.queries.selectors import (
     company_get_by_id,
     company_list_filtered,
@@ -69,16 +63,24 @@ from users.application.queries.selectors import (
     user_get_by_login,
     user_list_for_company,
 )
+from core.errors import DomainError
+from core.pagination import CustomPageNumberPagination
+from users.api.auth_cookies import (
+    clear_auth_cookies,
+    refresh_token_from,
+    set_auth_cookies,
+)
 from users.infrastructure.permissions import IsSuperAdmin
 from users.models import UserRole
-from site_manage.infrastructure.pagination import CustomPageNumberPagination
 
 from .serializers import (
     CompanySerializer,
     PasswordResetConfirmSerializer,
     PasswordResetRequestSerializer,
     RegisterSerializer,
+    SubscriptionRenewSerializer,
     SubscriptionSerializer,
+    UpdateTimeoutSerializer,
     UserSerializer,
 )
 
@@ -118,18 +120,10 @@ class CustomTokenObtainPairView(TokenObtainPairView):
         response = super().post(request, *args, **kwargs)
 
         if response.status_code == 200:
-            access_token = response.data.get("access")
-            refresh_token = response.data.get("refresh")
-            cookie_kwargs = {
-                "httponly": True,
-                "secure": settings.SIMPLE_JWT.get("AUTH_COOKIE_SECURE", False),
-                "samesite": settings.SIMPLE_JWT.get("AUTH_COOKIE_SAMESITE", "Lax"),
-            }
-            response.set_cookie(
-                "access_token", access_token, max_age=3600, **cookie_kwargs
-            )
-            response.set_cookie(
-                "refresh_token", refresh_token, max_age=604800, **cookie_kwargs
+            set_auth_cookies(
+                response,
+                access=response.data.get("access"),
+                refresh=response.data.get("refresh"),
             )
 
             user = resolved_user or user_get_by_login(
@@ -198,6 +192,8 @@ class ChangePasswordAPIView(APIView):
                 new_password=new_password,
             )
         except InvalidPasswordError:
+            # Here a wrong *current* password is the meaningful message, so
+            # this view overrides the error's default key.
             raise ValidationError(ErrorMessages.AUTH_INVALID_OLD_PASSWORD)
 
         return Response({"message": SuccessMessages.AUTH_PASSWORD_CHANGED})
@@ -209,30 +205,21 @@ class UpdateTimeoutPreferenceAPIView(APIView):
     permission_classes = [IsAuthenticated]
 
     @extend_schema(
-        request=inline_serializer(
-            name="UpdateTimeoutRequest",
-            fields={"timeout": serializers.IntegerField(min_value=60, max_value=3600)},
-        ),
+        request=UpdateTimeoutSerializer,
         responses=message_response(
             "UpdateTimeoutResponse", timeout=serializers.IntegerField()
         ),
+        description="`timeout` in seconds, 60-3600.",
     )
     def post(self, request):
         """Update the inactivity timeout preference through UserService."""
-        timeout = request.data.get("timeout")
-        if timeout is None:
-            raise ValidationError({"timeout": [ErrorMessages.USER_TIMEOUT_REQUIRED]})
-        try:
-            timeout = int(timeout)
-        except (ValueError, TypeError):
-            raise ValidationError({"timeout": [ErrorMessages.USER_TIMEOUT_INVALID]})
+        serializer = UpdateTimeoutSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
 
-        try:
-            user = UserService.update_timeout_preference(
-                user=request.user, timeout_seconds=timeout
-            )
-        except UserServiceError:
-            raise ValidationError({"timeout": [ErrorMessages.USER_TIMEOUT_INVALID]})
+        # Out of range raises InvalidTimeoutError: {"timeout": [USER_TIMEOUT_INVALID]}.
+        user = UserService.update_timeout_preference(
+            user=request.user, timeout_seconds=serializer.validated_data["timeout"]
+        )
 
         return Response(
             {
@@ -243,16 +230,59 @@ class UpdateTimeoutPreferenceAPIView(APIView):
 
 
 class LogoutAPIView(APIView):
-    """POST /users/auth/logout/ - clears the auth cookies."""
+    """
+    POST /users/auth/logout/ - revokes the refresh token and clears the cookies.
+
+    No authentication: an expired access cookie must not stop a logout.
+    """
 
     permission_classes = [AllowAny]
+    authentication_classes = []
 
     @extend_schema(request=None, responses=message_response("LogoutResponse"))
     def post(self, request):
-        """Log the user out by clearing the cookies."""
+        raw_refresh = refresh_token_from(request)
+        if raw_refresh:
+            try:
+                # S2: without this, a stolen refresh token stayed valid for
+                # its whole lifetime after the user logged out.
+                RefreshToken(raw_refresh).blacklist()
+            except TokenError:
+                pass  # already invalid, expired or revoked: nothing to revoke
         response = Response({"message": SuccessMessages.AUTH_LOGGED_OUT})
-        response.delete_cookie("access_token")
-        response.delete_cookie("refresh_token")
+        clear_auth_cookies(response)
+        return response
+
+
+class CookieTokenRefreshView(TokenRefreshView):
+    """
+    POST /users/auth/token/refresh/ - a new access token from the refresh token.
+
+    S2: the refresh token lives in an httpOnly cookie that the stock
+    `TokenRefreshView` never read (it expects it in the body). This view reads
+    the cookie (or the body, for API clients), rotates the refresh token -
+    the used one is blacklisted, so a replay is refused - and sets both
+    cookies. As with login, no token travels in the body.
+    """
+
+    @extend_schema(
+        request=None,
+        responses=message_response("TokenRefreshResponse"),
+        description="Reads the `refresh_token` cookie (or `{\"refresh\"}` in the body).",
+    )
+    def post(self, request, *args, **kwargs):
+        raw_refresh = refresh_token_from(request)
+        if not raw_refresh:
+            raise NotAuthenticated(ErrorMessages.NOT_AUTHENTICATED)
+        serializer = TokenRefreshSerializer(data={"refresh": raw_refresh})
+        try:
+            serializer.is_valid(raise_exception=True)
+        except TokenError as exc:
+            raise InvalidToken(exc.args[0]) from exc
+
+        tokens = serializer.validated_data
+        response = Response({"message": SuccessMessages.AUTH_TOKEN_REFRESHED})
+        set_auth_cookies(response, access=tokens["access"], refresh=tokens.get("refresh"))
         return response
 
 
@@ -294,16 +324,13 @@ class RegisterAPIView(APIView):
                 admin_last_name=d.get("last_name", ""),
                 provision_payroll_config=create_default_payroll_config,
             )
-        except (
-            EmailAlreadyExistsError,
-            UsernameAlreadyExistsError,
-            InvalidPasswordError,
-        ) as e:
-            if isinstance(e, EmailAlreadyExistsError):
-                raise ValidationError({"email": [ErrorMessages.AUTH_EMAIL_ALREADY_REGISTERED]})
-            raise ValidationError(ErrorMessages.VALIDATION_ERROR)
-        except Exception as e:
-            logger.error(f"Error during registration: {e}", exc_info=True)
+        except DomainError:
+            # Email/username taken, weak password: mapped centrally.
+            raise
+        except Exception:
+            # Anything else is unexpected: logged with the traceback, and the
+            # client gets the generic registration failure.
+            logger.exception("Registration failed")
             raise APIException(ErrorMessages.AUTH_REGISTER_FAILED)
 
         return Response(
@@ -366,15 +393,11 @@ class PasswordResetConfirmAPIView(APIView):
         serializer = PasswordResetConfirmSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        try:
-            UserService.confirm_password_reset(
-                token=serializer.validated_data["token"],
-                new_password=serializer.validated_data["new_password"],
-            )
-        except InvalidTokenError:
-            raise ValidationError(ErrorMessages.AUTH_INVALID_RESET_TOKEN)
-        except InvalidPasswordError:
-            raise ValidationError(ErrorMessages.VALIDATION_ERROR)
+        # InvalidTokenError / InvalidPasswordError are mapped centrally.
+        UserService.confirm_password_reset(
+            token=serializer.validated_data["token"],
+            new_password=serializer.validated_data["new_password"],
+        )
 
         return Response(
             {"message": SuccessMessages.AUTH_PASSWORD_RESET_CONFIRMED},
@@ -427,10 +450,8 @@ class CompanyDetailAPIView(generics.RetrieveUpdateDestroyAPIView):
     queryset = company_list_filtered()
 
     def perform_destroy(self, instance):
-        try:
-            CompanyManager.delete_company(company=instance)
-        except CompanyUndeletableError:
-            raise PermissionDenied(ErrorMessages.COMPANY_SUPER_ADMIN_UNDELETABLE)
+        # The platform company raises CompanyUndeletableError (403).
+        CompanyManager.delete_company(company=instance)
 
 
 class CompanyApproveAPIView(APIView):
@@ -530,25 +551,14 @@ class CompanyCreateAdminAPIView(APIView):
         if not all([username, email, password]):
             raise ValidationError(ErrorMessages.COMPANY_ADMIN_FIELDS_REQUIRED)
 
-        try:
-            user = UserService.create_customer_admin(
-                username=username,
-                email=email,
-                password=password,
-                company=company,
-                first_name=request.data.get("first_name", ""),
-                last_name=request.data.get("last_name", ""),
-            )
-        except (
-            EmailAlreadyExistsError,
-            UsernameAlreadyExistsError,
-            InvalidPasswordError,
-        ) as e:
-            if isinstance(e, EmailAlreadyExistsError):
-                raise ValidationError(
-                    {"email": [ErrorMessages.AUTH_EMAIL_ALREADY_REGISTERED]}
-                )
-            raise ValidationError(ErrorMessages.VALIDATION_ERROR)
+        user = UserService.create_customer_admin(
+            username=username,
+            email=email,
+            password=password,
+            company=company,
+            first_name=request.data.get("first_name", ""),
+            last_name=request.data.get("last_name", ""),
+        )
 
         return Response(UserSerializer(user).data, status=status.HTTP_201_CREATED)
 
@@ -570,11 +580,10 @@ class CompanyProvidersAPIView(APIView):
 
     permission_classes = [IsAuthenticated, IsSuperAdmin]
 
-    @extend_schema(responses=ProviderSerializer(many=True))
+    @extend_schema(responses=ProviderRepresentation(many=True))
     def get(self, request, pk):
         company = _company_or_404(pk)
-        providers = provider_list_for_company(company_id=company.id)
-        return Response(ProviderSerializer(providers, many=True).data)
+        return Response(get_company_providers(company_id=company.id))
 
 
 # ==============================================================================
@@ -622,28 +631,19 @@ class SubscriptionRenewAPIView(APIView):
 
     permission_classes = [IsSuperAdmin]
 
-    @extend_schema(
-        request=inline_serializer(
-            name="SubscriptionRenewRequest",
-            fields={
-                "plan_type": serializers.CharField(required=False),
-                "end_date": serializers.DateField(required=False),
-            },
-        ),
-        responses=SubscriptionSerializer,
-    )
+    @extend_schema(request=SubscriptionRenewSerializer, responses=SubscriptionSerializer)
     def post(self, request, pk):
         sub = subscription_get_by_id(subscription_id=pk)
         if sub is None:
             raise Http404
-        try:
-            sub = SubscriptionService.renew_subscription(
-                subscription=sub,
-                plan_type=request.data.get("plan_type"),
-                end_date=request.data.get("end_date"),
-            )
-        except UserServiceError:
-            raise ValidationError(ErrorMessages.SUBSCRIPTION_ERROR)
+        serializer = SubscriptionRenewSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        # An unknown plan raises InvalidPlanError (400 SUBSCRIPTION_ERROR).
+        sub = SubscriptionService.renew_subscription(
+            subscription=sub,
+            plan_type=serializer.validated_data.get("plan_type") or None,
+            end_date=serializer.validated_data.get("end_date"),
+        )
 
         return Response(SubscriptionSerializer(sub).data)
 

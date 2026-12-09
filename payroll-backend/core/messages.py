@@ -54,6 +54,9 @@ class ErrorMessages:
     PAYROLL_CREATE_PROVIDER_FORBIDDEN = "error.payroll_create_provider_forbidden"
     PAYROLL_INVALID_ACTION = "error.payroll_invalid_action"
     PAYROLL_OPERATION_FAILED = "error.payroll_operation_failed"
+    PAYROLL_ALREADY_EXISTS = "error.payroll_already_exists"
+    PAYROLL_EDIT_ONLY_DRAFT = "error.payroll_edit_only_draft"
+    PAYROLL_INVALID_TRANSITION = "error.payroll_invalid_transition"
 
     # Reports & dashboard
     CUSTOMER_ADMIN_ONLY = "error.customer_admin_only"
@@ -74,6 +77,7 @@ class SuccessMessages:
     # Auth & user
     AUTH_PASSWORD_CHANGED = "success.auth_password_changed"
     AUTH_LOGGED_OUT = "success.auth_logged_out"
+    AUTH_TOKEN_REFRESHED = "success.auth_token_refreshed"
     AUTH_ACCOUNT_CREATED_PENDING = "success.auth_account_created_pending"
     AUTH_PASSWORD_RESET_SENT = "success.auth_password_reset_sent"
     AUTH_PASSWORD_RESET_CONFIRMED = "success.auth_password_reset_confirmed"

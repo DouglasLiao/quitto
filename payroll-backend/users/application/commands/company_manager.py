@@ -9,7 +9,7 @@ from django.template.loader import render_to_string
 from django.utils import timezone
 
 from app_emails.services import EmailSender
-from users.application.commands.user_service import (
+from users.application.exceptions import (
     CompanyAlreadyActiveError,
     CompanyUndeletableError,
     EmailAlreadyExistsError,
@@ -73,14 +73,10 @@ class CompanyManager:
         provision_payroll_config: PayrollConfigProvisioner,
     ) -> tuple[Company, User]:
         if User.objects.filter(email=admin_email).exists():
-            raise EmailAlreadyExistsError(
-                f"Email '{admin_email}' is already registered."
-            )
+            raise EmailAlreadyExistsError("email already registered")
 
         if User.objects.filter(username=admin_username).exists():
-            raise UsernameAlreadyExistsError(
-                f"Username '{admin_username}' already exists."
-            )
+            raise UsernameAlreadyExistsError("username already registered")
 
         # Enforce the configured password-strength validators (AUTH_PASSWORD_VALIDATORS).
         try:
@@ -126,10 +122,7 @@ class CompanyManager:
             company=company,
         )
 
-        logger.info(
-            f"[CompanyManager] Company registered: {company.name} "
-            f"(CNPJ: {company.cnpj}) | Admin: {user.username}"
-        )
+        logger.info("[CompanyManager] Company %s registered with admin user %s", company.pk, user.pk)
         return company, user
 
     @staticmethod
@@ -138,9 +131,7 @@ class CompanyManager:
         *, company: Company, provision_payroll_config: PayrollConfigProvisioner
     ) -> Company:
         if company.is_active:
-            raise CompanyAlreadyActiveError(
-                f"Company '{company.name}' is already active."
-            )
+            raise CompanyAlreadyActiveError(f"company {company.pk}")
 
         company.is_active = True
         company.save(update_fields=["is_active", "updated_at"])
@@ -169,13 +160,34 @@ class CompanyManager:
         # Make sure the payroll configuration exists (injected provisioner)
         provision_payroll_config(company_id=company.id)
 
-        logger.info(f"[CompanyManager] Company approved: {company.name}")
+        logger.info("[CompanyManager] Company %s approved", company.pk)
         return company
 
     @staticmethod
-    def register_and_notify(**registration) -> tuple[Company, User]:
+    def register_and_notify(
+        *,
+        company_name: str,
+        company_cnpj: str,
+        company_phone: str = "",
+        admin_username: str,
+        admin_email: str,
+        admin_password: str,
+        admin_first_name: str = "",
+        admin_last_name: str = "",
+        provision_payroll_config: PayrollConfigProvisioner,
+    ) -> tuple[Company, User]:
         """`register_company`, then the registration emails."""
-        company, user = CompanyManager.register_company(**registration)
+        company, user = CompanyManager.register_company(
+            company_name=company_name,
+            company_cnpj=company_cnpj,
+            company_phone=company_phone,
+            admin_username=admin_username,
+            admin_email=admin_email,
+            admin_password=admin_password,
+            admin_first_name=admin_first_name,
+            admin_last_name=admin_last_name,
+            provision_payroll_config=provision_payroll_config,
+        )
         CompanyManager.notify_registration(company=company, user=user)
         return company, user
 
@@ -215,17 +227,18 @@ class CompanyManager:
         Raises:
             CompanyUndeletableError: for the platform's own company.
         """
-        if company.pk == PLATFORM_COMPANY_ID:
-            raise CompanyUndeletableError(company.name)
+        company_id = company.pk
+        if company_id == PLATFORM_COMPANY_ID:
+            raise CompanyUndeletableError(f"company {company_id}")
         company.delete()
-        logger.info(f"[CompanyManager] Company deleted: {company.name}")
+        logger.info("[CompanyManager] Company %s deleted", company_id)
 
     @staticmethod
     def toggle_company_status(*, company: Company) -> Company:
         company.is_active = not company.is_active
         company.save(update_fields=["is_active", "updated_at"])
         status_str = "activated" if company.is_active else "deactivated"
-        logger.info(f"[CompanyManager] Company {status_str}: {company.name}")
+        logger.info("[CompanyManager] Company %s %s", company.pk, status_str)
         return company
 
     @staticmethod
@@ -279,9 +292,7 @@ class CompanyManager:
                 ),
             )
         except Exception as e:
-            logger.error(
-                f"[CompanyManager.notify_registration] Failed to send email: {e}"
-            )
+            logger.error("[CompanyManager.notify_registration] Failed to send email: %s", type(e).__name__)
 
     @staticmethod
     def notify_approval(*, company: Company) -> None:
@@ -306,9 +317,7 @@ class CompanyManager:
                     ),
                 )
         except Exception as e:
-            logger.error(
-                f"[CompanyManager.notify_approval] Failed to send email: {e}"
-            )
+            logger.error("[CompanyManager.notify_approval] Failed to send email: %s", type(e).__name__)
 
     @staticmethod
     def notify_rejection(*, company: Company) -> None:
@@ -331,6 +340,4 @@ class CompanyManager:
                     ),
                 )
         except Exception as e:
-            logger.error(
-                f"[CompanyManager.notify_rejection] Failed to send email: {e}"
-            )
+            logger.error("[CompanyManager.notify_rejection] Failed to send email: %s", type(e).__name__)

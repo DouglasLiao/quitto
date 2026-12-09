@@ -11,7 +11,7 @@ from io import BytesIO
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 
-from site_manage.application.commands._formatting import format_brl
+from site_manage.application.reports._formatting import format_brl
 
 
 class ExcelService:
