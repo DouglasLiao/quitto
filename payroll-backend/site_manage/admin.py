@@ -89,7 +89,6 @@ class PayrollAdmin(admin.ModelAdmin):
         "total_earnings",
         "late_discount",
         "absence_discount",
-        # 'dsr_on_absences', # REMOVIDO - conceito CLT
         "total_discounts",
         "gross_value",
         "net_value",
@@ -114,7 +113,7 @@ class PayrollAdmin(admin.ModelAdmin):
             "Hours Worked",
             {
                 "fields": ("overtime_hours_50", "holiday_hours", "night_hours"),
-                "description": "Horas extras, feriados e noturnas (regras contratuais PJ)",
+                "description": "Overtime, holiday, and night-shift hours (PJ contract rules)",
             },
         ),
         (
@@ -147,7 +146,6 @@ class PayrollAdmin(admin.ModelAdmin):
                 "fields": (
                     "late_discount",
                     "absence_discount",
-                    # 'dsr_on_absences', # REMOVIDO - conceito CLT
                     "total_discounts",
                 ),
                 "classes": ("collapse",),
@@ -157,7 +155,7 @@ class PayrollAdmin(admin.ModelAdmin):
             "Final Amounts",
             {
                 "fields": ("gross_value", "net_value"),
-                "description": "Valores calculados automaticamente",
+                "description": "Automatically calculated values",
             },
         ),
         (

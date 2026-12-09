@@ -52,39 +52,39 @@ class Command(BaseCommand):
 
         try:
             Payroll.objects.all().delete()
-            self.stdout.write("  ✓ Payrolls deleted")
+            self.stdout.write("  [OK] Payrolls deleted")
         except Exception as e:
-            self.stdout.write(self.style.ERROR(f"  ⚠ Payrolls: {e}"))
+            self.stdout.write(self.style.ERROR(f"  [WARN] Payrolls: {e}"))
 
         try:
             Provider.objects.all().delete()
-            self.stdout.write("  ✓ Providers deleted")
+            self.stdout.write("  [OK] Providers deleted")
         except Exception as e:
-            self.stdout.write(self.style.ERROR(f"  ⚠ Providers: {e}"))
+            self.stdout.write(self.style.ERROR(f"  [WARN] Providers: {e}"))
 
         try:
             User.objects.all().delete()
-            self.stdout.write("  ✓ Users deleted")
+            self.stdout.write("  [OK] Users deleted")
         except Exception as e:
-            self.stdout.write(self.style.ERROR(f"  ⚠ Users: {e}"))
+            self.stdout.write(self.style.ERROR(f"  [WARN] Users: {e}"))
 
         try:
             PayrollConfiguration.objects.all().delete()
-            self.stdout.write("  ✓ PayrollConfiguration deleted")
+            self.stdout.write("  [OK] PayrollConfiguration deleted")
         except Exception as e:
-            self.stdout.write(self.style.ERROR(f"  ⚠ PayrollConfiguration: {e}"))
+            self.stdout.write(self.style.ERROR(f"  [WARN] PayrollConfiguration: {e}"))
 
         try:
             Subscription.objects.all().delete()
-            self.stdout.write("  ✓ Subscription deleted")
+            self.stdout.write("  [OK] Subscription deleted")
         except Exception as e:
-            self.stdout.write(self.style.ERROR(f"  ⚠ Subscription: {e}"))
+            self.stdout.write(self.style.ERROR(f"  [WARN] Subscription: {e}"))
 
         try:
             Company.objects.all().delete()
-            self.stdout.write("  ✓ Companies deleted")
+            self.stdout.write("  [OK] Companies deleted")
         except Exception as e:
-            self.stdout.write(self.style.ERROR(f"  ⚠ Companies: {e}"))
+            self.stdout.write(self.style.ERROR(f"  [WARN] Companies: {e}"))
 
         # ==============================================================================
         # 0. DEFAULT CALCULATION TEMPLATE (T-07)
@@ -107,9 +107,9 @@ class Command(BaseCommand):
             },
         )
         self.stdout.write(
-            "  ✓ Default template created"
+            "  [OK] Default template created"
             if template_created
-            else "  ✓ Default template already present"
+            else "  [OK] Default template already present"
         )
 
         # ==============================================================================
@@ -414,7 +414,7 @@ class Command(BaseCommand):
                 total_payrolls += 1
 
         if skipped:
-            self.stdout.write(self.style.WARNING(f"  ⚠ {skipped} payrolls skipped"))
+            self.stdout.write(self.style.WARNING(f"  [WARN] {skipped} payrolls skipped"))
 
         self.stdout.write(
             self.style.SUCCESS(

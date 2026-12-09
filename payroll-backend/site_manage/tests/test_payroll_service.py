@@ -670,7 +670,7 @@ def test_recalculate_rebuilds_the_items_without_duplicating(service, provider):
 def test_recalculate_swaps_provider_within_the_same_company(service, provider):
     other = ProviderFactory(
         company=provider.company,
-        name="Outro Prestador",
+        name="Another Provider",
         monthly_value=Decimal("8000.00"),
         advance_enabled=True,
         advance_percentage=Decimal("40.00"),
@@ -688,11 +688,11 @@ def test_recalculate_rejects_a_provider_from_another_company(service, provider):
     """The multi-tenancy barrier, enforced inside the service."""
     other_company = CompanyFactory()
     PayrollConfigurationFactory(company=other_company)
-    forasteiro = ProviderFactory(company=other_company)
+    outsider = ProviderFactory(company=other_company)
     payroll = service.create_payroll(provider_id=provider.id, reference_month="01/2026")
 
     with pytest.raises(ValueError, match="same company"):
-        service.recalculate_payroll(payroll.id, provider_id=forasteiro.id)
+        service.recalculate_payroll(payroll.id, provider_id=outsider.id)
 
     payroll.refresh_from_db()
     assert payroll.provider_id == provider.id
@@ -712,7 +712,7 @@ def test_recalculate_swapping_to_a_provider_without_advance_zeroes_the_amount(
 ):
     without_advance = ProviderFactory(
         company=provider.company,
-        name="Sem Adiantamento",
+        name="No Advance",
         monthly_value=Decimal("6000.00"),
         advance_enabled=False,
     )

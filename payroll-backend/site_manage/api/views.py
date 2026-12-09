@@ -267,15 +267,15 @@ class ProviderBulkVTFareAPIView(APIView):
 
 class PayrollListAPIView(APIView):
     """
-    Lista de Payrolls do tenant.
+    List of Payrolls for the tenant.
     GET /payrolls/
     """
 
     permission_classes = [IsAuthenticated, IsCustomerAdminOrReadOnly]
 
     def get(self, request, *args, **kwargs):
-        # T-06: ordena pela data derivada. Ordenar por `reference_month`
-        # (texto "MM/YYYY") colocava 02/2026 antes de 12/2025.
+        # T-06: order by derived date. Ordering by `reference_month`
+        # (text "MM/YYYY") sorted 02/2026 before 12/2025.
         payrolls = payroll_list_for_user(user=request.user).order_by(
             "-reference_date", "provider__name"
         )
@@ -713,7 +713,7 @@ class PayrollEmailReportAPIView(APIView):
 
 class PayrollStatsAPIView(APIView):
     """
-    Stats de status das folhas.
+    Payroll status stats.
     GET /payrolls/stats/
     """
 
@@ -737,8 +737,8 @@ class PayrollStatsAPIView(APIView):
 
 class DashboardView(APIView):
     """
-    Dashboard protegido — apenas Customer Admin pode acessar.
-    Delega as queries ao selector dashboard_stats_for_company().
+    Protected dashboard -- only Customer Admin can access.
+    Delegates queries to the dashboard_stats_for_company() selector.
 
     GET /dashboard/
     GET /dashboard/?period=7d|30d|90d|1y|all
@@ -753,7 +753,7 @@ class DashboardView(APIView):
         if user.role != "CUSTOMER_ADMIN":
             return Response(
                 {
-                    "error": "Acesso negado. Apenas Customer Admin pode acessar o dashboard."
+                    "error": "Access denied. Only Customer Admin can access the dashboard."
                 },
                 status=status.HTTP_403_FORBIDDEN,
             )

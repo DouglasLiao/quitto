@@ -1,12 +1,12 @@
-# ──────────────────────────────────────────────────────────────────────────────
-# SHIM DE COMPATIBILIDADE — a lista real vive em requirements/ (tarefa T-05).
+# ------------------------------------------------------------------------------
+# COMPATIBILITY SHIM -- the real list lives in requirements/ (task T-05).
 #
 #   requirements/base.txt         runtime
 #   requirements/development.txt  runtime + pytest/ruff/factories
 #   requirements/production.txt   runtime + gunicorn
 #
-# Este arquivo é mantido apenas para não quebrar fluxos que o referenciam
-# diretamente (ex.: o alvo `local-install` do Makefile) e aponta para o
-# conjunto de desenvolvimento, que era o comportamento anterior.
-# ──────────────────────────────────────────────────────────────────────────────
+# This file is kept only to avoid breaking workflows that reference it
+# directly (e.g. the `local-install` Makefile target) and points to the
+# development set, which was the previous behavior.
+# ------------------------------------------------------------------------------
 -r requirements/development.txt

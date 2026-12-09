@@ -108,8 +108,8 @@ saas_node_key*
 # ============================================================================
 # DEPLOYMENT & AUTOMATION ARTIFACTS
 # ============================================================================
-deployments/
-reports/
+/deployments/
+/reports/
 *.deployment.json
 *_deployment_plan.txt
 npm_config_*.txt

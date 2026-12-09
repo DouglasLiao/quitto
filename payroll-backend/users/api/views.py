@@ -42,7 +42,7 @@ from site_manage.integration import get_total_providers_for_super_admin
 
 # ── Selectors (read-only queries) ─────────────────────────────────────────────
 from users.application.commands.company_manager import CompanyManager
-
+from users.infrastructure.models import Company
 # ── Services ──────────────────────────────────────────────────────────────────
 from users.application.commands.user_service import (
     CompanyAlreadyActiveError,
@@ -209,7 +209,7 @@ def change_password(request):
     except InvalidPasswordError as e:
         return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
-    return Response({"message": "Senha alterada com sucesso"})
+    return Response({"message": "Password changed successfully"})
 
 
 @api_view(["POST"])
@@ -238,7 +238,7 @@ def update_timeout_preference(request):
 
     return Response(
         {
-            "message": "Timeout atualizado com sucesso",
+            "message": "Timeout updated successfully",
             "timeout": user.inactivity_timeout,
         }
     )
@@ -248,7 +248,7 @@ def update_timeout_preference(request):
 @permission_classes([AllowAny])
 def logout(request):
     """Log the user out by clearing the cookies."""
-    response = Response({"message": "Logout realizado com sucesso"})
+    response = Response({"message": "Logged out successfully"})
     response.delete_cookie("access_token")
     response.delete_cookie("refresh_token")
     return response
@@ -524,7 +524,7 @@ class CompanyApproveAPIView(APIView):
 
         CompanyManager.notify_approval(company=company)
         return Response(
-            {"message": f"Empresa {company.name} aprovada com sucesso!"},
+            {"message": f"Company {company.name} approved successfully!"},
             status=status.HTTP_200_OK,
         )
 
@@ -541,10 +541,10 @@ class CompanyToggleStatusAPIView(APIView):
 
         company = get_object_or_404(Company, pk=pk)
         company = CompanyManager.toggle_company_status(company=company)
-        status_msg = "ativada" if company.is_active else "desativada"
+        status_msg = "activated" if company.is_active else "deactivated"
         return Response(
             {
-                "message": f"Empresa {company.name} {status_msg} com sucesso!",
+                "message": f"Company {company.name} {status_msg} successfully!",
                 "is_active": company.is_active,
             },
             status=status.HTTP_200_OK,
@@ -565,7 +565,7 @@ class CompanyRejectAPIView(APIView):
         CompanyManager.notify_rejection(company=company)
         company_name = CompanyManager.reject_company(company=company)
         return Response(
-            {"message": f"Empresa {company_name} rejeitada e removida com sucesso!"},
+            {"message": f"Company {company_name} rejected and removed successfully!"},
             status=status.HTTP_200_OK,
         )
 
@@ -616,9 +616,6 @@ class CompanyAdminsAPIView(APIView):
     permission_classes = [IsAuthenticated, IsSuperAdmin]
 
     def get(self, request, pk):
-        from django.shortcuts import get_object_or_404
-
-        from users.infrastructure.models import Company
 
         company = get_object_or_404(Company, pk=pk)
         admins = user_list_for_company(company=company, role=UserRole.CUSTOMER_ADMIN)
@@ -737,9 +734,9 @@ class SuperAdminStatsAPIView(APIView):
     permission_classes = [IsSuperAdmin]
 
     def get(self, request):
-        # O total de prestadores vive em `site_manage`; esta view o busca e
-        # injeta no selector de `users` (T-11). Resposta idêntica à de antes:
-        # as mesmas 5 chaves, com os mesmos valores.
+        # Provider total lives in `site_manage`; this view fetches and injects
+        # it into the `users` selector (T-11). Response matches the previous
+        # format: the same 5 keys with the same values.
         return Response(
             super_admin_stats(
                 total_providers=get_total_providers_for_super_admin()

@@ -98,7 +98,7 @@ export default function LoginPage() {
               <Box
                 component="img"
                 src="/logo.png"
-                alt="Payroll System Logo"
+                alt="Logo do Sistema de Folha de Pagamento"
                 sx={{
                   width: 100,
                   height: 100,

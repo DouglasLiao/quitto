@@ -102,7 +102,7 @@ class ProviderLightSerializer(serializers.ModelSerializer):
 
 
 # ==============================================================================
-# PAYMENT SERIALIZERS (mantidos para compatibilidade)
+# PAYMENT SERIALIZERS (kept for backwards compatibility)
 # ==============================================================================
 
 
@@ -132,7 +132,7 @@ class PayrollItemSerializer(serializers.ModelSerializer):
 class PayrollSerializer(serializers.ModelSerializer):
     """
     Basic serializer for Payroll (without the nested items).
-    Usado para listagens.
+    Used for list views.
     """
 
     provider_name = serializers.CharField(source="provider.name", read_only=True)
@@ -151,12 +151,12 @@ class PayrollSerializer(serializers.ModelSerializer):
             "proportional_base_value",
             "status",
             "status_display",
-            # Valores base
+            # Base values
             "base_value",
             "hourly_rate",
             "advance_value",
             "remaining_value",
-            # Horas
+            # Hours
             "overtime_hours_50",
             "holiday_hours",
             "night_hours",
@@ -167,20 +167,20 @@ class PayrollSerializer(serializers.ModelSerializer):
             "manual_discounts",
             "vt_value",
             "vt_discount",
-            # Valores calculados - Proventos
+            # Computed values - Earnings
             "overtime_amount",
             "holiday_amount",
             "dsr_amount",
             "night_shift_amount",
             "total_earnings",
-            # Valores calculados - Descontos
+            # Computed values - Discounts
             "late_discount",
             "absence_discount",
             "total_discounts",
-            # Totais
+            # Totals
             "gross_value",
             "net_value",
-            # Metadados
+            # Metadata
             "notes",
             "closed_at",
             "paid_at",
@@ -214,7 +214,7 @@ class PayrollSerializer(serializers.ModelSerializer):
 
 class PayrollDetailSerializer(PayrollSerializer):
     """
-    Serializer detalhado para Payroll (com itens aninhados e provider completo).
+    Detailed serializer for Payroll (with nested items and full provider).
     Used by the detail view.
     """
 
@@ -375,7 +375,7 @@ class PayrollCreateSerializer(serializers.Serializer):
             if data.get(field, 0) < 0:
                 raise serializers.ValidationError({field: "Cannot be negative"})
 
-        # Validar minutos de atraso
+        # Validate late minutes
         if data.get("late_minutes", 0) < 0:
             raise serializers.ValidationError(
                 {"late_minutes": "Cannot be negative"}
@@ -413,7 +413,7 @@ class PayrollUpdateSerializer(serializers.Serializer):
 
     # Structural fields (editable)
     provider_id = serializers.IntegerField(
-        required=False, help_text="ID do novo prestador (se mudar)"
+        required=False, help_text="ID of the new provider (if changed)"
     )
     hired_date = serializers.DateField(
         required=False, allow_null=True, help_text="Start date within the month"
