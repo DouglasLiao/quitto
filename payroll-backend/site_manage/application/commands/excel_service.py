@@ -114,6 +114,7 @@ class ExcelService:
         # Create the workbook and worksheet
         self.wb = Workbook()
         self.ws = self.wb.active
+        assert self.ws is not None
         self.ws.title = "Payroll"
 
         # Set the column widths
