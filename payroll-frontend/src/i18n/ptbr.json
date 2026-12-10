@@ -42,6 +42,7 @@
   "error.payroll_already_exists": "Já existe uma folha para este prestador neste mês.",
   "error.payroll_edit_only_draft": "Apenas folhas em rascunho podem ser editadas. Reabra a folha primeiro.",
   "error.payroll_invalid_transition": "Esta mudança de status não é permitida no status atual da folha.",
+  "error.payroll_concurrent_update": "Outra pessoa alterou esta folha ao mesmo tempo. Recarregue e tente novamente.",
   "error.customer_admin_only": "Acesso restrito a Customer Admin.",
   "error.dashboard_admin_only": "Acesso negado. Apenas Customer Admin pode acessar o dashboard.",
   "error.report_reference_month_required": "O parâmetro mês de referência é obrigatório.",

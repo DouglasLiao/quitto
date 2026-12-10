@@ -28,8 +28,10 @@ Django REST Framework organized by app. Apps with meaningful business rules are
 layered (Clean Architecture, with commands and queries kept apart; see
 "What this architecture is not" below); trivial apps stay flat.
 
-Apps: `users`, `site_manage`, `app_emails`, `core` (project configuration) and
-`utils` (shared helpers).
+Apps: `users`, `site_manage`, `app_emails`, `core` (project configuration),
+`utils` (shared helpers) and `payroll_lifecycle`, an opt-in CQRS + Event
+Sourcing study of the payroll transitions behind
+`PAYROLL_LIFECYCLE_EVENT_SOURCED` (ADR 0018).
 
 ### Per-app layer diagram (apps with business rules)
 
@@ -258,8 +260,16 @@ need appears, the next steps are, in order: an append-only history table for
 payroll transitions (audit), a transactional outbox for the events, and only
 then dedicated read models.
 
+The one exception is a study: `payroll_lifecycle` event-sources the payroll
+transitions (PostgreSQL event store, optimistic concurrency, a synchronous
+status projection, a transactional outbox drained by the `run_projector`
+worker into an eventually consistent timeline, replay with
+`manage.py rebuild_projections`). It is off by
+default and removable; the statements above describe the system with the flag
+off ([ADR 0018](docs/adr/0018-event-sourced-payroll-lifecycle-study.md)).
+
 ## Decisions and open items
 
-- Why each rule exists: [`docs/adr/`](docs/adr/README.md) (0001–0017).
+- Why each rule exists: [`docs/adr/`](docs/adr/README.md) (0001–0018).
 - What is still open, including the business-rule divergences locked by
   tests: [`docs/BACKLOG.md`](docs/BACKLOG.md).

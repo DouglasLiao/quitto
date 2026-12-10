@@ -15,9 +15,11 @@ orchestrating the Django models and the domain calculation functions.
 """
 
 import logging
+from datetime import datetime
 from decimal import Decimal
 from typing import Dict, Optional
 
+from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
@@ -481,6 +483,14 @@ class PayrollService:
     # ── Lifecycle ─────────────────────────────────────────────────────────
 
     def _transition(self, payroll_id, action: str) -> Payroll:
+        if settings.PAYROLL_LIFECYCLE_EVENT_SOURCED:
+            # With the flag on, the event stream is the source of truth and
+            # this column is its projection (ADR 0018). Changing it here would
+            # make the two disagree.
+            raise RuntimeError(
+                "payroll transitions go through payroll_lifecycle while "
+                "PAYROLL_LIFECYCLE_EVENT_SOURCED is on"
+            )
         payroll = self._lock_payroll(payroll_id)
         payroll.status = payroll_status.next_status(payroll.status, action)
         now = timezone.now()
@@ -507,6 +517,26 @@ class PayrollService:
     def reopen_payroll(self, payroll_id: int) -> Payroll:
         """CLOSED -> DRAFT. Raises PayrollTransitionError otherwise."""
         return self._transition(payroll_id, "reopen")
+
+    @transaction.atomic
+    def apply_lifecycle_projection(
+        self,
+        payroll_id: int,
+        *,
+        status: str,
+        closed_at: datetime | None,
+        paid_at: datetime | None,
+    ) -> None:
+        """
+        Write the lifecycle columns as projected from the payroll's event
+        stream (ADR 0018). No transition rule is checked here: the aggregate
+        in `payroll_lifecycle` already decided, and the projection only copies.
+        """
+        payroll = self._lock_payroll(payroll_id)
+        payroll.status = status
+        payroll.closed_at = closed_at
+        payroll.paid_at = paid_at
+        payroll.save(update_fields=["status", "closed_at", "paid_at", "updated_at"])
 
     @transaction.atomic
     def delete_payroll(self, payroll_id: int) -> None:

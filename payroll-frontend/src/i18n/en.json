@@ -42,6 +42,7 @@
   "error.payroll_already_exists": "A payroll already exists for this provider in this month.",
   "error.payroll_edit_only_draft": "Only draft payrolls can be edited. Reopen it first.",
   "error.payroll_invalid_transition": "This status change is not allowed for the payroll's current status.",
+  "error.payroll_concurrent_update": "Someone else changed this payroll at the same time. Reload it and try again.",
   "error.customer_admin_only": "Customer Admin access only.",
   "error.dashboard_admin_only": "Access denied. Only Customer Admin can access the dashboard.",
   "error.report_reference_month_required": "The reference_month parameter is required.",

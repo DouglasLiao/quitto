@@ -83,6 +83,19 @@ def payroll_get_by_id(*, payroll_id: int, user: User) -> Optional[Payroll]:
     )
 
 
+def payroll_get_for_company(*, company_id: int, payroll_id: int) -> Optional[Payroll]:
+    """
+    The company's payroll, or None. Scoped by company id rather than by user:
+    used by the event-sourced lifecycle (ADR 0018), whose handler acts for a
+    company.
+    """
+    return (
+        Payroll.objects.filter(pk=payroll_id, provider__company_id=company_id)
+        .select_related("provider__company__payroll_config")
+        .first()
+    )
+
+
 def payroll_list_for_month(*, company_id: int, reference_month: str) -> list[Payroll]:
     """The company's payrolls of one month, by provider name (monthly report)."""
     return list(

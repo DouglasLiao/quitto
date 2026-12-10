@@ -57,6 +57,7 @@ class ErrorMessages:
     PAYROLL_ALREADY_EXISTS = "error.payroll_already_exists"
     PAYROLL_EDIT_ONLY_DRAFT = "error.payroll_edit_only_draft"
     PAYROLL_INVALID_TRANSITION = "error.payroll_invalid_transition"
+    PAYROLL_CONCURRENT_UPDATE = "error.payroll_concurrent_update"
 
     # Reports & dashboard
     CUSTOMER_ADMIN_ONLY = "error.customer_admin_only"

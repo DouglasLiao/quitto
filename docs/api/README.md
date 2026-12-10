@@ -41,7 +41,14 @@ validation, 403 forbidden, 404 not found, **409 conflict**. Payroll conflicts:
 `error.payroll_already_exists` (duplicate month),
 `error.payroll_edit_only_draft`, `error.payroll_delete_only_draft`,
 `error.payroll_invalid_transition` (close / mark-paid / reopen from the wrong
-status). A refused monthly report (malformed month, month not over) is a 400
+status). With `PAYROLL_LIFECYCLE_EVENT_SOURCED` on (ADR 0018), the
+transition routes keep this contract and may also answer 409
+`error.payroll_concurrent_update` when two requests change the same payroll at
+once; `GET /payrolls/<pk>/timeline/` lists the payroll's lifecycle events,
+oldest first (`version`, `event_type`, `status_after`, `actor_id`,
+`occurred_at`). The timeline is eventually consistent: the response header
+`X-Timeline-Pending` says how many of the payroll's events are not projected
+yet (`0` = up to date). A refused monthly report (malformed month, month not over) is a 400
 with `error.report_generation_failed`.
 
 Range validation on money and percentages (ADR 0013):

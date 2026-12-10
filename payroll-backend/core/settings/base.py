@@ -54,6 +54,7 @@ INSTALLED_APPS = [
     "site_manage",
     "users",
     "app_emails",
+    "payroll_lifecycle",
 ]
 
 MIDDLEWARE = [
@@ -118,6 +119,11 @@ REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
 # worker to encrypt the password-reset token carried in the Redis event. When
 # unset, utils.token_crypto derives a stable key from SECRET_KEY.
 EMAIL_TOKEN_ENCRYPTION_KEY = os.getenv("EMAIL_TOKEN_ENCRYPTION_KEY")
+
+# Event-sourced payroll lifecycle, a study (ADR 0018). Off: transitions go
+# through PayrollService as before. On: core.urls routes them to
+# payroll_lifecycle, and the event stream becomes the source of truth.
+PAYROLL_LIFECYCLE_EVENT_SOURCED = env_bool("PAYROLL_LIFECYCLE_EVENT_SOURCED", False)
 
 # CORS Configuration
 CORS_ALLOWED_ORIGINS = os.getenv(

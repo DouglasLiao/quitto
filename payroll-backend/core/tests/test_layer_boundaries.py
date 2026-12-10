@@ -23,6 +23,19 @@ def _rel(path: Path) -> str:
 
 SERIALIZER_MODULES = sorted(BACKEND_ROOT.glob("*/api/serializers.py"))
 INTEGRATION_MODULES = sorted(BACKEND_ROOT.glob("*/integration.py"))
+LIFECYCLE_MODULES = sorted(
+    p
+    for p in (BACKEND_ROOT / "payroll_lifecycle").rglob("*.py")
+    if not {"tests", "migrations"} & set(p.relative_to(BACKEND_ROOT).parts)
+)
+SITE_MANAGE_MODULES = sorted((BACKEND_ROOT / "site_manage").rglob("*.py"))
+# What the event-sourced lifecycle study may use from site_manage (ADR 0018):
+# the facade, plus the two pure domain modules that define the state machine.
+LIFECYCLE_ALLOWED_FROM_SITE_MANAGE = {
+    "site_manage.integration",
+    "site_manage.domain.payroll_status",
+    "site_manage.domain.exceptions",
+}
 USERS_INNER_MODULES = sorted(
     p
     for p in (BACKEND_ROOT / "users").rglob("*.py")
@@ -97,3 +110,33 @@ def test_integration_modules_only_delegate(path):
         name for name in _imported_modules(path) if name.split(".")[-1] == "models"
     ]
     assert models == [], f"{_rel(path)} imports models: {models}"
+
+
+@pytest.mark.parametrize("path", LIFECYCLE_MODULES, ids=_rel)
+def test_the_lifecycle_study_reaches_site_manage_only_through_its_facade(path):
+    offenders = [
+        name
+        for name in _imported_modules(path)
+        if name.startswith("site_manage") and name not in LIFECYCLE_ALLOWED_FROM_SITE_MANAGE
+    ]
+    assert offenders == [], f"{_rel(path)} imports {offenders}"
+
+
+@pytest.mark.parametrize("path", LIFECYCLE_MODULES, ids=_rel)
+def test_the_lifecycle_domain_is_pure(path):
+    if "domain" not in path.relative_to(BACKEND_ROOT).parts:
+        pytest.skip("not a domain module")
+    offenders = [
+        name
+        for name in _imported_modules(path)
+        if name.startswith(("django", "rest_framework"))
+        or ".infrastructure" in name
+        or ".application" in name
+    ]
+    assert offenders == [], f"{_rel(path)} imports {offenders}"
+
+
+@pytest.mark.parametrize("path", SITE_MANAGE_MODULES, ids=_rel)
+def test_site_manage_never_imports_the_lifecycle_study(path):
+    offenders = [n for n in _imported_modules(path) if n.startswith("payroll_lifecycle")]
+    assert offenders == [], f"{_rel(path)} imports {offenders}"

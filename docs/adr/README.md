@@ -26,10 +26,11 @@ overview, see [`../../ARCHITECTURE.md`](../../ARCHITECTURE.md).
 | [0015](0015-class-based-views-and-tested-openapi-schema.md) | Class-based views, selector reads, tested OpenAPI schema | No ORM in `api/`; auth endpoints as `APIView`s with `throttle_scope`; `spectacular --fail-on-warn` in the suite (0 warnings). |
 | [0016](0016-business-rules-out-of-the-api-layer.md) | Business rules out of the API layer | Rules in commands/`domain/`, filters in selectors, no queries in serializers; `users` gets `site_manage` behaviour by injection; `integration.py` only delegates. AST/source guards in the suite. |
 | [0017](0017-domain-errors-tenant-scoped-commands-and-session-hardening.md) | Domain errors, tenant-scoped commands, session hardening | `DomainError` mapped centrally (no `try/except` in views); `PayrollService(company=)` with row locks and an explicit state machine; exports in `application/reports/`; refresh from cookie with rotation + blacklist; no personal data in logs; no `Any`. |
+| [0018](0018-event-sourced-payroll-lifecycle-study.md) | Event-sourced payroll lifecycle (study) | **Accepted (study), phases 1–2 implemented.** CQRS + ES for the payroll transitions only, in a removable `payroll_lifecycle` app behind a flag; PostgreSQL event store with optimistic concurrency; synchronous status projection; transactional outbox + `run_projector` worker (SKIP LOCKED, idempotent) for the timeline; MongoDB only as an optional phase-3 read model. |
 
 ## How to add a new ADR
 
-1. Take the next number in the sequence (`0018-...`), with a short, descriptive
+1. Take the next number in the sequence (`0019-...`), with a short, descriptive
    slug in the file name.
 2. Follow the standard format (simplified MADR): **Title**, **Status**
    (Proposed / Accepted / Superseded / Deprecated), **Date**, **Context**,
